@@ -78,14 +78,10 @@ nodes:
       unlocks: [conveyor_belt, conveyor_drive, inserter, sorter, auto_crafter, fast_conveyor, fast_inserter] }
   - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, copper_ingot: 8 }, seconds: 120,
       unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
-  - { id: campers, name: "Campers", era: oil_power, requires: [vehicles, electricity], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
-      unlocks: [teardrop_camper, travel_trailer, fifth_wheel, motorhome] }
   # cars one lives in (0.74)
   - { id: train_living, name: "Living on rails", era: oil_power, requires: [railways, electricity], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
       unlocks: [living_car, workshop_car, armoured_car, greenhouse_car, generator_car, deck_car, car_planter,
                 car_battery_bank, car_door, car_armour_door] }
-  - { id: vessels, name: "Ships and airships", era: oil_power, requires: [campers], samples: { steel_ingot: 16, wool: 16 }, seconds: 150,
-      unlocks: [sailboat, barge, airship] }
   - { id: rail_engines, name: "Railway engines", era: oil_power, requires: [railways, vehicles], samples: { engine: 2, steel_ingot: 8 }, seconds: 120,
       unlocks: [gasoline_railcar, diesel_locomotive, heavy_oil_locomotive, diesel_electric_locomotive, tank_car, armoured_locomotive, turbocharger, lean_injector, long_range_tank] }
 
@@ -93,6 +89,11 @@ nodes:
   - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { gasoline_canister: 2, sulfur: 4 }, seconds: 120,
       unlocks: [distillation_column, distillation_tray, cracker, chemical_plant, chem_reactor, plastic, rubber, still, oil_press,
                 diving_mask, scuba_tank, wetsuit, swim_fins, gas_mask] }
+  # (0.97) their tyres are rubber
+  - { id: campers, name: "Campers", era: chemistry, requires: [vehicles, chemistry], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
+      unlocks: [teardrop_camper, travel_trailer, fifth_wheel, motorhome] }
+  - { id: vessels, name: "Ships and airships", era: chemistry, requires: [campers], samples: { steel_ingot: 16, wool: 16 }, seconds: 150,
+      unlocks: [sailboat, barge, airship] }
   - { id: smokeless, name: "Smokeless powder", era: chemistry, requires: [chemistry, machining], samples: { cotton: 8, paper: 8 }, seconds: 120,
       unlocks: [smg, bolt_rifle, rifle_scope, suppressor, muzzle_brake] }
   - { id: industry, name: "Heavy industry", era: chemistry, requires: [chemistry], samples: { steel_ingot: 16, frac_sand: 8 }, seconds: 180,

@@ -243,8 +243,11 @@ in_the_way(
 		}
 		if (g_hash_table_contains(locked, item))
 			no = item;
-		if (no == NULL && e->station != NULL && g_hash_table_contains(locked, e->station))
-			no = e->station;
+		/* (the machine for it has to be made as well, and the mould or die) */
+		if (no == NULL && e->station != NULL && *e->station != '\0')
+			no = in_the_way(index, e->station, locked, loot, open, can);
+		if (no == NULL && e->tool != NULL && *e->tool != '\0')
+			no = in_the_way(index, e->tool, locked, loot, open, can);
 		for (k = 0; no == NULL && k < e->inputs->len; k++)
 			no = in_the_way(index, ((CraftRecipePart *)g_ptr_array_index(e->inputs, k))->name, locked, loot, open, can);
 		found = no == NULL;
@@ -270,7 +273,7 @@ in_the_way(
 static void
 test_order(void)
 {
-	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train", "haul-or-nothing" };
+	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "living-world", "zombie-survival", "zombie-train", "haul-or-nothing" };
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
 	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
 	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
@@ -296,7 +299,7 @@ test_order(void)
 		g_autoptr(CraftGuide) guide = craft_guide_load(dirs, guides[g], tags, NULL);
 		g_autofree gboolean *known = g_new0(gboolean, craft_research_table_get_count(table));
 		/* (in the towns' modes one lives off what others left) */
-		gboolean scavenged = g == 3 || g >= 4;
+		gboolean scavenged = g_str_has_prefix(guides[g], "zombie-") || strcmp(guides[g], "haul-or-nothing") == 0;
 		g_autoptr(GHashTable) loot = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 		g_autoptr(GRegex) thing = g_regex_new("\\bitem: ([a-z0-9_]+)", 0, 0, NULL);
 		g_autoptr(GMatchInfo) hit = NULL;
@@ -331,6 +334,11 @@ test_order(void)
 
 					for (m = 0; n != NULL && m < n->n_samples && first == NULL; m++)
 						first = g_strdup(in_the_way(index, craft_item_registry_get(items, n->samples[m].item)->name, locked, loot, open, can));
+					/* (and what it requires was asked for: "The Deep" was, and
+					 * never the black powder it wants) */
+					for (m = 0; n != NULL && m < n->requires->len && first == NULL; m++)
+						if (!known[g_array_index(n->requires, guint, m)])
+							first = g_strdup(craft_research_table_get(table, g_array_index(n->requires, guint, m))->id);
 					learn(table, n, known);
 				}
 				fine = first == NULL;

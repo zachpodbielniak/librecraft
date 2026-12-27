@@ -212,6 +212,10 @@ chapters:
   - id: deep
     title: The Deep
     steps:
+      - id: powder
+        title: Research black powder
+        text: "Four saltpetre, four sulfur and four charcoal. A nitre bed, of dirt, wheat and planks, rots two raw beef and a charcoal into three saltpetre. The Deep cannot be researched without it."
+        goal: { research: [powder] }
       - id: deep-research
         title: Research the Deep
         text: "Eight obsidian and four magma. Water poured on still lava far down makes obsidian. Magma lies around the lava pools of volcanic country."

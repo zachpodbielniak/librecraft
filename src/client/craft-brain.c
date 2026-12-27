@@ -1944,7 +1944,11 @@ wire_up(
 			guint16 over = lrg_voxel_world_get_voxel(c->world, at[0], at[1] + i, at[2]);
 
 			if (!lrg_voxel_block_registry_is_collidable(c->registry, over))
+			{
+				/* (one ceiling above another is a house of several floors) */
+				thick = 0;
 				continue;
+			}
 			housed = TRUE;
 			thick = of_the_land(c, over) ? thick + 1 : 0;
 		}

@@ -630,6 +630,13 @@ written_parts(
 	if (g_str_has_prefix(key, "text:"))
 		return line_parts(self, key);
 	line = window_line(self, key + strlen("bar:"));
+	{
+		/* as small as a bar's words may get, at the size the window has */
+		gint scale = MAX(1, craft_client_gui_scale(self));
+
+		if (MeasureText(line, 5 * scale) <= (9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP - 4) * scale)
+			return NULL;
+	}
 	parts = broken(line, 10, 9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP);
 	if (parts->len > 1)
 		return parts;

@@ -501,6 +501,7 @@ struct _CraftClient
 	gdouble                 yaw;          /* degrees, 0 looks toward -Z */
 	gdouble                 pitch;        /* degrees, up positive */
 	gboolean                on_ground;
+	gboolean                touched_ground; /* since the server was last told (0.97) */
 	gboolean                flying;
 	gdouble                 last_jump_tap;
 	guint16                 swim_fluid;     /* the fluid the body is in (0: dry) */

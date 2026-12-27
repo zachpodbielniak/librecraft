@@ -928,11 +928,16 @@ test_reachable(
 	Data          *d,
 	gconstpointer  unused
 ){
-	static const struct { const gchar *world; const gchar *opens; } stages[] = {
-		{ "overworld", "portal_igniter" },   /* the way to the Deep */
-		{ "deep",      "crew_capsule" },     /* the way to the Moon */
-		{ "moon",      "mars_lander" },      /* the way to Mars */
-		{ "mars",      "quantum_chip" }
+	static const struct { const gchar *world; const gchar *opens[12]; } stages[] = {
+		/* the way to the Deep */
+		{ "overworld", { "portal_igniter", "portal_frame", NULL } },
+		/* what calls the Colossus, for its heart, and the way to the Moon */
+		{ "deep",      { "colossus_altar", "cinder_effigy", "launch_pad", "rocket_engine", "rocket_hull", "guidance_unit", "kerosene_canister",
+		                 "crew_capsule", "return_capsule", "space_suit", "life_support", NULL } },
+		/* the way to Mars */
+		{ "moon",      { "mission_control", "command_module", "living_module", "cargo_module", "engineering_module", "fusion_drive",
+		                 "fuel_rod", "helium3_cell", "mars_lander", NULL } },
+		{ "mars",      { "quantum_chip", NULL } }
 	};
 	/* placed by the game as it is used, not got */
 	static const gchar *const not_got[] = { "door", "garage_door", "camper_door", "contaminated_soil", NULL };
@@ -974,18 +979,21 @@ test_reachable(
 			}
 		}
 		close_over(d, research, have, done, s > 0);
-		if (!g_hash_table_contains(have, stages[s].opens))
-		{
-			for (i = 0; i < craft_research_table_get_count(research); i++)
+		for (k = 0; stages[s].opens[k] != NULL; k++)
+			if (!g_hash_table_contains(have, stages[s].opens[k]))
 			{
-				const CraftResearchNode *n = craft_research_table_get(research, i);
+				guint n_;
 
-				for (k = 0; k < n->n_samples && !done[i] && craft_research_node_available(n, done); k++)
-					if (!g_hash_table_contains(have, craft_item_registry_get(d->items, n->samples[k].item)->name))
-						g_printerr("%s wants %s\n", n->id, craft_item_registry_get(d->items, n->samples[k].item)->name);
+				for (i = 0; i < craft_research_table_get_count(research); i++)
+				{
+					const CraftResearchNode *n = craft_research_table_get(research, i);
+
+					for (n_ = 0; n_ < n->n_samples && !done[i] && craft_research_node_available(n, done); n_++)
+						if (!g_hash_table_contains(have, craft_item_registry_get(d->items, n->samples[n_].item)->name))
+							g_printerr("%s wants %s\n", n->id, craft_item_registry_get(d->items, n->samples[n_].item)->name);
+				}
+				g_error("%s cannot be made of what there is up to %s", stages[s].opens[k], stages[s].world);
 			}
-			g_error("%s cannot be made of what there is up to %s", stages[s].opens, stages[s].world);
-		}
 	}
 	for (i = 0; i < craft_research_table_get_count(research); i++)
 		if (!done[i] && bad++ < 20)

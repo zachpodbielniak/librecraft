@@ -1,5 +1,5 @@
 #+title: Generators
-#+description: The small generator, diesel generator and gas turbine: what they burn, how much power they give, and how long fuel lasts
+#+description: The small generator, combustion generator and gas turbine: what they burn, how much power they give, and how long fuel lasts
 #+categories: librecraft docs gameplay power
 #+authors: Zach Podbielniak
 #+created: 2026-12-20T13:30:00-0500
@@ -18,7 +18,7 @@
 | Combustion generator (=combustion_generator=) | 10 kW, 240 V AC | diesel, kerosene, heavy oil; coal, charcoal, wood | 32 % | iron, copper and a furnace (as before 0.25) |
 | Gas turbine | 100 kW, 480 V AC | kerosene, gasoline (natural gas in a later version) | 35 % | steel, motors, a furnace, a circuit board |
 
-- *Fuel*: pipe it in from a tank (a refinery's products), or put a fuel canister in the first slot: it empties into the 4000 mB tank and the empty canister goes to the second slot. The diesel generator also burns furnace fuels from the first slot.
+- *Fuel*: pipe it in from a tank (a refinery's products), or put a fuel canister in the first slot: it empties into the 4000 mB tank and the empty canister goes to the second slot. The combustion generator also burns furnace fuels from the first slot.
 - *Load following*: a generator burns only for what its network draws. Each millibucket (a millilitre) of fuel holds its real heat: gasoline 34.2 kJ, kerosene 37.4 kJ, diesel 38.6 kJ, heavy oil 39.8 kJ; a furnace fuel gives 15 kJ per tick it would burn in a furnace (coal: 24 MJ). Times the efficiency, that is the electricity.
-- *How long*: a diesel generator at full 10 kW turns 31 kJ of heat a second into power: about 0.8 mL of diesel a second, a 1000 mB canister in 20 minutes (an in-game day). At a 1 kW load the same canister lasts over three hours.
+- *How long*: a combustion generator at full 10 kW turns 31 kJ of heat a second into power: about 0.8 mL of diesel a second, a 1000 mB canister in 20 minutes (an in-game day). At a 1 kW load the same canister lasts over three hours.
 - Its window shows the output against its rating, the voltage, and the fuel. It hums while it runs.

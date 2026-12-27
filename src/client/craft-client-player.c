@@ -624,6 +624,7 @@ move_player(
 		self->pos[1] = mv.position[1];
 		self->pos[2] = mv.position[2];
 		self->on_ground = mv.grounded;
+		self->touched_ground = self->touched_ground || mv.grounded;
 		if (wanted)
 			into_the_doorway(self, wx, wz, 0.6 * speed * dt);
 		if (mv.hit_y)
@@ -1688,7 +1689,10 @@ craft_client_update_player(
 	if (now - self->last_move_sent >= G_USEC_PER_SEC / 20)
 	{
 		self->last_move_sent = now;
+		/* a landing between two of these counts too: down a flight of steps with
+		 * jump held, the whole of it was one fall to the server (0.97) */
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", self->pos[0], self->pos[1],
-		                                                    self->pos[2], self->yaw, self->pitch, self->on_ground));
+		                                                    self->pos[2], self->yaw, self->pitch, self->on_ground || self->touched_ground));
+		self->touched_ground = FALSE;
 	}
 }

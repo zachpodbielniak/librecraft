@@ -117,7 +117,7 @@ chapters:
         goal: { research: [oil] }
       - id: generator
         title: Place a generator
-        text: "The diesel generator is iron, copper and a furnace. It burns coal and wood as well as diesel. It smokes: put it outside."
+        text: "The combustion generator is iron, copper and a furnace. It burns coal and wood as well as diesel. It smokes: put it outside."
         goal: { place: [combustion_generator, small_generator] }
       - id: wire
         title: Run a wire
@@ -157,7 +157,7 @@ chapters:
         goal: { have: [circuit_board], count: 4 }
       - id: computing
         title: Research computing
-        text: "Put the four circuit boards in the desk."
+        text: "Put the four circuit boards in the desk. From here on it needs power: 500 W."
         goal: { research: [computing] }
       - id: computer
         title: Use a computer
@@ -193,7 +193,7 @@ chapters:
         goal: { research: [machining] }
       - id: chemistry
         title: Research chemistry
-        text: "Two canisters of gasoline from your refinery and four sulfur, which you dig. From here on the desk needs power: 500 W."
+        text: "Two canisters of gasoline from your refinery, and four sulfur, which you dig."
         goal: { research: [chemistry] }
       - id: column
         title: Set up a distillation column
@@ -220,7 +220,7 @@ chapters:
         goal: { have: [ember_crystal], count: 8 }
       - id: carbide
         title: Research tungsten carbide
-        text: "Four tungsten concentrate: the ore crusher gets it out of basalt."
+        text: "Four tungsten concentrate. The ore crusher finds one in about twenty-five basalt, so feed it a hundred."
         goal: { research: [carbide] }
       - id: colossus-research
         title: Research the Colossus
@@ -228,7 +228,7 @@ chapters:
         goal: { research: [colossus] }
       - id: colossus
         title: Defeat the Cinder Colossus
-        text: "Place the altar in the Deep and use it with an effigy. Lead bounces off it: bring steel-cored rounds, explosives or a war hammer. It leaves an ember heart, and you will want two."
+        text: "Place the altar in the Deep and use it with an effigy. Lead bounces off it: bring steel-cored rounds, explosives or a war hammer. It leaves an ember heart. Every rocket takes one, so you will be back."
         goal: { kill: [cinder_colossus] }
   - id: orbit
     title: Orbit
@@ -282,7 +282,7 @@ chapters:
         goal: { research: [lunar_industry] }
       - id: fusion
         title: Research fusion
-        text: "Eight helium-3 and eight reinforced concrete. Two megawatts, and the way to Mars."
+        text: "Eight helium-3, crushed out of thirty-two of the violet regolith, and eight reinforced concrete. Two megawatts, and the way to Mars."
         goal: { research: [fusion] }
   - id: mars
     title: Mars
@@ -295,6 +295,10 @@ chapters:
         title: Set up mission control
         text: "In your base on the Moon. Its window lists what the ship still needs, and when the next launch window opens: one day in ten."
         goal: { place: [mission_control] }
+      - id: ship-power
+        title: Research ship power
+        text: "Eight enriched uranium, which a centrifuge makes, and eight steel blocks. The engineering module and the fusion drive come of it. The ship takes a fuel rod as well."
+        goal: { research: [ship_power] }
       - id: mars-landing-research
         title: Research planetary landing
         text: "Sixty-four regolith and thirty-two aluminium alloy. It unlocks the lander, and an autopilot for whoever does not trust their hands."

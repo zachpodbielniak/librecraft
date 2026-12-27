@@ -26,7 +26,7 @@ At night the computer (120 W) and five LED lamps (60 W) draw 180 W: the batterie
 
 ** A diesel-powered refinery
 1. A *pumpjack* on an oil reservoir (see the prospector), pipes to a *tank* and a *refinery*.
-2. A *diesel generator* beside them, a *breaker* (30 A) from its side, *AC wire* to the pumpjack and refinery: 3 kW + 5 kW = 8 kW, 33 A at 240 V. Too much for AC wire: use *industrial cable* (200 A) for the trunk, or two generators each feeding one machine on its own wire.
+2. A *combustion generator* beside them, a *breaker* (30 A) from its side, *AC wire* to the pumpjack and refinery: 3 kW + 5 kW = 8 kW, 33 A at 240 V. Too much for AC wire: use *industrial cable* (200 A) for the trunk, or two generators each feeding one machine on its own wire.
 3. Pipe diesel from the refinery's tank back to the generator: it runs itself as long as there is crude.
 
 ** A wind farm feeding a town

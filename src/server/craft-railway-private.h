@@ -331,6 +331,10 @@ TrainBase   *craft_train_base_of          (CraftServer    *self,
 Train       *craft_train_base_train       (CraftRailway   *rail,
                                            TrainBase      *b,
                                            guint          *index);
+gboolean     craft_train_sites_rolling    (CraftServer    *self,
+                                          CraftRailway   *rail,
+                                          gint            x,
+                                          gint            z);
 gboolean     craft_train_sites_open       (CraftServer    *self,
                                            CraftSession   *s);
 /* craft-train-leads.c (0.76) */

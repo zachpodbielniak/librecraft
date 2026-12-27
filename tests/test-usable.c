@@ -177,7 +177,9 @@ test_told(
 	static const gchar *const answers[] = {
 		"door", "door_open", "reinforced_door", "garage_door", "garage_door_open", "fridge", "locker", "gun_rack", "kitchen_cabinet", "electric_furnace",
 		"distillation_column", "launch_pad", "research_desk", "vending_machine", "power_switch", "breaker", "bed", "chest", "crafting_table",
-		"base_core", "hideout_stash", "network_router", "fusion_reactor", "ship_helm", "ship_reactor", "ship_bunk", "ship_breach", "ship_fire", NULL
+		"base_core", "hideout_stash", "network_router", "fusion_reactor", "ship_helm", "ship_reactor", "ship_bunk", "ship_breach", "ship_fire",
+		"exchange_terminal", "wall_note", "code_note", "key_cabinet", "shed_lock", "pump_panel", "turntable_control", "emergency_generator",
+		"card_reader", "code_dial", "blast_lever", "vent_cover", "door_crank", "breaker_red", "breaker_yellow", "breaker_green", "breaker_blue", NULL
 	};
 	/* (0.97: a ship's hull, deck and windows were all to be used, and aboard
 	 * nobody could eat, drink or build) */

@@ -41,7 +41,7 @@ What your party has heard of is in its list of jobs, with its place on the map, 
 :PROPERTIES:
 :CUSTOM_ID: spoilers
 :END:
-Everything a lock needs is at the stop itself.  Notes and keys are in one of a few places, chosen by the world's seed.  A key or card can be taken again by whoever has none, so it can't be lost for good.
+Everything a lock needs is at the stop itself.  Notes and keys are in one of a few places, chosen by the world's seed.  Use a note to read it, whatever is in your hand (until 0.97 it answered only an empty one).  A key or card can be taken again by whoever has none, so it can't be lost for good.
 
 ** Cleared by hand
 | Site | In the way | Holds |
@@ -83,7 +83,7 @@ Then one of four locks:
 |------+----------|
 | card reader | the card is in a key cabinet by the post |
 | four dials | four torn notes each give one figure |
-| two levers | both down within six seconds; alone, tie one down with sandbags, cobblestone, gravel or an iron block |
+| two levers | both down within six seconds: a run across does it; or, alone, tie one down with sandbags, cobblestone, gravel or an iron block |
 | a vent | take the grille off on the far side of the hill, go in, turn the crank by the door |
 
 Three explosions at the door bring it down too.  Whichever way, an alarm starts and the horde comes a good deal closer.  Have the train ready.

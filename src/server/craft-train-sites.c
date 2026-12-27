@@ -477,6 +477,32 @@ give(
 }
 
 /**
+ * craft_train_sites_rolling: (skip)
+ * @self: the server
+ * @rail: the railway, its lock held
+ * @x: block X
+ * @z: block Z
+ *
+ * Returns: whether the door of the hidden stop there has been unlocked and is
+ *   still on its way open (0.97)
+ */
+gboolean
+craft_train_sites_rolling(
+	CraftServer  *self,
+	CraftRailway *rail,
+	gint          x,
+	gint          z
+){
+	CraftLineLock lock;
+	SiteState *st;
+
+	if (!craft_world_generator_line_lock(self->generator, x, z, &lock))
+		return FALSE;
+	st = site_of(rail, &lock, FALSE);
+	return st != NULL && st->solved && !st->gone;
+}
+
+/**
  * craft_train_sites_use: (skip)
  * @self: the server
  * @region: the player's region (its thread)
@@ -688,7 +714,7 @@ craft_train_sites_use(
 			{
 				if (st->lever[n] != G_MAXINT64)
 					st->lever[n] = now;
-				craft_rail_tell(s, "The lever comes down, and creeps up again. There is another across the way.");
+				craft_rail_tell(s, "The lever comes down, and creeps up again. There is another across the way: run, or weigh this one down with a stone block.");
 			}
 			craft_region_sound(self, region, "breaker", x + 0.5, y + 0.5, z + 0.5);
 			if (st->lever[0] != 0 && st->lever[1] != 0 && (st->lever[0] == G_MAXINT64 || now - st->lever[0] < LEVER_US) &&

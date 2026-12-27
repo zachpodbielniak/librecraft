@@ -316,7 +316,8 @@ tell_left(
 	if (known && left < GPOINTER_TO_UINT(had) && left > 6 && rail->ticks - rail->way_told < WAY_TOLD_TICKS)
 		return;
 	g_hash_table_replace(rail->way_left, key_dup(p->key), GUINT_TO_POINTER(left));
-	if (!known || left >= GPOINTER_TO_UINT(had))
+	/* (a door that is still rolling up is not something one digs away) */
+	if (!known || left >= GPOINTER_TO_UINT(had) || craft_train_sites_rolling(self, rail, (gint)floor(mid[0]), (gint)floor(mid[2])))
 		return;
 	rail->way_told = rail->ticks;
 	if (in_way > 0)

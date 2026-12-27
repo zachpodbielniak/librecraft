@@ -20,6 +20,9 @@ static const gchar *const answer[] = {
 	/* the Colossus's altar wants its effigy; a hidden stop's locks fuel, a weight, a card */
 	"colossus_altar", "emergency_generator", "pump_panel", "blast_lever", "card_reader", "shed_lock", "code_dial", "door_crank", "breaker_red",
 	"breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover",
+	/* and its notes: with anything in the hand they said nothing, and the order
+	 * of the breakers stayed a riddle (0.97) */
+	"wall_note", "code_note",
 	/* of a ship what is worked or mended; not its hull, deck and windows, which
 	 * one always looks at aboard: nobody could eat, drink or build there (0.97) */
 	"ship_helm", "ship_reactor", "ship_bunk", "ship_life_support", "ship_water_recycler", "ship_breach", "ship_fire", NULL

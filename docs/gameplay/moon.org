@@ -18,7 +18,7 @@ A satellite was the end of the road; from 0.52 a rocket can carry a crew.  The M
 :END:
 Like the Deep, the Moon is a band of the one world, not a separate save: everything west of x −1 300 000 is the Moon, with its own (0, 0) at x −1 600 000 (=CRAFT_MOON_ORIGIN_X=, =craft-dimension.h=).  Chunks, regions, saving, block entities and machines work there as anywhere.  Its border is a quarter of the overworld's (at least 64 blocks, at most 250 000).  Every world has it, whatever its generator; the band was never generated before 0.52, so no existing terrain changes and the world format did not change for it.
 
-Portals do not work on the Moon: the way home is the return capsule.
+Portals do not work on the Moon: the way home is the return capsule. A *prospector* (0.97) tells which way the nearest ice and helium-3 lie.
 
 * The terrain
 :PROPERTIES:

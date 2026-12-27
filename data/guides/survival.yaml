@@ -270,7 +270,7 @@ chapters:
         goal: { wear: [space_suit] }
       - id: capsule
         title: Build a crew capsule
-        text: "It goes on the pad in the satellite's place and takes everyone in a suit within five blocks. Pack a return capsule, habitat panels, two airlock doors, life support and a generator."
+        text: "It goes on the pad in the satellite's place and takes everyone suited within five blocks. Pack habitat panels, two airlock doors, life support, a generator, and a return capsule: set it down up there and use it to go home."
         goal: { have: [crew_capsule] }
       - id: landing
         title: Dig on the Moon

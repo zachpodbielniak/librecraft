@@ -130,11 +130,14 @@ test_orbit(void)
 
 	craft_voyage_start(&v, 5, 60.0, 0, 1.0);
 	craft_voyage_tick(&v, 0.05, 1, NULL);
-	v.active = 1u << CRAFT_VOYAGE_FAULT_REACTOR | 1u << CRAFT_VOYAGE_FAULT_STORM;
+	v.active = 1u << CRAFT_VOYAGE_FAULT_REACTOR | 1u << CRAFT_VOYAGE_FAULT_STORM | 1u << CRAFT_VOYAGE_FAULT_DRIFT;
 	v.storm_left = 30.0;
 	v.power = v.heat = v.air = 0.0;
 	v.water = 0.0;
 	v.done = v.length;
+	/* (0.97) nobody is off course who has arrived: the helm gives landers again */
+	g_assert_cmpint(craft_voyage_tick(&v, 0.05, 6, NULL), ==, CRAFT_VOYAGE_ARRIVED);
+	g_assert_false(craft_voyage_has(&v, CRAFT_VOYAGE_FAULT_DRIFT));
 	for (i = 0; i < 20 * 40; i++)
 		g_assert_cmpint(craft_voyage_tick(&v, 0.05, 6, NULL), ==, CRAFT_VOYAGE_ARRIVED);
 	g_assert_false(craft_voyage_has(&v, CRAFT_VOYAGE_FAULT_STORM));

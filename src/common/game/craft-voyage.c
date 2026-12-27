@@ -249,8 +249,12 @@ craft_voyage_tick(
 	/* 4. on the way: half as fast while off course */
 	if (!orbit)
 		self->done += dt * (craft_voyage_has(self, CRAFT_VOYAGE_FAULT_DRIFT) ? 0.5 : 1.0);
+	/* who has arrived is on course (0.97): it went on in orbit, and the helm
+	 * corrected a course nobody flew instead of giving out landers */
+	if (self->done >= self->length)
+		self->active &= ~(1u << CRAFT_VOYAGE_FAULT_DRIFT);
 	if (out_began != NULL)
-		*out_began = began;
+		*out_began = began & (self->active | ~(1u << CRAFT_VOYAGE_FAULT_DRIFT));
 	if (self->hull <= 0.0)
 		return CRAFT_VOYAGE_LOST;
 	return (self->done >= self->length) ? CRAFT_VOYAGE_ARRIVED : CRAFT_VOYAGE_UNDER_WAY;

@@ -57,6 +57,7 @@ For a first stay step by step see [[file:guides/first-base-on-mars.org][Your fir
 - *The sky* is butterscotch by day. The sunset is blue.
 - *The sun* gives 45 % of the light it gives on the Earth, and solar panels as much less.
 - Portals do not work.
+- There is no oil, on Mars or in any world but the Earth. A *prospector* finds ice here instead: which way, how far, how deep (56 blocks around, 40 down).
 
 [[file:../images/m73-sunset.png]]
 

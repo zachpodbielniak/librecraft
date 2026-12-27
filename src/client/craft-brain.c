@@ -778,10 +778,36 @@ dig_for(
 /* how long a thing takes in a furnace (data/smelting.yaml) */
 #define SMELT_SECONDS (10.0)
 
-/* for how many seconds what is carried would burn; what the smelt tool takes */
+/* whether @name is one of a recipe's inputs, or of a tag's among them */
+static gboolean
+goes_in(
+	CraftClient     *c,
+	const GPtrArray *inputs,
+	const gchar     *name
+){
+	guint i;
+	guint k;
+
+	for (i = 0; i < inputs->len; i++)
+	{
+		const CraftRecipePart *part = g_ptr_array_index((GPtrArray *)inputs, i);
+		const GPtrArray *m = (part->name[0] == '#') ? craft_recipe_index_tag_members(c->recipe_index, part->name + 1) : NULL;
+
+		if (g_strcmp0(part->name, name) == 0)
+			return TRUE;
+		for (k = 0; m != NULL && k < m->len; k++)
+			if (g_strcmp0(g_ptr_array_index((GPtrArray *)m, k), name) == 0)
+				return TRUE;
+	}
+	return FALSE;
+}
+
+/* for how many seconds what is carried would burn, but for what is to be
+ * smelted (@inputs): logs for charcoal do not light themselves */
 static gdouble
 burns_for(
-	CraftControl *control
+	CraftControl    *control,
+	const GPtrArray *inputs
 ){
 	static const struct { const gchar *what; gdouble seconds; } fuels[] = {
 		{ "coal", 80.0 }, { "charcoal", 80.0 }, { "*_planks", 15.0 }, { "*_log", 15.0 }, { "stick", 5.0 },
@@ -793,7 +819,8 @@ burns_for(
 
 	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
 		for (k = 0; !craft_item_stack_is_empty(&c->inv[i]) && k < G_N_ELEMENTS(fuels); k++)
-			if (g_pattern_match_simple(fuels[k].what, craft_item_registry_get(c->items, c->inv[i].item)->name))
+			if (g_pattern_match_simple(fuels[k].what, craft_item_registry_get(c->items, c->inv[i].item)->name) &&
+			    !goes_in(c, inputs, craft_item_registry_get(c->items, c->inv[i].item)->name))
 			{
 				all += fuels[k].seconds * c->inv[i].count;
 				break;
@@ -946,7 +973,7 @@ obtain(
 			}
 			/* (0.97) something to burn first: it stood at the furnace with eight
 			 * pieces of ore and nothing to light, time and again */
-			if (burns_for(b->control) < CLAMP(s->makes, 1u, 8u) * SMELT_SECONDS && !resting(b, "firing"))
+			if (burns_for(b->control, s->entry->inputs) < CLAMP(s->makes, 1u, 8u) * SMELT_SECONDS && !resting(b, "firing"))
 			{
 				guint k2;
 
@@ -1127,7 +1154,10 @@ think(
 	const gchar *text
 ){
 	CraftClient *c = b->control->client;
-	g_autofree gchar *both = g_strdup_printf("%s. %s", title, text);
+	g_autofree gchar *written = g_strdup_printf("%s. %s", title, text);
+	/* (what the files call by another name than people do) */
+	g_auto(GStrv) parts = g_strsplit(written, "AC wire", -1);
+	g_autofree gchar *both = g_strjoinv("cable", parts);
 	g_auto(GStrv) names = all_names(c);
 	GPtrArray *said = craft_brain_named_in(both, (const gchar * const *)names, MOST_NAMES);
 
@@ -2255,9 +2285,22 @@ craft_brain_frame(
 		s.step_rests = resting(b, "step");
 		if (r != NULL)
 		{
+			g_autofree gchar *both = g_strdup_printf("%s. %s", title, say);
+
+			/* (a step that is shown again, after a meal: it went by the words of
+			 * the meal, and looked into the furnace for a whole day, 0.97) */
+			if (g_strcmp0(b->read, both) != 0)
+			{
+				g_free(b->read);
+				b->read = g_steal_pointer(&both);
+			}
 			b->step = r->step;
 			g_free(b->target);
 			b->target = g_strdup(r->target);
+			/* ("place a chest and keep in it": that is not the secure container) */
+			if (b->step == CRAFT_BRAIN_STEP_STOW && b->target != NULL && strstr(b->read, "ecure") == NULL &&
+			    lrg_voxel_block_registry_lookup(c->registry, b->target) != LRG_VOXEL_AIR)
+				b->step = CRAFT_BRAIN_STEP_PLACE;
 			/* (to use what has no name is to look what there is) */
 			if (b->step == CRAFT_BRAIN_STEP_USE && b->target == NULL)
 				b->step = CRAFT_BRAIN_STEP_SEARCH;

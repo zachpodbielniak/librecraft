@@ -331,8 +331,10 @@ bigger_first(
  * Lays everything in the pockets, the rig and the backpack out anew, the
  * biggest first (0.97): six free cells here and there are no place for a
  * pickaxe, side by side they are.  @extra is a slot with no place yet that
- * has to go in as well, or -1.  The secure container is left as it is: what
- * is in there was chosen.  Nothing changes unless all of it fits.
+ * has to go in as well, or -1; @asked is something in no slot at all: then it
+ * is only found out whether it would fit, and nothing moves.  The secure
+ * container is left as it is: what is in there was chosen.  Nothing changes
+ * unless all of it fits.
  *
  * Returns: whether it did
  */
@@ -340,17 +342,18 @@ static gboolean
 repack(
 	CraftServer  *self,
 	CraftSession *s,
-	gint          extra
+	gint          extra,
+	const CraftItemStack *asked
 ){
 	static const guint order[] = { CRAFT_GRID_AT_BACKPACK, CRAFT_GRID_AT_RIG, CRAFT_GRID_AT_POCKETS };
-	Loose all[CRAFT_GRID_PLAYER_SLOTS];
-	CraftGridItem placed[G_N_ELEMENTS(order)][CRAFT_GRID_PLAYER_SLOTS];
+	Loose all[CRAFT_GRID_PLAYER_SLOTS + 1];
+	CraftGridItem placed[G_N_ELEMENTS(order)][CRAFT_GRID_PLAYER_SLOTS + 1];
 	guint n_placed[G_N_ELEMENTS(order)] = { 0, 0, 0 };
 	guint n = 0;
 	guint i;
 	guint k;
 
-	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory) && n < G_N_ELEMENTS(all); i++)
+	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory) && n < CRAFT_GRID_PLAYER_SLOTS; i++)
 	{
 		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
 		guint w = s->place[i].where;
@@ -369,6 +372,18 @@ repack(
 		all[n].slot = i;
 		all[n].item = st->item;
 		all[n].size = craft_gear_table_size_of(self->gear, st->item);
+		memset(&all[n].at, 0, sizeof(all[n].at));
+		n++;
+	}
+	if (asked != NULL)
+	{
+		const CraftGearContainer *inner = craft_gear_table_container(self->gear, asked->item);
+
+		if (inner != NULL && inner->kind != CRAFT_GEAR_KIND_CASE && store_has(self, asked->data))
+			return FALSE;
+		all[n].slot = G_MAXUINT;
+		all[n].item = asked->item;
+		all[n].size = craft_gear_table_size_of(self->gear, asked->item);
 		memset(&all[n].at, 0, sizeof(all[n].at));
 		n++;
 	}
@@ -392,7 +407,7 @@ repack(
 			    !craft_grid_find_space(c, placed[o], n_placed[o], all[i].size, &g, &x, &y, &rot))
 				continue;
 			p = &placed[o][n_placed[o]++];
-			p->stack = *craft_inventory_get(s->inventory, all[i].slot);
+			p->stack = (all[i].slot == G_MAXUINT) ? *asked : *craft_inventory_get(s->inventory, all[i].slot);
 			p->size = all[i].size;
 			p->grid = g;
 			p->x = x;
@@ -408,9 +423,43 @@ repack(
 		if (!found)
 			return FALSE;
 	}
-	for (i = 0; i < n; i++)
+	for (i = 0; asked == NULL && i < n; i++)
 		s->place[all[i].slot] = all[i].at;
 	return TRUE;
+}
+
+/*
+ * room_if_tidy:
+ *
+ * Whether @stack would fit once everything has moved up.  Asked for whatever
+ * lies about a player, tick after tick: a no is remembered until what they
+ * carry, or where, has changed.
+ */
+static gboolean
+room_if_tidy(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	guint32 sum = 2166136261u;
+	guint i;
+
+	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+		sum = (sum ^ (craft_item_stack_is_empty(st) ? 0u : st->item)) * 16777619u;
+		sum = (sum ^ s->place[i].where) * 16777619u;
+	}
+	for (i = 0; i < craft_inventory_get_size(s->gear); i++)
+		sum = (sum ^ craft_inventory_get(s->gear, i)->item) * 16777619u;
+	if (s->tidy_no_item == stack->item && s->tidy_no_sum == sum)
+		return FALSE;
+	if (repack(self, s, -1, stack))
+		return TRUE;
+	s->tidy_no_item = stack->item;
+	s->tidy_no_sum = sum;
+	return FALSE;
 }
 
 /**
@@ -458,7 +507,7 @@ craft_grid_inv_tidy(
 				memset(&s->place[k], 0, sizeof(s->place[k]));
 		}
 	}
-	(void)repack(self, s, -1);
+	(void)repack(self, s, -1, NULL);
 	s->inv_dirty = TRUE;
 }
 
@@ -502,7 +551,8 @@ craft_grid_inv_has_room(
 		         st->count < def->max_stack)
 			return TRUE;
 	}
-	return space_for(self, s, stack, &at);
+	/* (0.97) or would, with everything moved up: then it is, once it is in */
+	return space_for(self, s, stack, &at) || room_if_tidy(self, s, stack);
 }
 
 /* moves slot @from's stack to slot @to (empty), with its placement */
@@ -551,7 +601,7 @@ craft_grid_inv_place_hand(
 		return TRUE;
 	}
 	craft_inventory_set(s->inventory, slot, stack);
-	if (find_room(self, s, slot))
+	if (find_room(self, s, slot) || repack(self, s, (gint)slot, NULL))
 		return TRUE;
 	craft_inventory_set(s->inventory, slot, NULL);
 	memset(&s->place[slot], 0, sizeof(s->place[slot]));
@@ -664,7 +714,7 @@ craft_grid_inv_reconcile(
 		if (craft_item_stack_is_empty(st) || s->place[i].where != CRAFT_GRID_AT_NONE)
 			continue;
 		moved = TRUE;
-		if (find_room(self, s, i) || repack(self, s, (gint)i))
+		if (find_room(self, s, i) || repack(self, s, (gint)i, NULL))
 			continue;
 		if (region != NULL)
 		{

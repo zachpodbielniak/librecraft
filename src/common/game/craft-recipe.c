@@ -317,7 +317,7 @@ struct _CraftRecipeBook
 	GObject    parent_instance;
 	GPtrArray *recipes;   /* (element-type CraftRecipe) */
 	GPtrArray *mixes;     /* (element-type GArray): the items of each tag a recipe names, as guint16 */
-	GHashTable *mixed;    /* a set: the names of those tags */
+	GHashTable *mixed;    /* the names of those tags → their array in @mixes */
 };
 
 G_DEFINE_FINAL_TYPE(CraftRecipeBook, craft_recipe_book, G_TYPE_OBJECT)
@@ -346,6 +346,30 @@ craft_recipe_book_init(
 	self->recipes = g_ptr_array_new_with_free_func(g_object_unref);
 	self->mixes = g_ptr_array_new_with_free_func((GDestroyNotify)g_array_unref);
 	self->mixed = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+}
+
+/* @id may lie in a grid mixed with the other items of the tag @name */
+static void
+note_mix(
+	CraftRecipeBook *self,
+	const gchar     *name,
+	guint16          id
+){
+	GArray *ids = g_hash_table_lookup(self->mixed, name);
+	guint i;
+
+	if (id == CRAFT_ITEM_NONE)
+		return;
+	if (ids == NULL)
+	{
+		ids = g_array_new(FALSE, FALSE, sizeof(guint16));
+		g_ptr_array_add(self->mixes, ids);
+		g_hash_table_insert(self->mixed, g_strdup(name), ids);
+	}
+	for (i = 0; i < ids->len; i++)
+		if (g_array_index(ids, guint16, i) == id)
+			return;
+	g_array_append_val(ids, id);
 }
 
 /**
@@ -673,19 +697,8 @@ add_expanded(
 		return FALSE;
 	}
 	/* (what may lie mixed in a grid, craft_recipe_book_find()) */
-	if (g_hash_table_add(book->mixed, g_strdup(tag)))
-	{
-		GArray *ids = g_array_new(FALSE, FALSE, sizeof(guint16));
-
-		for (i = 0; i < members->len; i++)
-		{
-			guint16 id = craft_item_registry_lookup(items, g_ptr_array_index(members, i));
-
-			if (id != CRAFT_ITEM_NONE)
-				g_array_append_val(ids, id);
-		}
-		g_ptr_array_add(book->mixes, ids);
-	}
+	for (i = 0; i < members->len; i++)
+		note_mix(book, tag, craft_item_registry_lookup(items, g_ptr_array_index(members, i)));
 	for (i = 0; i < members->len; i++)
 	{
 		gboolean ok;
@@ -850,4 +863,19 @@ craft_recipe_book_merge(
 	g_return_if_fail(CRAFT_IS_RECIPE_BOOK(other));
 	for (i = 0; i < other->recipes->len; i++)
 		craft_recipe_book_add(self, g_ptr_array_index(other->recipes, i));
+	/* (0.97) and what may be mixed: a mod's own tags, and what it adds to ours */
+	{
+		GHashTableIter iter;
+		gpointer name;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, other->mixed);
+		while (g_hash_table_iter_next(&iter, &name, &v))
+		{
+			const GArray *ids = v;
+
+			for (i = 0; i < ids->len; i++)
+				note_mix(self, name, g_array_index(ids, guint16, i));
+		}
+	}
 }

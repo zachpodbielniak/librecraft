@@ -252,6 +252,8 @@ struct _CraftSession
 	gboolean          grid_on;       /* the grid inventory (0.55): inventory has CRAFT_GRID_PLAYER_SLOTS */
 	CraftInventory   *gear;          /* (owned) (nullable) worn rig, backpack and secure container */
 	CraftGridPlace    place[CRAFT_GRID_PLAYER_SLOTS]; /* where each slot sits */
+	guint16           tidy_no_item; /* (0.97) what did not fit even with everything moved up */
+	guint32           tidy_no_sum;  /* and with what in the grids that was */
 	gint              open_case;     /* the slot of a case open beside the grids, -1 */
 	guint64           last_swing;    /* region tick of the last melee swing */
 	guint             bleed_ticks;
@@ -310,6 +312,8 @@ struct _CraftSession
 	gdouble           guide_was[2];
 	guint             guide_place_age;  /* looks since the place was looked up */
 	gboolean          guide_has_place;
+	guint             guide_near_ring;  /* (0.97) how far out a building was looked for, in rings */
+	gint              guide_near_from[2]; /* and from where */
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
 	/* cutscenes (0.89, craft-cutscenes.c) */
 	gboolean          watches;          /* their client plays them */

@@ -1545,6 +1545,10 @@ craft_recipe_humanize(
 
 	if (name == NULL || name[0] == '\0')
 		return g_strdup("");
+	/* (0.97) the oldest wire kept its first name in the files; everything that
+	 * speaks of it says AC wire, and nobody found that in the recipe book */
+	if (strcmp(name, "cable") == 0)
+		return g_strdup("AC wire");
 	s = g_string_new(NULL);
 	if (name[0] == '#')
 	{

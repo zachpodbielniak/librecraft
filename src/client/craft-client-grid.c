@@ -513,7 +513,8 @@ craft_client_grid_draw(
 	if (craft_ui_key_pressed(KEY_R) || craft_ui_nav_pressed(CRAFT_PAD_NAV_TURN))
 		self->grid_rot = !self->grid_rot;
 	/* (not while a stack hangs on the cursor: it might lose its place) */
-	if (craft_ui_key_pressed(KEY_T) && craft_item_stack_is_empty(&self->cursor))
+	if (craft_ui_key_pressed(KEY_T) && craft_item_stack_is_empty(&self->cursor) && !craft_ui_has_text() &&
+	    !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL))
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_OPEN, "(i)", CRAFT_GRID_TIDY));
 	if (hv.item_slot >= (gint)QUICK_FIRST)
 	{

@@ -716,6 +716,22 @@ test_thrown_stays(
 	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 0);
 }
 
+/* the first thing lying about, 0 for none */
+static guint
+item_lying(
+	Bot *b
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "item") == 0)
+			return GPOINTER_TO_UINT(k);
+	return 0;
+}
+
 /*
  * free cells here and there are made one place (0.97): by T, which also puts
  * half stacks together, and by itself before something falls at one's feet
@@ -770,6 +786,31 @@ test_tidy(
 	BOT_WAIT(b, bot_count(b, ITEM("iron_pickaxe")) == 1);
 	bot_pump(b, 500);
 	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
+	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 2);
+	/* 2b. the same for what lies on the ground: thrown away, the two things
+	 * back in the middle, and picked up again on coming back to it */
+	take(b, (guint)slot_with(b, ITEM("iron_pickaxe")), 0);
+	put(b, PUT_DROP, 0, 0, 0, FALSE);
+	BOT_WAIT(b, bot_count_kind(b, "item") == 1);
+	take(b, (guint)slot_with(b, ITEM("glass")), 0);
+	put(b, AT_BACKPACK, 0, 1, 1, FALSE);
+	take(b, (guint)slot_with(b, ITEM("torch")), 0);
+	put(b, AT_BACKPACK, 0, 2, 2, FALSE);
+	g_assert_cmpuint(bot_count(b, ITEM("iron_pickaxe")), ==, 0);
+	{
+		gdouble at[3];
+
+		memcpy(at, g_hash_table_lookup(b->entity_pos, GUINT_TO_POINTER(item_lying(b))), sizeof(at));
+		command(w, "/tp Hero ~12 ~ ~");
+		bot_pump(b, 1200);
+		{
+			g_autofree gchar *back = g_strdup_printf("/tp Hero %.2f %.2f %.2f", at[0], at[1], at[2]);
+
+			command(w, back);
+		}
+	}
+	BOT_WAIT(b, bot_count(b, ITEM("iron_pickaxe")) == 1);
 	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
 	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 2);
 	/* 3. and what really has no room falls, as before */

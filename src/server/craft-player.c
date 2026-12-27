@@ -430,7 +430,10 @@ craft_player_fill_grid(
 	}
 	/* 2. it must be a recipe (and one the player may craft) */
 	if (craft_recipe_book_find(self->recipes, trial, s->grid_size) == NULL)
+	{
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That makes nothing here: try it with one kind of each thing."));
 		return FALSE;
+	}
 	/* 3. what one run takes, by item */
 	for (i = 0; i < n; i++)
 	{

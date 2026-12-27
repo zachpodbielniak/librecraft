@@ -30,6 +30,9 @@
 #define HAMLET      (28)      /* blocks from an old village's middle that are still in it */
 #define HAMLET_FAR  (2000.0)  /* how far one is looked for */
 #define MEET_LOOKS  (2)       /* and between two for somebody to meet */
+#define NEAR_STEP   (12)      /* blocks between two places asked what stands there */
+#define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
+#define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
 #define DUSK       (13000)
 #define EVENING   (3000)     /* ticks before it from which a night to live through is what comes next */
@@ -219,6 +222,7 @@ finish(
 	s->guide_dirty = TRUE;
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
+	s->guide_near_ring = 0;
 }
 
 /**
@@ -468,6 +472,64 @@ drives(
 	return NULL;
 }
 
+/*
+ * look_for_building:
+ *
+ * The marker of a step with `near` (0.97): the nearest gas station, say.  The
+ * generator is asked what stands here and there, a ring further out with
+ * every look, so that no look costs much; when one is found the marker stays
+ * there for a while, and then the search begins anew round the player.
+ */
+static void
+look_for_building(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	gint ring;
+	gint k;
+
+	if (s->guide_has_place && ++s->guide_place_age < NEAR_AGAIN)
+		return;
+	if (s->guide_near_ring > NEAR_RINGS)
+	{
+		/* none about: again when they are somewhere else */
+		if (hypot(s->pos[0] - s->guide_near_from[0], s->pos[2] - s->guide_near_from[1]) < NEAR_STEP * 8)
+			return;
+		s->guide_near_ring = 0;
+	}
+	if (s->guide_near_ring == 0)
+	{
+		s->guide_near_from[0] = (gint)floor(s->pos[0]);
+		s->guide_near_from[1] = (gint)floor(s->pos[2]);
+	}
+	ring = (gint)s->guide_near_ring++;
+	for (k = 0; k < MAX(1, ring * 8); k++)
+	{
+		/* round the square, beginning in a corner */
+		gint side = (ring > 0) ? k / (ring * 2) : 0;
+		gint along = (ring > 0) ? k % (ring * 2) - ring : 0;
+		gint dx = (side == 0) ? along : (side == 1) ? ring : (side == 2) ? -along : -ring;
+		gint dz = (side == 0) ? -ring : (side == 1) ? along : (side == 2) ? ring : -along;
+		gint x = s->guide_near_from[0] + dx * NEAR_STEP;
+		gint z = s->guide_near_from[1] + dz * NEAR_STEP;
+		g_autofree gchar *what = craft_world_generator_city_at(self->generator, x, z);
+		const gchar *kind = (what != NULL && strstr(what, " lot:") != NULL) ? strrchr(what, ':') : NULL;
+
+		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
+			continue;
+		if (!s->guide_has_place || s->guide_place[0] != x + 0.5 || s->guide_place[2] != z + 0.5)
+			s->guide_dirty = TRUE;
+		s->guide_place[0] = x + 0.5;
+		s->guide_place[1] = s->pos[1];
+		s->guide_place[2] = z + 0.5;
+		s->guide_has_place = TRUE;
+		s->guide_place_age = 0;
+		s->guide_near_ring = 0;
+		return;
+	}
+}
+
 /**
  * craft_guide_session_tick: (skip)
  * @self: the server
@@ -560,6 +622,9 @@ craft_guide_session_tick(
 		if (had != s->guide_has_place || (s->guide_has_place && hypot(was[0] - s->guide_place[0], was[1] - s->guide_place[2]) > 2.0))
 			s->guide_dirty = TRUE;
 	}
+	/* where a building of that kind is */
+	if (step->near != NULL)
+		look_for_building(self, s, step);
 	/* where a settlement is: again every few looks, as they walk */
 	if (step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_place_age++ % PLACE_LOOKS == 0)
 	{
@@ -599,7 +664,8 @@ craft_guide_send(
 	const CraftGuideStep *step = s->guide_on ? current(self, s) : NULL;
 	g_autofree gchar *progress = NULL;
 	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
-	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET) && s->guide_has_place;
+	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET || step->near != NULL) &&
+	                 s->guide_has_place;
 
 	s->guide_dirty = FALSE;
 	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)
@@ -731,6 +797,7 @@ craft_guide_command(
 	s->guide_dirty = TRUE;
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
+	s->guide_near_ring = 0;
 	step = current(self, s);
 	return step != NULL ? g_strdup_printf("Guide: %s", step->title) : g_strdup("You have done everything in the guide.");
 }

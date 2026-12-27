@@ -94,6 +94,8 @@ chapters:
 | =fuel: [train, truck, ...]= | they put fuel in one (0.97) |
 | =cars: N= | they, or their party, have a train of N cars, engines counted (0.97) |
 
+A step may also say =near: [gas_station, garage]=, beside its goal (0.97): the marker then leads to the nearest building of one of these kinds, the names of =data/worldgen/city2.yaml='s blueprints, up to some four hundred blocks away. It is looked for a little further out every second.
+
 - A name with =#= in front is a tag of =data/tags.yaml= (=#logs=, =#planks=).
 - ={inventory}=, ={use}=, ={attack}=, ={recipe_book}= and the other names of =client.controls.keys= become the player's key or button.
 - A step has one goal. A guide holds 256 steps at most.

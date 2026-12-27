@@ -924,6 +924,17 @@ craft_ui_text(
 }
 
 /**
+ * craft_ui_has_text: (skip)
+ *
+ * Returns: whether a text field has the keyboard: a letter is a letter then
+ */
+gboolean
+craft_ui_has_text(void)
+{
+	return ui.text_focus || ui.text_now;
+}
+
+/**
  * craft_ui_keyboard_show: (skip)
  *
  * Opens the on-screen keyboard for the field that has just been picked,

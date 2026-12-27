@@ -14,6 +14,7 @@ chapters:
       - id: fuel
         title: Find fuel
         text: "The railcar burns gasoline. The pumps of gas stations still have some: open one with nothing in hand to see which fuel it has, then press {use} with your empty canister. The pump beside it has the other kind."
+        near: [gas_station]
         goal: { have: [gasoline_canister, ethanol_canister, jerry_can] }
       - id: fill
         title: Fill the tank

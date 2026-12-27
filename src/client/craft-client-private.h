@@ -1394,6 +1394,7 @@ gfloat   craft_ui_take_scroll     (void);
 gint     craft_ui_tab             (void);
 gboolean craft_ui_nav_pressed     (CraftPadNav nav);
 gboolean craft_ui_key_pressed     (gint key);
+gboolean craft_ui_has_text        (void);
 gint     craft_ui_char            (void);
 void     craft_ui_text            (const gchar *text,
                                    gboolean     open);

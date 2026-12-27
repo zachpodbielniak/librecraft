@@ -70,6 +70,8 @@ typedef enum
  * @goal: what finishes it
  * @names: (array zero-terminated=1): what the goal counts, tags expanded
  * @count: how many
+ * @near: (nullable): kinds of building (a city's blueprints) the marker leads
+ *   to the nearest of (0.97)
  *
  * One step of a guide.
  */
@@ -85,6 +87,7 @@ typedef struct
 	CraftGuideGoal   goal;
 	gchar          **names;
 	guint            count;
+	gchar          **near;
 } CraftGuideStep;
 
 /**

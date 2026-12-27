@@ -75,12 +75,18 @@ test_shipped(void)
 	g_autoptr(GError) error = NULL;
 	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "guides", NULL);
 	const gchar *dirs[2];
+	g_autofree gchar *buildings = NULL;
 	guint g;
 	guint i;
 	guint k;
 
 	dirs[0] = dir;
 	dirs[1] = NULL;
+	{
+		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "worldgen", "city2.yaml", NULL);
+
+		g_assert_true(g_file_get_contents(path, &buildings, NULL, NULL));
+	}
 	tags = craft_item_tags_load(items, NULL, &error);
 	g_assert_no_error(error);
 	g_assert_true(craft_recipe_index_load_dir(index, NULL, TRUE, &error));
@@ -98,6 +104,13 @@ test_shipped(void)
 			const gchar *p;
 			gboolean any = FALSE;
 
+			for (k = 0; s->near != NULL && s->near[k] != NULL; k++)
+			{
+				g_autofree gchar *line = g_strdup_printf("  - name: %s\n", s->near[k]);
+
+				if (strstr(buildings, line) == NULL)
+					g_error("%s: %s: no building is called %s", guides[g], s->id, s->near[k]);
+			}
 			/* the panel is small: a step says it in three lines or four */
 			g_assert_cmpuint(strlen(s->text), <=, 230);
 			g_assert_cmpuint(strlen(s->title), <=, 40);
@@ -406,7 +419,8 @@ setup(
 	           "chapters:\n  - id: out\n    title: Out\n    steps:\n"
 	           "      - { id: far, title: Find a village, text: X, goal: { reach: [hamlet] } }\n"
 	           "      - { id: who, title: Meet a trader, text: X, goal: { meet: [trader] } }\n"
-	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n");
+	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n"
+	           "      - { id: dig, title: Dig, text: X, near: [house_small, house_medium, bungalow, cottage, duplex, townhouse, farmhouse, convenience_store, corner_store], goal: { break: [bedrock] } }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
@@ -853,7 +867,17 @@ test_hamlet(
 	BOT_WAIT(b, b->guide_place);
 	command(w, "/guide skip");
 	BOT_WAIT(b, AT("Place dirt") && !b->guide_place);
-	/* and it is there: some cells' villages gave way to a road or a town, and
+	/* (0.97) a step with `near` leads to a building of that kind: into a town first */
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Dig"));
+	{
+		gint64 until = g_get_monotonic_time() + 40 * G_USEC_PER_SEC;
+
+		while (!b->guide_place && g_get_monotonic_time() < until)
+			bot_pump(b, 200);
+		g_assert_true(b->guide_place);
+	}
+	/* and the village is there: some cells' villages gave way to a road or a town, and
 	 * were pointed to all the same */
 	{
 		guint16 stall = lrg_voxel_block_registry_lookup(w->reg, "trade_stall");

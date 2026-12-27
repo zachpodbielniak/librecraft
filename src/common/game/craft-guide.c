@@ -47,6 +47,7 @@ step_free(
 	g_free(s->title);
 	g_free(s->text);
 	g_strfreev(s->names);
+	g_strfreev(s->near);
 	g_free(s);
 }
 
@@ -270,6 +271,20 @@ read_chapter(
 		if (!read_goal(guide, s, yaml_mapping_has_member(sm, "goal") ? yaml_mapping_get_mapping_member(sm, "goal") : NULL,
 		               tags, error))
 			return FALSE;
+		/* where such things are to be had: the marker's way there */
+		if (yaml_mapping_has_member(sm, "near"))
+		{
+			YamlSequence *q = yaml_mapping_get_sequence_member(sm, "near");
+			g_autoptr(GPtrArray) near = g_ptr_array_new_with_free_func(g_free);
+
+			for (k = 0; q != NULL && k < yaml_sequence_get_length(q) && k < 16; k++)
+				if (yaml_sequence_get_string_element(q, k) != NULL)
+					g_ptr_array_add(near, g_strdup(yaml_sequence_get_string_element(q, k)));
+			if (near->len == 0)
+				return bad(error, guide, s->id, "`near` is a list of buildings");
+			g_ptr_array_add(near, NULL);
+			s->near = (gchar **)g_ptr_array_free(g_steal_pointer(&near), FALSE);
+		}
 	}
 	return TRUE;
 }

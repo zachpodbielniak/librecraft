@@ -22,6 +22,7 @@ chapters:
       - id: weapon
         title: Find a real weapon
         text: "Your knife is a last resort. Hardware stores have crowbars, bats and axes. Guns are in gun shops and police stations, and everything dead hears a shot."
+        near: [hardware_store, gun_shop, police_station]
         goal: { have: [crowbar, fire_axe, baseball_bat, machete, pistol, revolver, shotgun, lever_rifle, smg, bolt_rifle, stone_sword,
                        iron_sword, stone_axe, iron_axe, wooden_spear, iron_spear, wooden_sword] }
       - id: first-kill
@@ -47,6 +48,7 @@ chapters:
       - id: medicine
         title: Find medicine
         text: "Look for the green cross. Bandages stop bleeding; antibiotics cure a bite. Keep one of each in the secure container."
+        near: [pharmacy, clinic, hospital]
         goal: { have: [antibiotics, bandage, first_aid_kit] }
       - id: village
         title: Find the living

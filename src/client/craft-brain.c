@@ -79,6 +79,7 @@ struct _CraftBrain
 	gint             gate[3];     /* the lowest corner of the portal frame it raises */
 	gboolean         gate_set;
 	guint            gate_tries;
+	guint            foe;         /* whom it went for last */
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
@@ -446,6 +447,12 @@ on_completed(
 	else
 	{
 		b->failed++;
+		if (b->doing != NULL && strstr(b->doing, ": fight ") != NULL && strstr(why, "no way there") != NULL)
+		{
+			g_autofree gchar *foe = g_strdup_printf("foe %u", b->foe);
+
+			rest(b, foe, 60 * G_USEC_PER_SEC);
+		}
 		if (strstr(why, "no room") != NULL)
 			b->no_room = 4;
 		/* a table one cannot get at any more: another is quicker than a way to it */
@@ -2317,6 +2324,42 @@ nearest_of(
 	return best;
 }
 
+/* the nearest enemy one can do something about: whom no way leads to, behind
+ * rock, is let be for a minute unless they are at one's side (0.97: a miner
+ * was called back again and again by a zombie in the next cave) */
+static guint
+nearest_foe(
+	CraftBrain *b,
+	gdouble     within,
+	gdouble    *away
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+
+	*away = within;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1]));
+		g_autofree gchar *key = NULL;
+		guint i;
+
+		for (i = 0; foes[i] != NULL && !g_pattern_match_simple(foes[i], e->kind); i++)
+			;
+		if (foes[i] == NULL || d >= *away)
+			continue;
+		key = g_strdup_printf("foe %u", e->id);
+		if (d >= 2.5 && resting(b, key))
+			continue;
+		best = e->id;
+		*away = d;
+	}
+	return best;
+}
+
 static void
 fight(
 	CraftBrain     *b,
@@ -2331,6 +2374,7 @@ fight(
 	if (with != NULL)
 		json_object_set_string_member(o, "with", with->name);
 	json_object_set_double_member(o, "seconds", 25.0);
+	b->foe = id;
 	act(b, rule, key, "fight", o);
 }
 
@@ -3129,7 +3173,7 @@ craft_brain_frame(
 
 		/* (nearly dead with no way to flee, what is not at its throat must not
 		 * stop it digging out: it sat in a pit for a day, 0.97) */
-		if (!resting(b, "fight") && nearest_of(c, foes, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
 		    !(b->hid && away >= 1.8 && shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
@@ -3145,7 +3189,7 @@ craft_brain_frame(
 	s.health = c->health;
 	s.food = c->food;
 	s.water = (c->needs_flags & 1u) ? c->thirst : 20.0;
-	foe = nearest_of(c, foes, 14.0, &s.foe);
+	foe = nearest_foe(b, 14.0, &s.foe);
 	s.foe = (foe != 0 && !resting(b, "fight")) ? s.foe : -1.0;
 	/* on a long way, what is not at its heels is walked past: it fought every
 	 * zombie between it and the village, and died of the tenth (0.97) */

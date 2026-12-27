@@ -35,7 +35,7 @@ $ librecraftctl brain lines=4
 |-----+------+------|
 | respawn | dead | comes back |
 | flee | an enemy within 9 blocks, health 5 or less | runs away from it |
-| fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it |
+| fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it; whom no way leads to is let be for a minute |
 | close | a window is open | shuts it (a searched box is emptied first) |
 | heal | health 12 or less, medicine carried | takes it |
 | drink | water 12 or less, a drink carried | drinks |
@@ -49,6 +49,8 @@ $ librecraftctl brain lines=4
 | step | an ore it needs is nowhere to be seen | digs a stair down to the height the recipe book gives for it, and a tunnel on from there |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
+| step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
+| step | the desk was given more than it used | takes the rest back out once the research is done |
 | roam | nothing else | goes somewhere else |
 | roam | four ways in a row led nowhere | digs a stair up and out |
 

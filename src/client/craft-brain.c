@@ -67,6 +67,9 @@ struct _CraftBrain
 	gboolean         hid;         /* it dug in for the night, and is still down there */
 	gboolean         led;         /* the guide leads somewhere */
 	gboolean         dark;        /* the desk it works at has no power */
+	gint             desk[3];     /* where that desk stands */
+	guint            wire_side;   /* which side of it is being wired */
+	guint            bad_sides;   /* bits: where that did not go */
 	gboolean         stoking;     /* it opened a generator to put coal in */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
@@ -418,6 +421,8 @@ on_completed(
 	note(b, "%s: %s%s%s%s", b->doing, ok ? "done" : "FAILED", *why != '\0' ? ", " : "", why, got != NULL ? got : "");
 	if (b->key != NULL && g_strcmp0(b->key, "roam") == 0)
 		b->lost = ok ? 0 : b->lost + 1;
+	if (ok && b->key != NULL && strcmp(b->key, "mine") == 0)
+		b->mine_failed = 0;
 	if (ok)
 		b->done++;
 	else
@@ -438,11 +443,14 @@ on_completed(
 			/* (a cave, water or a drop in the way: another way at once) */
 			if (strcmp(b->key, "mine") == 0 && b->mine_failed++ < 4)
 				b->mined += 6u - b->mined % 6u;
+			else if (strcmp(b->key, "wire up") == 0)
+				/* (another side of it, at once) */
+				b->bad_sides |= 1u << b->wire_side;
 			else
 			{
 				b->mine_failed = 0;
 				/* (a few steps on there is room) */
-				rest(b, b->key, (g_str_has_prefix(b->key, "place") || strcmp(b->key, "night") == 0 || strcmp(b->key, "wire up") == 0)
+				rest(b, b->key, (g_str_has_prefix(b->key, "place") || strcmp(b->key, "night") == 0)
 				                ? RESTS / 6 : RESTS);
 			}
 		}
@@ -863,17 +871,26 @@ burns_for(
 	return all;
 }
 
-/* whether it stands under the open sky on ground that nobody laid */
+/* whether a block is ground that nobody laid, or what grows on it */
+static gboolean
+of_the_land(
+	CraftClient *c,
+	guint16      id
+){
+	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", "snow",
+	                                       "red_sand", "moss_block", "fern", "poppy", "dandelion", "bluebell", "dead_bush", NULL };
+	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+	return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass") || g_str_has_suffix(name, "_ore"));
+}
+
+/* whether it stands under the open sky on such ground */
 static gboolean
 on_the_land(
 	CraftClient *c
 ){
-	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", "snow",
-	                                       "red_sand", "moss_block", NULL };
-	guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.2), (gint)floor(c->pos[2]));
-	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
-
-	return !under_roof(c) && name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass") || g_str_has_suffix(name, "_ore"));
+	return !under_roof(c) &&
+	       of_the_land(c, lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.2), (gint)floor(c->pos[2])));
 }
 
 /*
@@ -1827,17 +1844,49 @@ wire_up(
 	gint at[3];
 	gint far[3];
 	gint best = -1;
-	gint best_score = -1;
+	gint best_score = -9;
 	gint i;
+	guint order;
+	guint k;
 	gboolean wired = FALSE;
+	gboolean half = FALSE;
 
 	if (resting(b, "wire up") || !craft_control_nearest(b->control, what, 32, TRUE, at))
 		return FALSE;
 	/* a wire leads somewhere from it already: it is the generator that is out */
 	for (i = 0; i < 4; i++)
-		wired |= lrg_voxel_world_get_voxel(c->world, at[0] + side[i][0], at[1], at[2] + side[i][1]) == wire;
-	if (wired && craft_control_nearest(b->control, "combustion_generator", 16, TRUE, far))
-		return stoke(b, rule, far);
+	{
+		gboolean one = lrg_voxel_world_get_voxel(c->world, at[0] + side[i][0], at[1], at[2] + side[i][1]) == wire;
+
+		wired |= one;
+		/* (its own work, half done: that is finished first) */
+		half |= !one && lrg_voxel_world_get_voxel(c->world, at[0] + side[i][0] * 2, at[1], at[2] + side[i][1] * 2) == engine;
+	}
+	if (wired && !half)
+	{
+		/* (the one nearest to the desk, not to whoever looks for it) */
+		JsonArray *a = craft_control_find(b->control, "combustion_generator", 48, 12);
+		gdouble nearest = 24.0;
+
+		for (k = 0; k < json_array_get_length(a); k++)
+		{
+			JsonObject *found = json_array_get_object_element(a, k);
+			JsonArray *p = json_object_has_member(found, "cell") ? json_object_get_array_member(found, "cell") : NULL;
+			gdouble d;
+
+			if (p == NULL || json_array_get_length(p) < 3)
+				continue;
+			d = hypot(json_array_get_double_element(p, 0) - at[0], json_array_get_double_element(p, 2) - at[2]);
+			if (d >= nearest)
+				continue;
+			nearest = d;
+			for (i = 0; i < 3; i++)
+				far[i] = (gint)json_array_get_double_element(p, (guint)i);
+		}
+		json_array_unref(a);
+		if (nearest < 24.0)
+			return stoke(b, rule, far);
+	}
 	/* the side where most of it is there, or there is room for it */
 	for (i = 0; i < 4; i++)
 	{
@@ -1852,9 +1901,14 @@ wire_up(
 			open = !blocked(c, at[0] + side[i][0] * 2, y, at[2] + side[i][1] * 2);
 		score += open ? 1 : 0;
 
-		if ((one != wire && one != LRG_VOXEL_AIR) || (two != engine && two != LRG_VOXEL_AIR) ||
-		    !blocked(c, at[0] + side[i][0], at[1] - 1, at[2] + side[i][1]) || !blocked(c, at[0] + side[i][0] * 2, at[1] - 1, at[2] + side[i][1] * 2))
+		if (b->bad_sides & (1u << i))
 			continue;
+		/* (earth and rock in the way are dug out, what somebody built is not;
+		 * and something has to be under the generator, or it hangs in the air) */
+		if ((one != wire && one != LRG_VOXEL_AIR && !of_the_land(c, one)) || (two != engine && two != LRG_VOXEL_AIR && !of_the_land(c, two)) ||
+		    (!blocked(c, at[0] + side[i][0] * 2, at[1] - 1, at[2] + side[i][1] * 2) && !blocked(c, at[0] + side[i][0], at[1] - 1, at[2] + side[i][1])))
+			continue;
+		score -= (one != wire && one != LRG_VOXEL_AIR) + (two != engine && two != LRG_VOXEL_AIR);
 		if (score > best_score)
 		{
 			best = i;
@@ -1863,22 +1917,40 @@ wire_up(
 	}
 	if (best < 0)
 	{
+		b->bad_sides = 0;
 		rest(b, "wire up", RESTS);
 		return FALSE;
 	}
-	for (i = 2; i >= 1; i--)
+	b->wire_side = (guint)best;
+	/* the generator first, unless there is nothing under it to put it on: then
+	 * against the wire */
+	order = blocked(c, at[0] + side[best][0] * 2, at[1] - 1, at[2] + side[best][1] * 2) ? 0 : 1;
+	for (k = 0; k < 2; k++)
 	{
-		const gchar *part = (i == 2) ? "combustion_generator" : "cable";
+		gint part_at = (k == order) ? 2 : 1;
+		const gchar *part = (part_at == 2) ? "combustion_generator" : "cable";
 		JsonObject *o;
 
-		if (lrg_voxel_world_get_voxel(c->world, at[0] + side[best][0] * i, at[1], at[2] + side[best][1] * i) != LRG_VOXEL_AIR)
+		guint16 there = lrg_voxel_world_get_voxel(c->world, at[0] + side[best][0] * part_at, at[1], at[2] + side[best][1] * part_at);
+
+		if (there == (part_at == 2 ? engine : wire))
 			continue;
+		if (there != LRG_VOXEL_AIR)
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "x", at[0] + side[best][0] * part_at);
+			json_object_set_double_member(o, "y", at[1]);
+			json_object_set_double_member(o, "z", at[2] + side[best][1] * part_at);
+			json_object_set_double_member(o, "seconds", 30.0);
+			act(b, rule, "wire up", "dig", o);
+			return TRUE;
+		}
 		if (craft_control_count(b->control, part) == 0)
 			return obtain(b, rule, part, 1);
 		o = with_string("with", part);
-		json_object_set_double_member(o, "x", at[0] + side[best][0] * i);
+		json_object_set_double_member(o, "x", at[0] + side[best][0] * part_at);
 		json_object_set_double_member(o, "y", at[1]);
-		json_object_set_double_member(o, "z", at[2] + side[best][1] * i);
+		json_object_set_double_member(o, "z", at[2] + side[best][1] * part_at);
 		act(b, rule, "wire up", "place", o);
 		return TRUE;
 	}
@@ -1919,20 +1991,45 @@ study(
 		return TRUE;
 	}
 	/* the desk has what it wants and stands still for want of power */
-	if (b->dark && wire_up(b, rule, "research_desk"))
-		return TRUE;
-	/* (whatever is in the way of that: not the samples a second time) */
 	if (b->dark)
-		return FALSE;
+	{
+		static const gchar *const parts[] = { "combustion_generator", "cable", "coal" };
+
+		/* (away from it what it takes is gathered where one is, and then it is
+		 * back to the desk: it was forgotten once it was out of sight) */
+		if (hypot(b->desk[0] - c->pos[0], b->desk[2] - c->pos[2]) > 28.0)
+		{
+			for (i = 0; i < G_N_ELEMENTS(parts); i++)
+				if (craft_control_count(b->control, parts[i]) == 0 && obtain(b, rule, parts[i], (i == 2) ? 4 : 1))
+					return TRUE;
+			if (!resting(b, "to the desk"))
+			{
+				JsonObject *o = json_object_new();
+
+				json_object_set_double_member(o, "x", b->desk[0]);
+				json_object_set_double_member(o, "z", b->desk[2]);
+				json_object_set_double_member(o, "within", 4.0);
+				json_object_set_double_member(o, "seconds", 60.0);
+				act(b, rule, "to the desk", "walk", o);
+				return TRUE;
+			}
+		}
+		else if (wire_up(b, rule, "research_desk"))
+			return TRUE;
+	}
 	/* (what it holds is seen by opening it: before more is gathered for it) */
 	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
 	{
 		rest(b, "look at the desk", 5 * 60 * G_USEC_PER_SEC);
+		memcpy(b->desk, cell, sizeof(b->desk));
 		b->study = (gint)n->index;
 		b->put = 0;
 		act(b, rule, NULL, "use", with_string("block", "research_desk"));
 		return TRUE;
 	}
+	/* (whatever is in the way of the power: not the samples a second time) */
+	if (b->dark)
+		return FALSE;
 	for (i = 0; i < n->n_samples; i++)
 	{
 		const gchar *name;
@@ -1943,6 +2040,7 @@ study(
 	}
 	if (craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
 	{
+		memcpy(b->desk, cell, sizeof(b->desk));
 		b->study = (gint)n->index;
 		b->put = 0;
 		act(b, rule, "step", "use", with_string("block", "research_desk"));

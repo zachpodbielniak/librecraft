@@ -32,6 +32,8 @@
 #define MEET_LOOKS  (2)       /* and between two for somebody to meet */
 #define NEAR_STEP   (12)      /* blocks between two places asked what stands there */
 #define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
+#define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
+#define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
 #define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
 #define DUSK       (13000)
@@ -223,6 +225,8 @@ finish(
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
 	s->guide_near_ring = 0;
+	s->guide_near_for = 0;
+	s->guide_been_n = 0;
 }
 
 /**
@@ -489,6 +493,27 @@ look_for_building(
 	gint ring;
 	gint k;
 
+	/* (the other worlds have no towns, and no way leads there from them) */
+	if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+	{
+		s->guide_dirty |= s->guide_has_place;
+		s->guide_has_place = FALSE;
+		return;
+	}
+	/* been there for a while, and the step still waits: it was not to be had
+	 * there, so on to the next */
+	if (s->guide_has_place && hypot(s->guide_place[0] - s->pos[0], s->guide_place[2] - s->pos[2]) < NEAR_THERE &&
+	    ++s->guide_near_for >= NEAR_SEARCHED)
+	{
+		guint slot = s->guide_been_n++ % G_N_ELEMENTS(s->guide_been);
+
+		s->guide_been[slot][0] = (gint)floor(s->guide_place[0]);
+		s->guide_been[slot][1] = (gint)floor(s->guide_place[2]);
+		s->guide_has_place = FALSE;
+		s->guide_near_for = 0;
+		s->guide_near_ring = 0;
+		s->guide_dirty = TRUE;
+	}
 	if (s->guide_has_place && ++s->guide_place_age < NEAR_AGAIN)
 		return;
 	if (s->guide_near_ring > NEAR_RINGS)
@@ -515,8 +540,14 @@ look_for_building(
 		gint z = s->guide_near_from[1] + dz * NEAR_STEP;
 		g_autofree gchar *what = craft_world_generator_city_at(self->generator, x, z);
 		const gchar *kind = (what != NULL && strstr(what, " lot:") != NULL) ? strrchr(what, ':') : NULL;
+		gboolean been = FALSE;
+		guint i;
 
 		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
+			continue;
+		for (i = 0; i < MIN(s->guide_been_n, G_N_ELEMENTS(s->guide_been)); i++)
+			been |= hypot(s->guide_been[i][0] - x, s->guide_been[i][1] - z) < NEAR_THERE * 1.5;
+		if (been)
 			continue;
 		if (!s->guide_has_place || s->guide_place[0] != x + 0.5 || s->guide_place[2] != z + 0.5)
 			s->guide_dirty = TRUE;
@@ -798,6 +829,8 @@ craft_guide_command(
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
 	s->guide_near_ring = 0;
+	s->guide_near_for = 0;
+	s->guide_been_n = 0;
 	step = current(self, s);
 	return step != NULL ? g_strdup_printf("Guide: %s", step->title) : g_strdup("You have done everything in the guide.");
 }

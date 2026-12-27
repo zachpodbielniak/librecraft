@@ -239,7 +239,9 @@ craft_client_guide_hud(
 		gdouble dx = px - self->pos[0];
 		gdouble dz = pz - self->pos[2];
 
-		way = g_strdup_printf("%.0f m %s", sqrt(dx * dx + dz * dz), craft_client_bearing(self, dx, dz));
+		/* (and how many there are yet: a step may lead somewhere and count, 0.97) */
+		way = g_strdup_printf("%s%s%.0f m %s", progress, *progress != '\0' ? "   " : "", sqrt(dx * dx + dz * dz),
+		                      craft_client_bearing(self, dx, dz));
 	}
 	h = 2 * pad + fs + 3 * scale + (gint)heads->len * (big + 2 * scale) + (gint)lines->len * (fs + 2 * scale) +
 	    ((*progress != '\0' || way != NULL) ? fs + 3 * scale : 0);

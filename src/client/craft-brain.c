@@ -829,6 +829,52 @@ burns_for(
 }
 
 /*
+ * at_the_pump:
+ *
+ * An empty canister to a pump that is about and was not tried yet: each has
+ * one kind of fuel, and the one beside it the other (0.97).
+ *
+ * Returns: whether it goes to one
+ */
+static gboolean
+at_the_pump(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	JsonArray *a;
+	gboolean goes = FALSE;
+	guint i;
+
+	if (craft_control_count(b->control, "canister") == 0)
+		return FALSE;
+	a = craft_control_find(b->control, "fuel_pump", 48, 12);
+	for (i = 0; i < json_array_get_length(a) && !goes; i++)
+	{
+		JsonObject *found = json_array_get_object_element(a, i);
+		JsonArray *at = json_object_has_member(found, "cell") ? json_object_get_array_member(found, "cell") : NULL;
+		g_autofree gchar *k = NULL;
+		JsonObject *o;
+
+		if (at == NULL || json_array_get_length(at) < 3)
+			continue;
+		k = g_strdup_printf("pump %.0f %.0f %.0f", json_array_get_double_element(at, 0), json_array_get_double_element(at, 1),
+		                    json_array_get_double_element(at, 2));
+		if (resting(b, k))
+			continue;
+		o = with_string("with", "canister");
+		json_object_set_double_member(o, "x", json_array_get_double_element(at, 0));
+		json_object_set_double_member(o, "y", json_array_get_double_element(at, 1));
+		json_object_set_double_member(o, "z", json_array_get_double_element(at, 2));
+		/* (not this one again for ten minutes) */
+		rest(b, k, 600 * G_USEC_PER_SEC);
+		act(b, rule, NULL, "use", o);
+		goes = TRUE;
+	}
+	json_array_unref(a);
+	return goes;
+}
+
+/*
  * obtain:
  *
  * One act towards having @count more of @item: what is missing of its raw
@@ -849,20 +895,8 @@ obtain(
 	if (c->recipe_index == NULL)
 		return FALSE;
 	/* fuel: out of an old pump, when one is about and something to put it in */
-	if (g_str_has_suffix(item, "_canister") && !resting(b, "pump") && craft_control_count(b->control, "canister") > 0)
-	{
-		gint pump[3];
-
-		if (craft_control_nearest(b->control, "fuel_pump", 48, TRUE, pump))
-		{
-			JsonObject *o = with_string("block", "fuel_pump");
-
-			json_object_set_string_member(o, "with", "canister");
-			rest(b, "pump", 20 * G_USEC_PER_SEC);
-			act(b, rule, "pump", "use", o);
-			return TRUE;
-		}
-	}
+	if (g_str_has_suffix(item, "_canister") && at_the_pump(b, rule))
+		return TRUE;
 	/* water: out of a lake or a river into an empty bottle */
 	/* (one is enough where it is to be boiled first) */
 	if (g_str_has_suffix(item, "water_bottle") && !resting(b, "fill") && craft_control_count(b->control, "empty_bottle") > 0 &&
@@ -977,6 +1011,17 @@ obtain(
 			{
 				guint k2;
 
+				/* (what is to be charcoal does not burn for it, but planks of it do;
+				 * and it is not fetched for ever) */
+				if (goes_in(c, s->entry->inputs, "oak_log"))
+				{
+					rest(b, "firing", RESTS);
+					if (obtain(b, rule, "#planks", 8))
+					{
+						json_object_unref(o);
+						return TRUE;
+					}
+				}
 				for (k2 = 0; k2 < 2; k2++)
 					if (dig_for(b, rule, "firing", (k2 == 0) ? "coal" : "#logs", (k2 == 0) ? 2 : 6))
 					{
@@ -1200,12 +1245,12 @@ think(
 		/* (only the game's own words go out: nothing of the player or the world) */
 		if (b->read != NULL)
 		{
-			g_autofree gchar *state = g_strdup_printf("The step before, which is done: %s\nThis step: %s", b->read, both);
+			g_autofree gchar *state = g_strdup_printf("The step before, which is done: %s\nThis step: %s", b->read, written);
 
 			craft_judge_begin(b->judge, state);
 		}
 		else
-			craft_judge_begin(b->judge, both);
+			craft_judge_begin(b->judge, written);
 		ok = craft_judge_add_choice(b->judge, "kind", "What does this step of a game's guide ask the player to do to complete it?",
 		                            (const gchar * const *)labels->pdata, (const gchar * const *)means->pdata, &error);
 		if (ok && said->len > 0)
@@ -1961,6 +2006,9 @@ follow(
 			return;
 		}
 	}
+	/* (a step that speaks of pumps wants what is in them) */
+	if (b->read != NULL && strstr(b->read, "pump") != NULL && strstr(b->read, "canister") != NULL && at_the_pump(b, rule))
+		return;
 	switch ((there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0) ? CRAFT_BRAIN_STEP_GO : b->step)
 	{
 	case CRAFT_BRAIN_STEP_GATHER:

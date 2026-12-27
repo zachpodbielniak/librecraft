@@ -282,6 +282,9 @@ read_chapter(
 					g_ptr_array_add(near, g_strdup(yaml_sequence_get_string_element(q, k)));
 			if (near->len == 0)
 				return bad(error, guide, s->id, "`near` is a list of buildings");
+			/* (these have a marker of their own) */
+			if (s->goal == CRAFT_GUIDE_GOAL_REACH || s->goal == CRAFT_GUIDE_GOAL_MEET)
+				return bad(error, guide, s->id, "`near` does not go with a goal to reach or meet");
 			g_ptr_array_add(near, NULL);
 			s->near = (gchar **)g_ptr_array_free(g_steal_pointer(&near), FALSE);
 		}

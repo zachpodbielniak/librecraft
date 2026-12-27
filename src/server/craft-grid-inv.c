@@ -441,9 +441,39 @@ room_if_tidy(
 	CraftSession         *s,
 	const CraftItemStack *stack
 ){
+	static const guint where[] = { CRAFT_GRID_AT_BACKPACK, CRAFT_GRID_AT_RIG, CRAFT_GRID_AT_POCKETS };
+	const CraftGearContainer *inner = craft_gear_table_container(self->gear, stack->item);
+	CraftGridSize size = craft_gear_table_size_of(self->gear, stack->item);
 	guint32 sum = 2166136261u;
+	guint cells = 0;
+	guint used = 0;
 	guint i;
+	guint g;
 
+	/* a bag with things in it goes into no grid, however tidy; an empty one of
+	 * the same kind may, so that is no answer to remember */
+	if (inner != NULL && inner->kind != CRAFT_GEAR_KIND_CASE && store_has(self, stack->data))
+		return FALSE;
+	/* too few free cells in all: no need to lay anything out */
+	for (i = 0; i < G_N_ELEMENTS(where); i++)
+	{
+		const CraftGearContainer *c = container_of(self, s, where[i]);
+
+		for (g = 0; c != NULL && g < c->n_grids; g++)
+			cells += (guint)c->grids[g].w * c->grids[g].h;
+	}
+	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+		CraftGridSize one;
+
+		if (craft_item_stack_is_empty(st) || s->place[i].where == CRAFT_GRID_AT_SECURE || s->place[i].where == CRAFT_GRID_AT_NONE)
+			continue;
+		one = craft_gear_table_size_of(self->gear, st->item);
+		used += (guint)one.w * one.h;
+	}
+	if (used + (guint)size.w * size.h > cells)
+		return FALSE;
 	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory); i++)
 	{
 		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
@@ -453,12 +483,17 @@ room_if_tidy(
 	}
 	for (i = 0; i < craft_inventory_get_size(s->gear); i++)
 		sum = (sum ^ craft_inventory_get(s->gear, i)->item) * 16777619u;
-	if (s->tidy_no_item == stack->item && s->tidy_no_sum == sum)
-		return FALSE;
+	if (s->tidy_no_sum != sum)
+	{
+		s->tidy_no_sum = sum;
+		s->tidy_no_n = 0;
+	}
+	for (i = 0; i < MIN(s->tidy_no_n, G_N_ELEMENTS(s->tidy_no)); i++)
+		if (s->tidy_no[i] == stack->item)
+			return FALSE;
 	if (repack(self, s, -1, stack))
 		return TRUE;
-	s->tidy_no_item = stack->item;
-	s->tidy_no_sum = sum;
+	s->tidy_no[s->tidy_no_n++ % G_N_ELEMENTS(s->tidy_no)] = stack->item;
 	return FALSE;
 }
 

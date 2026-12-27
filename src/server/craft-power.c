@@ -278,6 +278,9 @@ craft_power_trouble(
 	case CRAFT_POWER_FAULT_OVERVOLTAGE:
 		return g_strdup_printf("%s: %.0f V, and it takes %.0f to %.0f; a transformer goes between", craft_power_fault_to_string(fault), volts,
 		                       spec->min_voltage, spec->max_voltage);
+	case CRAFT_POWER_FAULT_OVERLOAD:
+		/* (it works all the same, until then) */
+		return g_strdup("the wire carries more than it bears and will melt: thicker wire, or less on it");
 	default:
 		return g_strdup_printf("no power: %s", craft_power_fault_to_string(fault));
 	}

@@ -655,6 +655,8 @@ craft_processor_tick(
 	CraftProcessor *self = CRAFT_PROCESSOR(entity);
 	CraftInventory *inv = craft_block_entity_get_inventory(entity);
 	gboolean was = self->running;
+	/* (whether it asked for the power that came: between two pieces it does not) */
+	gboolean asked = self->working != NULL && craft_block_entity_get_enabled(entity);
 	gdouble step = 0.0;
 
 	{
@@ -744,7 +746,7 @@ craft_processor_tick(
 	if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC)
 	{
 		const CraftPowerSpec *spec = power_spec(self);
-		gdouble share = (spec != NULL && spec->watts > 0.0) ? CLAMP(self->power.given / spec->watts, 0.0, 1.0) : 1.0;
+		gdouble share = !asked ? self->share : (spec != NULL && spec->watts > 0.0) ? CLAMP(self->power.given / spec->watts, 0.0, 1.0) : 1.0;
 
 		/* its window says so when that changes */
 		if (self->fault != self->power.fault || fabs(share - self->share) > 0.02)
@@ -815,7 +817,9 @@ craft_processor_describe(
 		                                 : "text:idle: put in what a recipe needs");
 	g_variant_dict_insert(props, line, "s", "");
 	/* why nothing moves, or not as fast as it might */
-	if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC && power_spec(self) != NULL)
+	if (!craft_block_entity_get_enabled(entity))
+		g_variant_dict_insert(props, "text:switched off by a computer", "s", "");
+	else if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC && power_spec(self) != NULL)
 	{
 		const CraftPowerSpec *spec = power_spec(self);
 		g_autofree gchar *what = craft_power_trouble(spec, (self->fault == CRAFT_POWER_FAULT_NONE && self->working != NULL && self->share < 0.05)
@@ -902,6 +906,7 @@ craft_processor_init(
 	CraftProcessor *self
 ){
 	self->drop = -1;
+	self->share = 1.0;
 }
 
 /**

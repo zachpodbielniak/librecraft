@@ -90,6 +90,7 @@ struct _CraftBrain
 	guint            work_put;
 	guint            work_tries;
 	guint            work_taken;
+	gboolean         work_got;    /* something came out of it */
 	gdouble          work_seconds;
 	gboolean         work_dark;
 	guint            kit;         /* tries to get what a mine wants */
@@ -453,7 +454,9 @@ on_completed(
 		b->stoking = TRUE;
 		b->dark = FALSE;
 		rest(b, "stoke", 5 * 60 * G_USEC_PER_SEC);
-		rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
+		/* (a bench is no desk) */
+		if (b->work_phase == 0)
+			rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
 	}
 	if (ok)
 		b->done++;
@@ -2201,8 +2204,25 @@ work(
 	b->work_seconds = CLAMP(e->seconds * MAX(runs, 1u), 5.0, 240.0);
 	b->work_put = 0;
 	b->work_tries = 0;
+	b->work_got = FALSE;
 	b->work_phase = WORK_LOAD;
-	act(b, rule, NULL, "use", with_string("block", e->station));
+	/* (a mould is part of it, and stays in) */
+	if (e->tool != NULL && craft_item_registry_lookup(c->items, e->tool) != CRAFT_ITEM_NONE)
+	{
+		if (craft_control_count(b->control, e->tool) == 0 && !resting(b, "mould"))
+		{
+			rest(b, "mould", RESTS);
+			work_over(b);
+			return obtain(b, rule, e->tool, 1);
+		}
+		g_ptr_array_add(b->work_in, g_strdup(e->tool));
+	}
+	{
+		/* (one that cannot be got at is not tried without end) */
+		g_autofree gchar *k = g_strdup_printf("make %s", out);
+
+		act(b, rule, k, "use", with_string("block", e->station));
+	}
 	return TRUE;
 }
 
@@ -2266,6 +2286,7 @@ work_window(
 			json_object_set_double_member(o, "x", top->x + top->size / 2);
 			json_object_set_double_member(o, "y", top->y + top->size / 2);
 			json_object_set_boolean_member(o, "shift", TRUE);
+			b->work_got = TRUE;
 			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 			return TRUE;
 		}
@@ -2283,7 +2304,8 @@ work_window(
 	{
 		g_autofree gchar *k = g_strdup_printf("make %s", b->work_out);
 
-		if (stuck || b->work_tries > 10)
+		/* (nothing made of what went in: not the next lot after it) */
+		if (stuck || b->work_tries > 10 || !b->work_got)
 		{
 			note(b, "%s: it does not work here", b->work);
 			rest(b, k, RESTS * 4);

@@ -1002,12 +1002,15 @@ test_trouble(
 	g_autofree gchar *alone = craft_power_trouble(bench, CRAFT_POWER_FAULT_UNCONNECTED, 0.0);
 	g_autofree gchar *weak = craft_power_trouble(etcher, CRAFT_POWER_FAULT_UNDERVOLTAGE, 240.0);
 	g_autofree gchar *burnt = craft_power_trouble(bench, CRAFT_POWER_FAULT_BURNT, 240.0);
+	g_autofree gchar *full = craft_power_trouble(bench, CRAFT_POWER_FAULT_OVERLOAD, 240.0);
 
 	(void)data;
 	g_assert_null(fine);
 	g_assert_cmpstr(alone, ==, "no power: it takes 1.5 kW of AC, 200 to 250 V, by wire from a generator");
 	g_assert_cmpstr(weak, ==, "voltage too low: 240 V, and it takes 440 to 520; a transformer goes between");
 	g_assert_cmpstr(burnt, ==, "no power: burnt out");
+	/* (it still works: nobody is told that it does not) */
+	g_assert_null(strstr(full, "no power"));
 }
 
 /* ── hostile devices, saves and tables ───────────────────────────────── */

@@ -53,13 +53,17 @@ A network stays within one region of the server (about 128 blocks around where p
 - Every device's window (use it) shows what it does now: output, charge, voltage in and out, faults.
 
 ** When a machine stands still
-Its window says why (0.97):
+The windows of workshop machines (benches, crushers, furnaces, etchers, reactors) and of sentry turrets say why (0.97); pumpjacks, plants and conveyors show it on their power bar:
 
 | It says | What to do |
 |---------+------------|
-| no power: it takes 1.5 kW of AC, 200 to 250 V, by wire from a generator | lay AC wire from it to a generator, or feed the generator |
+| no power: it takes 1.5 kW of AC, 200 to 250 V, by wire from a generator | lay AC wire from it to a generator, feed the generator, or reset the breaker between them |
 | voltage too low: 240 V, and it takes 440 to 520; a transformer goes between | a transformer for that voltage (see [[file:conversion.org][Conversion]]) |
-| no power: tripped, burnt out, wire overloaded | reset or replace what broke, thicker wire (see [[file:protection.org][Protection]]) |
+| no power: wrong current (AC/DC) | an inverter or a rectifier between (see [[file:conversion.org][Conversion]]) |
+| no power: sources disagree on voltage | one network, one voltage: take one of the sources off it |
+| no power: voltage over the wire's rating | wire that bears it (see [[file:wiring.org][Wiring]]) |
+| the wire carries more than it bears and will melt | thicker wire, or less on it; it works until then |
+| switched off by a computer | =setEnabled(true)= from a program |
 | slow: it gets 40 % of the power it wants | a bigger generator, or fewer machines on it |
 | it stands still: it needs a clean, closed room | walls, a roof and a door round it |
 

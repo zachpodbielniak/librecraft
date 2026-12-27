@@ -42,6 +42,7 @@ struct _CraftTurret
 	CraftPowerFault   fault;
 	gdouble           volts;
 	gboolean          starved;   /* less power than it takes */
+	gboolean          forbidden; /* a gun is in it, and this server has none */
 	gboolean          armed;     /* a gun is in it that fires here */
 	gboolean          loaded;    /* and rounds for it */
 	gboolean          firing;
@@ -189,6 +190,7 @@ craft_turret_tick(
 
 		if (starved != self->starved || armed != self->armed || loaded != self->loaded || self->fault != self->power.fault)
 			craft_block_entity_changed(entity);
+		self->forbidden = spec != NULL && spec->magazine > 0 && !armed;
 		self->starved = starved;
 		self->armed = armed;
 		self->loaded = loaded;
@@ -323,15 +325,19 @@ craft_turret_describe(
 
 	g_variant_dict_insert(props, "title", "s", "Sentry turret");
 	g_variant_dict_insert(props, mode, "s", "");
-	if (self->starved && turret_spec() != NULL)
+	if (!craft_block_entity_get_enabled(entity))
+		g_variant_dict_insert(props, "text:switched off by a computer", "s", "");
+	else if (self->starved && turret_spec() != NULL)
 	{
 		g_autofree gchar *what = craft_power_trouble(turret_spec(), (self->fault == CRAFT_POWER_FAULT_NONE) ? CRAFT_POWER_FAULT_NO_VOLTAGE : self->fault, self->volts);
 		g_autofree gchar *line = g_strdup_printf("text:%s", what);
 
 		g_variant_dict_insert(props, line, "s", "");
 	}
-	if (!self->armed)
-		g_variant_dict_insert(props, "text:it has no gun: one that holds more than one round goes in the first slot", "s", "");
+	if (self->forbidden)
+		g_variant_dict_insert(props, "text:firearms are off on this server: a crossbow works", "s", "");
+	else if (!self->armed)
+		g_variant_dict_insert(props, "text:it has no gun: one goes in the first slot, its rounds in the others (a bow is none)", "s", "");
 	else if (!self->loaded)
 		g_variant_dict_insert(props, "text:it has no rounds for its gun", "s", "");
 	g_variant_dict_insert(props, "button:0:hostile", "s", g_strcmp0(self->mode, "hostile") == 0 ? "*Hostile" : "Hostile");

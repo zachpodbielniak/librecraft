@@ -1576,6 +1576,60 @@ nearest_engine(
 	r->car = car;
 }
 
+/*
+ * cook_named:
+ *
+ * "Put the dirty bottle in a furnace" (0.97): something carried that the step
+ * speaks of, two words of its name at least, and that a furnace makes into
+ * something else, is made into it.  It opened and shut the furnace until it
+ * had died of thirst beside it.
+ */
+static gboolean
+cook_named(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	g_autofree gchar *text = NULL;
+	guint n = craft_item_registry_get_count(c->items);
+	guint pass;
+	guint i;
+
+	if (b->read == NULL || c->recipe_index == NULL)
+		return FALSE;
+	text = g_ascii_strdown(b->read, -1);
+	/* what is carried first; then what is still to be had, by two words of its name */
+	for (pass = 0; pass < 2; pass++)
+		for (i = 1; i < n; i++)
+		{
+			const CraftItemDef *def = craft_item_registry_get(c->items, (guint16)i);
+			const gchar *name = (def != NULL) ? def->name : NULL;
+			g_auto(GStrv) words = NULL;
+			GPtrArray *uses;
+			guint said = 0;
+			guint k;
+
+			if (name == NULL || (uses = craft_recipe_index_using(c->recipe_index, name)) == NULL ||
+			    (pass == 0) != (craft_control_count(b->control, name) > 0))
+				continue;
+			words = g_strsplit(name, "_", 6);
+			for (k = 0; words[k] != NULL; k++)
+				said += (strlen(words[k]) > 2 && strstr(text, words[k]) != NULL) ? 1 : 0;
+			if (said < (pass == 0 ? MIN(2u, k) : 2u))
+				continue;
+			for (k = 0; k < uses->len; k++)
+			{
+				const CraftRecipeEntry *e = g_ptr_array_index(uses, k);
+				const gchar *made = (e->kind == CRAFT_RECIPE_KIND_SMELT && e->outputs->len > 0)
+				                    ? ((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name : NULL;
+
+				if (made != NULL && obtain(b, rule, made, (guint)craft_control_count(b->control, made) + 1))
+					return TRUE;
+			}
+		}
+	return FALSE;
+}
+
 /* one act for the guide's step */
 static void
 follow(
@@ -1670,6 +1724,9 @@ follow(
 			return;
 		break;
 	case CRAFT_BRAIN_STEP_USE:
+		/* (a furnace is not used by looking into it: what the step names goes in) */
+		if ((t == NULL || strstr(t, "furnace") != NULL) && b->read != NULL && strstr(b->read, "furnace") != NULL && cook_named(b, rule))
+			return;
 		if (t != NULL && craft_control_nearest(b->control, t, 40, TRUE, cell))
 		{
 			act(b, rule, "step", "use", with_string("block", t));

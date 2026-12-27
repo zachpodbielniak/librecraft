@@ -17,7 +17,7 @@
 static void
 test_decide(void)
 {
-	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE };
+	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
 	CraftBrainSense s = calm;
 
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_ROAM);
@@ -38,6 +38,16 @@ test_decide(void)
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIND_FOOD);
 	s.food_rests = TRUE;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.meal = TRUE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_EAT);
+	/* what it lost comes before the guide; the night before both, a meal before the night */
+	s.lost = TRUE;
+	s.meal = FALSE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FETCH);
+	s.food_rests = FALSE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIND_FOOD);
+	s.night = TRUE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_NIGHT);
 	s.meal = TRUE;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_EAT);
 	s.water = 8.0;

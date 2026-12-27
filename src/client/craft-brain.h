@@ -56,7 +56,9 @@ typedef enum
  * @CRAFT_BRAIN_RULE_HEAL: medicine is carried and wanted
  * @CRAFT_BRAIN_RULE_DRINK: thirsty, with something to drink
  * @CRAFT_BRAIN_RULE_EAT: hungry, with something to eat
+ * @CRAFT_BRAIN_RULE_NIGHT: dark, where monsters walk: into a hole until morning
  * @CRAFT_BRAIN_RULE_FIND_FOOD: hungry, with nothing
+ * @CRAFT_BRAIN_RULE_FETCH: what was lost when it died lies somewhere
  * @CRAFT_BRAIN_RULE_THINK: the guide's step is not understood yet
  * @CRAFT_BRAIN_RULE_STEP: what the guide says
  * @CRAFT_BRAIN_RULE_LOOT: a container nobody searched is near
@@ -73,7 +75,9 @@ typedef enum
 	CRAFT_BRAIN_RULE_HEAL,
 	CRAFT_BRAIN_RULE_DRINK,
 	CRAFT_BRAIN_RULE_EAT,
+	CRAFT_BRAIN_RULE_NIGHT,
 	CRAFT_BRAIN_RULE_FIND_FOOD,
+	CRAFT_BRAIN_RULE_FETCH,
 	CRAFT_BRAIN_RULE_THINK,
 	CRAFT_BRAIN_RULE_STEP,
 	CRAFT_BRAIN_RULE_LOOT,
@@ -96,6 +100,8 @@ typedef enum
  * @step_rests: it failed a moment ago
  * @loot: a container nobody searched is near
  * @food_rests: food was looked for in vain a moment ago
+ * @night: it is dark, and nothing keeps it from digging in
+ * @lost: what it dropped when it died lies within reach of a walk
  *
  * What the table decides by.
  */
@@ -115,6 +121,8 @@ typedef struct
 	gboolean       step_rests;
 	gboolean       loot;
 	gboolean       food_rests;
+	gboolean       night;
+	gboolean       lost;
 } CraftBrainSense;
 
 CraftBrainRule

@@ -40,7 +40,9 @@ $ librecraftctl brain lines=4
 | heal | health 12 or less, medicine carried | takes it |
 | drink | water 12 or less, a drink carried | drinks |
 | eat | food 12 or less (18 when hurt), a meal carried | eats |
+| night | dark, on foot, in a mode without the grid inventory | digs three blocks down, puts one over its head and waits; at dawn it digs out |
 | find-food | food 6 or less, no meal | hunts, or searches for some |
+| fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way |
 | think | the guide's step is not understood yet | asks what it means |
 | step | the guide wants something | one act towards it |
 | loot | a container nobody searched is near | searches it |

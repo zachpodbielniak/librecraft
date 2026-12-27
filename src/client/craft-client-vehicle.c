@@ -475,20 +475,30 @@ craft_client_vehicles_update(
 			self->vheight = -1.0;
 			if (self->vspec->mode == CRAFT_VEHICLE_LANDER)
 			{
-				gint d;
+				gdouble half = self->vspec->half_width;
+				gdouble part = self->vstate.pos[1] - floor(self->vstate.pos[1]);
+				guint k;
 
-				for (d = 1; d < 200; d++)
+				/* under its middle and its corners (0.97): it comes down on the
+				 * highest of them */
+				for (k = 0; k < 5; k++)
 				{
-					CraftVehicleCell c;
+					gint x = (gint)floor(self->vstate.pos[0] + ((k == 1 || k == 2) ? half : (k > 2) ? -half : 0.0));
+					gint z = (gint)floor(self->vstate.pos[2] + ((k == 1 || k == 3) ? half : (k > 0) ? -half : 0.0));
+					gint d;
 
-					craft_vehicle_ground_probe((gint)floor(self->vstate.pos[0]), (gint)floor(self->vstate.pos[1] + 0.001) - d,
-					                           (gint)floor(self->vstate.pos[2]), &c, &pd);
-					if (c.unknown)
-						break;
-					if (c.solid)
+					for (d = 1; d < 200 && (self->vheight < 0.0 || d - 1 + part < self->vheight); d++)
 					{
-						self->vheight = d - 1 + self->vstate.pos[1] - floor(self->vstate.pos[1]);
-						break;
+						CraftVehicleCell c;
+
+						craft_vehicle_ground_probe(x, (gint)floor(self->vstate.pos[1] + 0.001) - d, z, &c, &pd);
+						if (c.unknown)
+							break;
+						if (c.solid)
+						{
+							self->vheight = d - 1 + part;
+							break;
+						}
 					}
 				}
 			}

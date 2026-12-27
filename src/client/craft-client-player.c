@@ -885,9 +885,13 @@ aimed_entity(
 /* something for oneself, whatever one looks at */
 static gboolean
 taken_in(
+	CraftClient        *self,
 	const CraftItemDef *held
 ){
-	return held != NULL && (held->food > 0 || held->heal > 0.0 || g_strcmp0(held->name, "water_bottle") == 0 || g_strcmp0(held->name, "soda") == 0 ||
+	/* (0.97) what one wears as well: it goes on by the use key */
+	const CraftArmourSpec *worn = (held != NULL && self->combat != NULL) ? craft_combat_table_armour(self->combat, held->id) : NULL;
+
+	return held != NULL && ((worn != NULL && (gint)worn->slot != CRAFT_ARMOUR_OFFHAND) || held->food > 0 || held->heal > 0.0 || g_strcmp0(held->name, "water_bottle") == 0 || g_strcmp0(held->name, "soda") == 0 ||
 	                        g_strcmp0(held->name, "pocket_computer") == 0 || g_strcmp0(held->name, "cleaning_kit") == 0);
 }
 
@@ -1412,7 +1416,7 @@ interact(
 	if (self->rv_has_target && !craft_client_key_down(self, CRAFT_KEY_ATTACK) && !opens_instead(self) && craft_client_combat_update(self, dt))
 		return;
 	if (self->rv_has_target && craft_client_key_pressed(self, CRAFT_KEY_USE) && !craft_client_key_down(self, CRAFT_KEY_SNEAK) &&
-	    craft_camper_fixture_of(self->registry, self->rv_target.id) == CRAFT_CAMPER_FIXTURE_NONE && taken_in(held))
+	    craft_camper_fixture_of(self->registry, self->rv_target.id) == CRAFT_CAMPER_FIXTURE_NONE && taken_in(self, held))
 	{
 		craft_client_hands_swing(self, FALSE);
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));

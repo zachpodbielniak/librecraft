@@ -22,6 +22,7 @@
 
 #define MAX_LYING (4096)
 #define KEEP_DAYS CRAFT_LYING_DAYS
+#define FELL_WITHIN (24.0) /* blocks from where somebody died that their things roll */
 
 typedef struct
 {
@@ -130,6 +131,66 @@ craft_lying_unpark(
 	}
 	if (self->lying != NULL)
 		g_array_set_size(self->lying, left);
+}
+
+/**
+ * craft_lying_find: (skip)
+ * @self: the server
+ * @fell: (array fixed-size=3): where somebody died
+ * @from: (array fixed-size=3): where they are now
+ * @out: (out caller-allocates) (array fixed-size=3): the nearest to @from of what fell there
+ *
+ * What a death left on the ground, near a player or parked: the way back
+ * leads to the things themselves.  They hang on a ledge or roll down a shaft,
+ * and the arrow to the place of the death went out with nothing found (0.97).
+ * Only the global tick calls it, with the regions idle.
+ *
+ * Returns: whether anything of it is left
+ */
+gboolean
+craft_lying_find(
+	CraftServer   *self,
+	const gdouble *fell,
+	const gdouble *from,
+	gdouble       *out
+){
+	gdouble best = G_MAXDOUBLE;
+	guint i;
+	guint j;
+
+	for (i = 0; i < self->regions->len; i++)
+	{
+		CraftTickRegion *r = g_ptr_array_index(self->regions, i);
+
+		for (j = 0; j < r->entities->len; j++)
+		{
+			CraftEntity *e = g_ptr_array_index(r->entities, j);
+			gdouble p[3];
+			gdouble d;
+
+			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e) || !craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e)))
+				continue;
+			craft_entity_get_position(e, p);
+			d = hypot(hypot(p[0] - from[0], p[2] - from[2]), p[1] - from[1]);
+			if (hypot(p[0] - fell[0], p[2] - fell[2]) < FELL_WITHIN && d < best)
+			{
+				best = d;
+				memcpy(out, p, sizeof(p));
+			}
+		}
+	}
+	for (i = 0; self->lying != NULL && i < self->lying->len; i++)
+	{
+		const Lying *l = &g_array_index(self->lying, Lying, i);
+		gdouble d = hypot(hypot(l->pos[0] - from[0], l->pos[2] - from[2]), l->pos[1] - from[1]);
+
+		if (l->of_dead && hypot(l->pos[0] - fell[0], l->pos[2] - fell[2]) < FELL_WITHIN && d < best)
+		{
+			best = d;
+			memcpy(out, l->pos, sizeof(l->pos));
+		}
+	}
+	return best < G_MAXDOUBLE;
 }
 
 /* one line of lying.yaml */

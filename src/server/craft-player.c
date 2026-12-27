@@ -3352,18 +3352,6 @@ craft_player_handle(
 
 /* ── the per-tick rules ──────────────────────────────────────────────── */
 
-/* (0.97) who takes up what they died with needs no way there any more,
- * wherever it rolled to */
-static void
-back_at_what_fell(
-	CraftSession    *s,
-	CraftItemEntity *item,
-	const gdouble   *pos
-){
-	if (craft_item_entity_get_of_dead(item) && s->fell_until != 0 && hypot(pos[0] - s->fell_at[0], pos[2] - s->fell_at[2]) < 12.0)
-		s->fell_until = 0;
-}
-
 /*
  * pick_up:
  *
@@ -3409,7 +3397,6 @@ pick_up(
 		/* (0.97) a bag from the ground goes on the back that has none */
 		if (craft_item_entity_get_stack(item)->count == 1 && craft_grid_inv_put_on_stack(self, s, craft_item_entity_get_stack(item)))
 		{
-			back_at_what_fell(s, item, pos);
 			craft_item_entity_set_count(item, 0);
 			s->ground_moved = TRUE;
 			continue;
@@ -3423,7 +3410,6 @@ pick_up(
 		left = craft_inventory_add(s->inventory, craft_item_entity_get_stack(item));
 		if (left != craft_item_entity_get_stack(item)->count)
 		{
-			back_at_what_fell(s, item, pos);
 			craft_item_entity_set_count(item, left);
 			s->inv_dirty = TRUE;
 			s->ground_moved = TRUE;

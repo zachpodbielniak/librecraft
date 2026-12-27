@@ -2088,6 +2088,10 @@ gboolean     craft_bodies_load               (CraftServer       *self,
 void         craft_lying_park                (CraftServer       *self,
                                               CraftItemEntity   *item);
 void         craft_lying_unpark              (CraftServer       *self);
+gboolean     craft_lying_find                (CraftServer       *self,
+                                              const gdouble     *fell,
+                                              const gdouble     *from,
+                                              gdouble           *out);
 void         craft_lying_save                (CraftServer       *self);
 gboolean     craft_lying_load                (CraftServer       *self,
                                               GError           **error);

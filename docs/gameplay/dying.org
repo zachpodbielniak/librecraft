@@ -19,7 +19,7 @@ The [[file:modes.org][world mode]] decides:
 | survival, wilderness, living world | falls where you died |
 | scavenger, zombie survival, zombie train, haul or nothing | stays on your *body* |
 
-*What fell* lies there for five minutes of somebody being near (0.97). While nobody is, its time stands still, so a death far from home costs you the way back and not your things; that holds over leaving the game too. After seven game days it is forgotten. At the top of the screen stands how far it is and which way, as for a body, until you are there.
+*What fell* lies there for five minutes of somebody being near (0.97). While nobody is, its time stands still, so a death far from home costs you the way back and not your things; that holds over leaving the game too. After seven game days it is forgotten. At the top of the screen stands how far it is and which way, as for a body. It leads to the nearest of your things, wherever they rolled, and goes out when none is left.
 
 *To loot a body*, look at it and press the use key (right mouse, LT). It works whatever you hold. The window says whose body it is; shift-click takes a stack. More than 27 stacks go on further pages: turn them with the wheel, the shoulder buttons or a click on the page number. The dead of the city, scavs and bandits and the rest, are looted the same way. A body looks like whoever it was (0.97).
 

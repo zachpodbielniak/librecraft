@@ -58,7 +58,8 @@ chapters:
         title: Eat something
         text: "Animals give meat; cook it in the furnace. Hold food and press {use}. When the food bar is nearly full your health comes back by itself."
         goal: { consume: [cooked_beef, cooked_pork, cooked_chicken, cooked_mutton, bread, apple, baked_potato, fried_egg, berries,
-                          mushroom_stew, raw_beef, raw_pork, raw_chicken, raw_mutton, corn_bread, vegetable_stew] }
+                          mushroom_stew, raw_beef, raw_pork, raw_chicken, raw_mutton, corn_bread, vegetable_stew, corn, potato, pumpkin_pie, egg, milk_bucket,
+                          cheese, canned_beans, canned_soup, energy_bar] }
   # (0.97) a chapter of its own: what a mode needs before it (a campfire in the
   # cold) goes `after: first-day`.  By day the step after it is shown.
   - id: first-night

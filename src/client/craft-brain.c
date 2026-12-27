@@ -64,7 +64,11 @@ struct _CraftBrain
 	guint            rolls;
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
+	gint             hole;        /* how high it stood when it began to dig in, G_MININT: it has not */
+	gint64           night_since; /* when it went into hiding, 0: it is not */
 	guint            fetches;     /* legs walked towards what it lost, since it last died */
+	gdouble          died[2];     /* where it died last, and how often in a row about there */
+	guint            deaths;
 };
 
 /* a step, understood */
@@ -568,6 +572,22 @@ surplus(
 	guint meals = 0;
 	guint i;
 	guint k;
+
+	/* (rubble by the stack, before a gun or a coat goes, 0.97) */
+	{
+		static const gchar *const rubble[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sand", NULL };
+
+		for (k = 0; rubble[k] != NULL; k++)
+		{
+			const CraftItemDef *def = craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, rubble[k]));
+			guint stacks = 0;
+
+			for (i = 0; def != NULL && i < CRAFT_CLIENT_INV_SLOTS; i++)
+				stacks += (!craft_item_stack_is_empty(&c->inv[i]) && craft_item_registry_get(c->items, c->inv[i].item) == def) ? 1 : 0;
+			if (stacks > 1 && g_strcmp0(rubble[k], wanted) != 0)
+				return def;
+		}
+	}
 
 	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
 	{
@@ -1280,6 +1300,10 @@ under_ground(
 
 /* legs it walks towards what it lost before it lets it be */
 #define FETCH_LEGS (14)
+/* a hole is no deeper than this, and nobody sits in one longer (an ordinary
+ * night takes nine minutes; where the sun stands still it would starve) */
+#define HOLE_DEPTH (5)
+#define NIGHT_MOST (15 * 60 * G_USEC_PER_SEC)
 
 static gboolean
 blocked(
@@ -1320,7 +1344,9 @@ static gboolean
 dig_in(
 	CraftBrain *b
 ){
-	static const gchar *const lids[] = { "cobblestone", "dirt", "stone", "granite", "limestone", "sandstone", "oak_planks", "birch_planks", "spruce_planks", NULL };
+	/* (what falls comes last: it stays up only until the block beside it goes) */
+	static const gchar *const lids[] = { "cobblestone", "dirt", "stone", "granite", "limestone", "sandstone", "marble", "basalt", "deepslate", "terracotta",
+	                                     "oak_planks", "birch_planks", "spruce_planks", "clay", "snow_block", "sand", "red_sand", "gravel", NULL };
 	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 	CraftClient *c = b->control->client;
 	gint x = (gint)floor(c->pos[0]);
@@ -1329,17 +1355,24 @@ dig_in(
 	JsonObject *o;
 	gboolean walls = TRUE;
 	gboolean rim = FALSE;
+	gboolean rock = TRUE;
 	guint i;
 
 	for (i = 0; i < 4; i++)
 	{
 		walls &= blocked(c, x + side[i][0], y, z + side[i][1]) && blocked(c, x + side[i][0], y + 1, z + side[i][1]);
 		rim |= blocked(c, x + side[i][0], y + 2, z + side[i][1]);
+		/* (beside the block that goes: water and lava came in, or a cave) */
+		rock &= blocked(c, x + side[i][0], y - 1, z + side[i][1]);
 	}
+	if (b->hole == G_MININT || y > b->hole)
+		b->hole = y;
 	o = json_object_new();
 	if (shut_in(c))
 	{
 		b->hid = TRUE;
+		if (b->night_since == 0)
+			b->night_since = g_get_monotonic_time();
 		json_object_set_double_member(o, "seconds", 10.0);
 		act(b, CRAFT_BRAIN_RULE_NIGHT, NULL, "wait", o);
 		return TRUE;
@@ -1359,7 +1392,7 @@ dig_in(
 			}
 	}
 	/* (not into a cave, nor into water) */
-	else if (blocked(c, x, y - 1, z) && blocked(c, x, y - 2, z))
+	else if (rock && blocked(c, x, y - 1, z) && blocked(c, x, y - 2, z) && b->hole - y < HOLE_DEPTH)
 	{
 		json_object_set_double_member(o, "y", y - 1);
 		json_object_set_double_member(o, "seconds", 25.0);
@@ -1367,6 +1400,21 @@ dig_in(
 		return TRUE;
 	}
 	json_object_unref(o);
+	return FALSE;
+}
+
+/* whether a roof that is not the ground is over it: a house, a tent, a base */
+static gboolean
+under_roof(
+	CraftClient *c
+){
+	gint x = (gint)floor(c->pos[0]);
+	gint z = (gint)floor(c->pos[2]);
+	gint y;
+
+	for (y = (gint)floor(c->pos[1]) + 2; y < (gint)c->pos[1] + 9; y++)
+		if (blocked(c, x, y, z))
+			return !under_ground(c) && strstr(lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z)), "leaves") == NULL;
 	return FALSE;
 }
 
@@ -2089,9 +2137,11 @@ craft_brain_frame(
 	{
 		gdouble away;
 
-		if (!resting(b, "fight") && nearest_of(c, foes, 6.0, &away) != 0 && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		/* (nearly dead with no way to flee, what is not at its throat must not
+		 * stop it digging out: it sat in a pit for a day, 0.97) */
+		if (!resting(b, "fight") && nearest_of(c, foes, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
-		    !(b->hid && shut_in(c)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
+		    !(b->hid && away >= 1.8 && shut_in(c)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
 		return;
 	}
@@ -2132,14 +2182,25 @@ craft_brain_frame(
 		gboolean afoot = c->mode == CRAFT_GAME_MODE_SURVIVAL && c->vehicle == 0 && c->train == 0 && !c->flying && !c->grid_on;
 		gboolean out_to_fight = b->step == CRAFT_BRAIN_STEP_FIGHT && s.health >= 16.0;
 
-		s.night = dark && afoot && !out_to_fight && !resting(b, "night");
-		if (!dark && b->hid && !s.dead && !s.window && s.foe < 0.0)
+		gboolean too_long = b->night_since != 0 && g_get_monotonic_time() - b->night_since > NIGHT_MOST;
+
+		/* (the other worlds have no such night; a floor under a roof is
+		 * somebody's, and that of a camper or a car is no block of the world) */
+		s.night = dark && afoot && !out_to_fight && !resting(b, "night") &&
+		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
+		          (b->hid || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
+		if (too_long && b->hid)
+			rest(b, "night", 5 * 60 * G_USEC_PER_SEC);
+		if ((!dark || too_long) && b->hid && !s.dead && !s.window && s.foe < 0.0)
 		{
 			b->hid = FALSE;
+			b->hole = G_MININT;
+			b->night_since = 0;
 			act(b, CRAFT_BRAIN_RULE_NIGHT, NULL, "surface", NULL);
 			return;
 		}
-		s.lost = afoot && b->fetches < FETCH_LEGS && !resting(b, "fetch") && lost_at(c, lost);
+		/* (twice dead in the same place: what lies there may lie) */
+		s.lost = afoot && b->deaths < 2 && b->fetches < FETCH_LEGS && !resting(b, "fetch") && lost_at(c, lost);
 	}
 	if (c->guide != NULL)
 		g_variant_get(c->guide, "(&s&s&s&suuubddb)", &chapter, &title, &text, &progress, &number, &of, &state, &cheer, &x, &z, &there);
@@ -2218,7 +2279,12 @@ craft_brain_frame(
 	{
 	case CRAFT_BRAIN_RULE_RESPAWN:
 		b->fetches = 0;
+		b->deaths = (b->deaths > 0 && hypot(c->pos[0] - b->died[0], c->pos[2] - b->died[1]) < 16.0) ? b->deaths + 1 : 1;
+		b->died[0] = c->pos[0];
+		b->died[1] = c->pos[2];
 		b->hid = FALSE;
+		b->hole = G_MININT;
+		b->night_since = 0;
 		act(b, CRAFT_BRAIN_RULE_RESPAWN, NULL, "respawn", NULL);
 		break;
 	case CRAFT_BRAIN_RULE_NIGHT:
@@ -2226,6 +2292,8 @@ craft_brain_frame(
 		{
 			/* (a step aside, and again: a cave below, a lake, no block for the lid) */
 			rest(b, "night", 5 * G_USEC_PER_SEC);
+			b->hole = G_MININT;
+			b->hid = FALSE;
 			roam(b, CRAFT_BRAIN_RULE_NIGHT);
 		}
 		break;
@@ -2402,6 +2470,7 @@ craft_brain_new(
 
 	b->control = control;
 	b->study = -1;
+	b->hole = G_MININT;
 	b->cancellable = g_cancellable_new();
 	b->known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, read_free);
 	b->rests = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);

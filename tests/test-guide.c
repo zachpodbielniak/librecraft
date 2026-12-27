@@ -162,6 +162,48 @@ test_shipped(void)
 }
 
 /* every shipped mode names a guide that loads */
+/* a first meal counts whatever it is: canned soup did not, and "Eat something"
+ * came back for ever (0.97) */
+static void
+test_every_meal(void)
+{
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
+	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "guides", NULL);
+	const gchar *dirs[2] = { NULL, NULL };
+	g_autoptr(GHashTable) tags = NULL;
+	g_autoptr(CraftGuide) guide = NULL;
+	g_autoptr(GError) error = NULL;
+	const CraftGuideStep *step = NULL;
+	guint meals = 0;
+	guint i;
+
+	dirs[0] = dir;
+	tags = craft_item_tags_load(items, NULL, &error);
+	g_assert_no_error(error);
+	guide = craft_guide_load(dirs, "survival", tags, &error);
+	g_assert_no_error(error);
+	for (i = 0; i < guide->steps->len && step == NULL; i++)
+	{
+		const CraftGuideStep *k = g_ptr_array_index(guide->steps, i);
+
+		if (k->goal == CRAFT_GUIDE_GOAL_CONSUME && g_strv_contains((const gchar * const *)k->names, "bread"))
+			step = k;
+	}
+	g_assert_nonnull(step);
+	for (i = 1; i < craft_item_registry_get_count(items); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(items, (guint16)i);
+
+		if (def == NULL || def->food <= 0 || strstr(def->name, "rotten") != NULL)
+			continue;
+		meals++;
+		if (!g_strv_contains((const gchar * const *)step->names, def->name))
+			g_error("the guide does not count %s as a meal", def->name);
+	}
+	g_assert_cmpuint(meals, >=, 20);
+}
+
 static void
 test_modes_have_guides(void)
 {
@@ -837,6 +879,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/guide/help", test_help);
 	g_test_add_func("/guide/shipped", test_shipped);
+	g_test_add_func("/guide/every-meal", test_every_meal);
 	g_test_add_func("/guide/modes", test_modes_have_guides);
 	g_test_add_func("/guide/reader", test_reader);
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);

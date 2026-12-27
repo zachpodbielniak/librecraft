@@ -424,6 +424,41 @@ test_appears_far(
 }
 
 /* a fall is a fall */
+/* (0.97) the pack hangs on a ledge thirty blocks over the ground its owner
+ * died above: the way back leads to the pack, does not end at the foot of the
+ * cliff, and ends when the last of it is taken up */
+static void
+test_way_to_ledge(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+
+	(void)data;
+	commandf(w, "/fill %d 95 %d %d 95 %d stone", w->x - 3, w->z - 3, w->x + 3, w->z + 3);
+	commandf(w, "/tp %d 96 %d", w->x, w->z);
+	commandf(w, "/give Hero coal 5");
+	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
+	commandf(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead && b->body_marks == 1);
+	BOT_WAIT(b, b->body_mark[1] > 94.0);
+	/* at the foot of it, for longer than between two looks */
+	commandf(w, "/tp %d 64 %d", w->x, w->z);
+	{
+		guint n = b->bodies_packets;
+
+		BOT_WAIT(b, b->bodies_packets >= n + 2);
+	}
+	g_assert_cmpuint(b->body_marks, ==, 1);
+	g_assert_cmpfloat(b->body_mark[1], >, 94.0);
+	/* and up there */
+	commandf(w, "/tp %.1f 96 %.1f", b->body_mark[0], b->body_mark[2]);
+	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
+	BOT_WAIT(b, b->body_marks == 0);
+}
+
 static void
 test_not_from_falls(
 	World         *w,
@@ -453,6 +488,7 @@ main(
 	g_test_add("/respawn/body-falls", World, "scavenger", world_setup, test_falls, world_teardown);
 	g_test_add("/respawn/killer-stays", World, NULL, world_setup, test_killer_stays, world_teardown);
 	g_test_add("/respawn/far", World, NULL, world_setup, test_far, world_teardown);
+	g_test_add("/respawn/way-to-ledge", World, NULL, world_setup, test_way_to_ledge, world_teardown);
 	g_test_add("/respawn/ailments", World, NULL, world_setup, test_ailments, world_teardown);
 	g_test_add("/respawn/protected", World, NULL, world_setup, test_protected, world_teardown);
 	g_test_add("/respawn/runs-out", World, NULL, world_setup, test_runs_out, world_teardown);

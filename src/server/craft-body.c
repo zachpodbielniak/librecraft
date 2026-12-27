@@ -26,6 +26,7 @@
 #define MAX_PARKED   (4096)
 #define LEFT_ALONE   (2400)     /* ticks before anybody but a player touches a player's body: two minutes */
 #define PICK_EVERY   (400)      /* and then a stack in so many, however many stand round it */
+#define LOOK_EVERY   (20)       /* global ticks between looks whether anything is left of what fell */
 #define TELL_EVERY   (100)      /* global ticks between BODIES updates */
 
 struct _CraftBody
@@ -631,6 +632,7 @@ craft_bodies_global_tick(
 ){
 	guint64 now = craft_server_get_level_time(self);
 	g_autoptr(GPtrArray) all = NULL;
+	gboolean told = TRUE;       /* nobody's way has just ended */
 	GHashTableIter iter;
 	gpointer v;
 	guint i;
@@ -646,17 +648,24 @@ craft_bodies_global_tick(
 	}
 	if (self->sessions == NULL)
 		return;
-	/* (0.97) who stands by what they dropped when they died needs no way there */
+	/* (0.97) the way to what they dropped when they died ends when nothing of
+	 * it is left: all of it taken up, burnt, or past its time */
+	self->bodies_ticks++;
 	g_hash_table_iter_init(&iter, self->sessions);
-	while (g_hash_table_iter_next(&iter, NULL, &v))
+	while (self->bodies_ticks % LOOK_EVERY == 0 && g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		CraftSession *s = v;
+		gdouble at[3];
 
-		if (s->fell_until != 0 && !s->dead &&
-		    (now >= s->fell_until || (hypot(s->pos[0] - s->fell_at[0], s->pos[2] - s->fell_at[2]) < 3.0 && fabs(s->pos[1] - s->fell_at[1]) < 4.0)))
+		if (s->fell_until == 0 || s->dead)
+			continue;
+		if (now >= s->fell_until || !craft_lying_find(self, s->fell_at, s->pos, at))
+		{
 			s->fell_until = 0;
+			told = FALSE;
+		}
 	}
-	if (++self->bodies_ticks % TELL_EVERY != 0)
+	if (told && self->bodies_ticks % TELL_EVERY != 0)
 		return;
 	all = all_records(self);
 	g_hash_table_iter_init(&iter, self->sessions);
@@ -674,7 +683,12 @@ craft_bodies_global_tick(
 				g_variant_builder_add(&b, "(ddd)", p->pos[0], p->pos[1], p->pos[2]);
 		}
 		if (s->fell_until != 0)
-			g_variant_builder_add(&b, "(ddd)", s->fell_at[0], s->fell_at[1], s->fell_at[2]);
+		{
+			gdouble at[3] = { s->fell_at[0], s->fell_at[1], s->fell_at[2] };
+
+			(void)craft_lying_find(self, s->fell_at, s->pos, at);
+			g_variant_builder_add(&b, "(ddd)", at[0], at[1], at[2]);
+		}
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BODIES, "(@a(ddd))", g_variant_builder_end(&b)));
 	}
 }

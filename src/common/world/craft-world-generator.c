@@ -580,7 +580,16 @@ static gboolean
 is_line(
 	const gchar *kind
 ){
-	return strcmp(kind, "mainline") == 0 || strcmp(kind, "mainline2") == 0;
+	return strcmp(kind, "mainline") == 0 || strcmp(kind, "mainline2") == 0 || strcmp(kind, "mainline3") == 0;
+}
+
+/* overworld4, city4 and mainline3 (0.97): overworld3, city3 and mainline2 with
+ * biomes that mix in patches instead of column by column */
+static gboolean
+has_patches(
+	const gchar *kind
+){
+	return strcmp(kind, "overworld4") == 0 || strcmp(kind, "city4") == 0 || strcmp(kind, "mainline3") == 0;
 }
 
 /* a kind's own cities, and the line of `mainline` */
@@ -601,7 +610,7 @@ make_city(
 		return NULL;
 	n_own = city->n_bp;
 	/* city3 and mainline2 (0.97): city2 and mainline with stairs that can be climbed */
-	city->climbs = strcmp(kind, "city3") == 0 || strcmp(kind, "mainline2") == 0;
+	city->climbs = strcmp(kind, "city3") == 0 || strcmp(kind, "mainline2") == 0 || has_patches(kind);
 	/* and (0.97) fuel: one town of seven had a gas station, and two modes run
 	 * on it; a smaller one goes on the lots a town has */
 	for (i = 0; city->climbs && i < city->n_bp; i++)
@@ -678,7 +687,7 @@ craft_world_generator_collect_extras(
 	guint k;
 
 	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry) && kind != NULL && world_dir != NULL, -1);
-	if (mods == NULL || (strcmp(kind, "city2") != 0 && strcmp(kind, "city3") != 0 && !is_line(kind)))
+	if (mods == NULL || (strcmp(kind, "city2") != 0 && strcmp(kind, "city3") != 0 && strcmp(kind, "city4") != 0 && !is_line(kind)))
 		return 0;
 	city = make_city(registry, kind, NULL, error);
 	if (city == NULL)
@@ -848,8 +857,8 @@ craft_world_generator_new_for_world(
 		 * that are not squares.  Every kind keeps its own recipe, so a world's
 		 * terrain never changes under it (tests/test-golden.c) */
 		gboolean two = craft_world_generator_kind_has_pools(kind);
-		gboolean three = strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
-		gboolean city_kind = strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
+		gboolean three = has_patches(kind) || strcmp(kind, "overworld3") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
+		gboolean city_kind = strcmp(kind, "city4") == 0 || strcmp(kind, "city") == 0 || strcmp(kind, "city2") == 0 || strcmp(kind, "city3") == 0 || is_line(kind);
 
 		/* overworld2 (0.46): its own recipe (grass by climate) and oil pools */
 		self->pools = two;
@@ -857,6 +866,7 @@ craft_world_generator_new_for_world(
 		self->overworld = craft_overworld_new(registry, self->recipe_path, seed, min_y, max_y, error);
 		if (self->overworld == NULL)
 			return NULL;
+		craft_overworld_set_patches(self->overworld, has_patches(kind));
 		if (city_kind)
 		{
 			OwCity *city = make_city(registry, kind, world_dir, error);
@@ -881,7 +891,7 @@ craft_world_generator_new_for_world(
 	}
 	else if (strcmp(kind, "void") != 0)
 	{
-		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld3, city3, mainline2, city2, mainline, overworld2, city, overworld, classic, flat or void)", kind);
+		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_WORLD, "unknown world generator \"%s\" (overworld4, city4, mainline3, overworld3, city3, mainline2, city2, mainline, overworld2, city, overworld, classic, flat or void)", kind);
 		return NULL;
 	}
 	lrg_voxel_generator_set_seed(LRG_VOXEL_GENERATOR(self), seed);
@@ -1030,7 +1040,7 @@ gboolean
 craft_world_generator_kind_has_pools(
 	const gchar *kind
 ){
-	static const gchar *const kinds[] = { "overworld2", "overworld3", "city", "city2", "city3", "mainline", "mainline2", NULL };
+	static const gchar *const kinds[] = { "overworld2", "overworld3", "overworld4", "city", "city2", "city3", "city4", "mainline", "mainline2", "mainline3", NULL };
 
 	return kind != NULL && g_strv_contains(kinds, kind);
 }

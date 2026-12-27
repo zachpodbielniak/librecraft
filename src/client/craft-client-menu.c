@@ -134,15 +134,18 @@ struct _CraftClientMenu
 	gint64           notice_until;
 };
 
-static const gchar *const generators[] = { "mode", "overworld3", "city3", "mainline2", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
+static const gchar *const generators[] = { "mode", "overworld4", "city4", "mainline3", "overworld3", "city3", "mainline2", "city2", "mainline", "overworld2", "city", "overworld", "classic", "flat", "void" };
 static const gchar *const generator_names[] = {
-	"The mode's own", "Overworld", "Cities", "The endless line", "Cities (0.67)", "The endless line (0.75)", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
+	"The mode's own", "Overworld", "Cities", "The endless line", "Overworld (0.67)", "Cities (0.96)", "The endless line (0.96)", "Cities (0.67)", "The endless line (0.75)", "Overworld (0.46)", "Cities (0.56)", "Overworld (0.45)", "Classic", "Flat", "Void"
 };
 static const gchar *const generator_help[] = {
 	"Whatever the world mode makes its worlds with",
 	"Continents, many biomes that blend into each other, vast caves and open oil pools",
 	"The overworld with cities, towns, villages, farms, highways and railways",
 	"The cities, with a railway through all of them that never ends",
+	"The overworld before 0.97: biomes mix column by column, which looks speckled on slopes",
+	"The cities on that land",
+	"The endless line through that land",
 	"The cities before 0.97: no way up to the higher floors of their houses",
 	"The endless line before 0.97: likewise",
 	"The overworld before 0.67: biomes with hard edges",

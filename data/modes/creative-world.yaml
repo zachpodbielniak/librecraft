@@ -6,7 +6,7 @@ description: Build anything with every block, flight and no damage. Nothing host
 guide: creative-world
 
 world:
-  generator: overworld3
+  generator: overworld4
   gamemode: creative
 
 systems:

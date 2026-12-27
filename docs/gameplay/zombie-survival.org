@@ -20,7 +20,7 @@ The walkthrough: [[file:guides/zombie-survival.org][Your first night in zombie-s
 :END:
 | | |
 |-+-|
-| world | the =city3= generator (0.97; [[file:../world/city.org][cities, towns and villages]]) |
+| world | the =city4= generator (0.97; [[file:../world/city.org][cities, towns and villages]]) |
 | inventory | the grid; an alpha secure container |
 | death | a body that lasts three days; you come back with a chest rig (0.71), a pocket knife, a bottle of water and a can of beans |
 | needs | food, water, warmth |

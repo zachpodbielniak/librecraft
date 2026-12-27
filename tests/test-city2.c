@@ -442,6 +442,18 @@ test_blend(
 	g_test_message("changes %u -> %u, specks %u -> %u", hard_changes, soft_changes, hard_specks, soft_specks);
 	g_assert_cmpuint(soft_changes, >, hard_changes * 4);
 	g_assert_cmpuint(soft_specks, >, hard_specks * 4);
+	/* overworld4 (0.97): they still mix, but in patches: far fewer places where
+	 * one column stands alone among others */
+	{
+		g_autoptr(CraftWorldGenerator) calm = make_gen(f->reg, "overworld4", SEED_TEXT);
+		guint calm_changes;
+		guint calm_specks;
+
+		count_borders(calm, &calm_changes, &calm_specks);
+		g_test_message("in patches: changes %u, specks %u", calm_changes, calm_specks);
+		g_assert_cmpuint(calm_changes, >, hard_changes);
+		g_assert_cmpuint(calm_specks, <, soft_specks * 2 / 5);
+	}
 	/* mixing the ground cover must not roughen the ground */
 	for (x = -3000; x < 3000; x++)
 		if (ABS(craft_world_generator_surface_height(soft, x + 1, 350) - craft_world_generator_surface_height(soft, x, 350)) > 3)
@@ -456,6 +468,9 @@ test_kinds(
 ){
 	g_assert_true(craft_world_generator_kind_has_pools("overworld3"));
 	g_assert_true(craft_world_generator_kind_has_pools("city2"));
+	g_assert_true(craft_world_generator_kind_has_pools("overworld4"));
+	g_assert_true(craft_world_generator_kind_has_pools("city4"));
+	g_assert_true(craft_world_generator_kind_has_pools("mainline3"));
 	g_assert_true(craft_world_generator_kind_has_pools("overworld2"));
 	g_assert_true(craft_world_generator_kind_has_pools("city"));
 	g_assert_false(craft_world_generator_kind_has_pools("overworld"));

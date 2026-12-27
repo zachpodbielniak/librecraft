@@ -34,7 +34,7 @@ static gboolean opt_license = FALSE;
 
 static const GOptionEntry entries[] = {
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (a number or any text; default librecraft)", "SEED" },
-	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld3 (default), city2, mainline, or an older kind (overworld2, city, overworld)", "KIND" },
+	{ "kind", 'g', 0, G_OPTION_ARG_STRING, &opt_kind, "Generator: overworld4 (default), city4, mainline3, or an older kind (overworld2, city, overworld)", "KIND" },
 	{ "find", 'f', 0, G_OPTION_ARG_NONE, &opt_find, "(city2, mainline, city) List the first place of every kind of building and street in the mapped area and exit", NULL },
 	{ "mars", 0, 0, G_OPTION_ARG_NONE, &opt_mars, "Map Mars instead, about its own origin", NULL },
 	{ "stops", 0, 0, G_OPTION_ARG_NONE, &opt_stops, "(mainline) List the endless line's stops across the mapped area and exit", NULL },
@@ -211,7 +211,7 @@ make_generator(
 	LrgVoxelBlockRegistry  *reg,
 	GError                **error
 ){
-	const gchar *kind = opt_kind != NULL ? opt_kind : "overworld3";
+	const gchar *kind = opt_kind != NULL ? opt_kind : "overworld4";
 	guint32 seed = craft_world_seed_from_string(opt_seed != NULL ? opt_seed : "librecraft");
 	g_autoptr(GPtrArray) mods = g_ptr_array_new_with_free_func(g_object_unref);
 	g_autofree gchar *dir = NULL;

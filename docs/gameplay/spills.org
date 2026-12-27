@@ -17,7 +17,7 @@ Crude oil is a simulated fluid (see [[file:fluids.org][fluids]]): it flows, pool
 :CUSTOM_ID: grass
 :END:
 - Grass has a new, softer and somewhat brighter texture, in every world.
-- Worlds made since 0.46 (the =overworld2=, =overworld3=, =city= and =city2= generators) lay grass by climate:
+- Worlds made since 0.46 (every overworld and city generator but =overworld=) lay grass by climate:
   | Grass | Where |
   |-------+-------|
   | meadow grass (with flowers) | plains and flower fields |

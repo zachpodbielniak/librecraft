@@ -13,7 +13,7 @@ guide: zombie-survival
 trade: scavenging            # (0.97) traders buy cash and watches, and sell food, bandages and rounds
 
 world:
-  generator: city3
+  generator: city4
 
 inventory:
   system: grid

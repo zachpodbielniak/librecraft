@@ -38,7 +38,7 @@ static const GOptionEntry entries[] = {
 	{ "warmup", 'w', 0, G_OPTION_ARG_INT, &opt_warmup, "Seconds before measuring, while the world is made (default 10)", "S" },
 	{ "view", 'd', 0, G_OPTION_ARG_INT, &opt_view, "View distance in chunks (default 8)", "N" },
 	{ "spread", 'r', 0, G_OPTION_ARG_DOUBLE, &opt_spread, "Blocks between the groups of four (default 48; 0: everyone at spawn)", "BLOCKS" },
-	{ "generator", 'g', 0, G_OPTION_ARG_STRING, &opt_generator, "World generator (default overworld3)", "KIND" },
+	{ "generator", 'g', 0, G_OPTION_ARG_STRING, &opt_generator, "World generator (default overworld4)", "KIND" },
 	{ "mode", 'm', 0, G_OPTION_ARG_STRING, &opt_mode, "World mode (default survival)", "MODE" },
 	{ "seed", 's', 0, G_OPTION_ARG_STRING, &opt_seed, "World seed (default load)", "SEED" },
 	{ "tick-threads", 'j', 0, G_OPTION_ARG_INT, &opt_threads, "Threads ticking regions (default 0: one per core)", "N" },
@@ -199,7 +199,7 @@ main(
 	}
 	world = g_build_filename(dir, "world", NULL);
 	craft_config_set_string(config, "server.world.mode", opt_mode != NULL ? opt_mode : "survival", NULL);
-	craft_config_set_string(config, "server.world.generator", opt_generator != NULL ? opt_generator : "overworld3", NULL);
+	craft_config_set_string(config, "server.world.generator", opt_generator != NULL ? opt_generator : "overworld4", NULL);
 	craft_config_set_string(config, "server.world.seed", opt_seed != NULL ? opt_seed : "load", NULL);
 	craft_config_set_string(config, "server.gameplay.default_gamemode", "creative", NULL);
 	craft_config_set_int(config, "server.network.max_players", opt_players + 1, NULL);

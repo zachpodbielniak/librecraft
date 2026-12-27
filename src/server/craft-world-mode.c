@@ -1022,7 +1022,7 @@ queue_event(
  * @error: return location for a #GError
  *
  * Resolves the world's mode and makes it run.  A new world whose
- * generator is "mode" takes the mode's (survival's is overworld3), and its
+ * generator is "mode" takes the mode's (survival's is overworld4), and its
  * players' game mode is the mode's when it names one.  An unknown mode
  * (a mod's, removed) refuses to start the world rather than run it by
  * other rules.
@@ -1063,7 +1063,7 @@ craft_server_mode_start(
 	if (g_strcmp0(self->level->generator, "mode") == 0 || self->level->generator == NULL)
 	{
 		g_free(self->level->generator);
-		self->level->generator = g_strdup(settings->generator != NULL ? settings->generator : "overworld3");
+		self->level->generator = g_strdup(settings->generator != NULL ? settings->generator : "overworld4");
 	}
 	if (fresh && self->new_level == NULL && settings->default_gamemode != NULL)
 		craft_game_mode_from_string(settings->default_gamemode, &self->level->game_mode);
@@ -1329,7 +1329,7 @@ craft_server_mode_command(
 		else
 			g_string_append_printf(out, "%s (%s)%s%s: %s generator %s, %s inventory, death %s, water %s, warmth %s, bases %s",
 			                       s->label, s->name, s->extends != NULL ? ", built on " : "", s->extends != NULL ? s->extends : "",
-			                       s->description, s->generator != NULL ? s->generator : "overworld3",
+			                       s->description, s->generator != NULL ? s->generator : "overworld4",
 			                       s->inventory == CRAFT_INVENTORY_SYSTEM_GRID ? "grid" : "classic",
 			                       s->death == CRAFT_DEATH_RULE_BODY ? "body" : s->death == CRAFT_DEATH_RULE_KEEP ? "keep" : "drop",
 			                       s->need_water ? "on" : "off", s->need_warmth ? "on" : "off",

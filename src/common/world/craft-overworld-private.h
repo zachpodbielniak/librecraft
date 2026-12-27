@@ -248,6 +248,7 @@ struct _CraftOverworld
 	gint         sea;
 	gint         lava_level;
 	gint         snow_line;
+	gboolean     patches;     /* (overworld4, 0.97) they mix in patches a player sees as such, not column by column */
 	gfloat       blend;       /* (overworld3, 0.67) how far neighbouring biomes mix, in blocks (0: a hard edge) */
 	gfloat       wander;      /* … and how far their borders stray, over hundreds of blocks */
 
@@ -481,6 +482,8 @@ gboolean        craft_overworld_structure_at      (CraftOverworld        *self,
 gint            craft_overworld_natural_height    (CraftOverworld        *self,
                                                    gint                   x,
                                                    gint                   z);
+void            craft_overworld_set_patches       (CraftOverworld        *self,
+                                                   gboolean               patches);
 void            craft_overworld_set_city          (CraftOverworld        *self,
                                                    OwCity                *city);
 

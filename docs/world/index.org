@@ -33,11 +33,13 @@
 
 | Generator | Recipe |
 |-----------+--------|
-| =overworld3= (new worlds, 0.67) | =data/worldgen/overworld3.yaml=: overworld2 with biomes that mix at their borders; see [[file:generation.org][the overworld generator]] |
+| =overworld4= (new worlds, 0.97) | overworld3 with biomes that mix in patches, not column by column; see [[file:generation.org][the overworld generator]] |
+| =city4=, =mainline3= (0.97) | city3 and mainline2 on that land: what the city modes and the zombie train use |
+| =overworld3= (0.67) | =data/worldgen/overworld3.yaml=: overworld2 with biomes that mix at their borders; see [[file:generation.org][the overworld generator]] |
 | =city2= (0.67) | overworld3's land with irregular cities, towns and villages from =data/worldgen/city2.yaml=; see [[file:city.org][The city world generators]] |
-| =city3= (0.97) | city2 with stairs to climb, free doorways and more gas stations; what the city modes use; see [[file:city.org::#city3][city3]] |
+| =city3= (0.97) | city2 with stairs to climb, free doorways and more gas stations; see [[file:city.org::#city3][city3]] |
 | =mainline= (0.75) | city2's world with a railway that never ends through its towns, and stops along it from =data/worldgen/mainline.yaml=; see [[file:mainline.org][The endless line]] |
-| =mainline2= (0.97) | the endless line through city3; what the zombie train uses |
+| =mainline2= (0.97) | the endless line through city3 |
 | =overworld2= (0.46) | the overworld with grass by climate and open oil pools |
 | =overworld= (0.15) | =data/worldgen/overworld.yaml=: continents, oceans, rivers and mountain ranges; 25 biomes in three sizes; cheese, spaghetti and noodle caves, huge caverns and ravines; rock strata, 11 ores; plants, 8 tree kinds and surface features; seven kinds of structure with loot. See [[file:generation.org][the overworld generator]]. |
 | =classic= (=default= before 0.15) | =data/worldgen/default.rvgen= (a libregnum noise recipe): rolling hills around sea level 64, mountains to about 190, spaghetti caves, tundra/desert/taiga/forest/plains, coal, copper, tin, iron, gold and oil shale. Worlds made before 0.15 keep it. |

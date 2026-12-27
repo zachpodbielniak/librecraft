@@ -812,6 +812,10 @@ land_biome(
  * within `blend` blocks of a border the two sides mix in clumps, thinning
  * out with distance, instead of meeting in a line.  Heights are blended
  * apart from this (blend_params()), from the biomes as they are.
+ *
+ * overworld4 (0.97) leaves out the part per column and draws the clumps
+ * larger: on a slope each column shows its whole side, and single columns of
+ * three biomes looked like static on a screen.
  */
 static guint8
 mixed_biome(
@@ -828,6 +832,12 @@ mixed_biome(
 
 	if (self->blend <= 0.0f)
 		return land_biome(self, fx, fz, out_temp);
+	if (self->patches)
+	{
+		dx = 1.9f * fbm2(fx * 0.045f + 11.0f, fz * 0.045f - 5.0f, 1, self->seed ^ 0x2e01u) + 0.1f * fbm2(fx * 0.12f, fz * 0.12f, 1, self->seed ^ 0x2e03u);
+		dz = 1.9f * fbm2(fx * 0.045f - 29.0f, fz * 0.045f + 31.0f, 1, self->seed ^ 0x2e02u) + 0.1f * fbm2(fx * 0.12f + 7.0f, fz * 0.12f, 1, self->seed ^ 0x2e04u);
+		return land_biome(self, fx + self->blend * CLAMP(dx, -1.0f, 1.0f), fz + self->blend * CLAMP(dz, -1.0f, 1.0f), out_temp);
+	}
 	h = ow_hash(x, 0xb1e4, z, self->seed ^ 0xb1e40u);
 	dx = 1.7f * fbm2(fx * 0.13f + 11.0f, fz * 0.13f - 5.0f, 2, self->seed ^ 0x2e01u) + 0.35f * (ow_unit(h) - 0.5f);
 	dz = 1.7f * fbm2(fx * 0.13f - 29.0f, fz * 0.13f + 31.0f, 2, self->seed ^ 0x2e02u) + 0.35f * (ow_unit(h * 2654435761u) - 0.5f);
@@ -1138,6 +1148,20 @@ craft_overworld_natural_height(
 	terrain(self, (gfloat)x, (gfloat)z, bh, hills, terrace, &col);
 	h = (gint)floorf(col.height);
 	return CLAMP(h, self->min_y + 6, self->max_y - 40);
+}
+
+/*
+ * craft_overworld_set_patches:
+ *
+ * Whether its biomes mix in patches (overworld4 and its kin, 0.97).  Call
+ * before generating anything.
+ */
+void
+craft_overworld_set_patches(
+	CraftOverworld *self,
+	gboolean        patches
+){
+	self->patches = patches;
 }
 
 /*

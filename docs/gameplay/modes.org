@@ -62,7 +62,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =intro= | text | told to each player as they join |
 | =trade= | =usual=, =scavenging= | which of a trader's lists is used (0.97): with =scavenging= they buy cash and watches and sell food, bandages and rounds ([[file:trade.org::#scavenging][trade]]) |
 | =guide= | a name | the [[file:guide.org][guide]] new players follow (0.71), =none= for none |
-| =world.generator= | a generator kind (=overworld3=) | what makes a new world of this mode |
+| =world.generator= | a generator kind (=overworld4=) | what makes a new world of this mode |
 | =world.spawn= | =world=, =scatter= | where new players appear |
 | =world.gamemode= | =survival=, =creative=, =spectator= | the game mode a new world's players get |
 | =inventory.system= | =classic=, =grid= | the inventory: [[file:inventory-grid.org][the grid inventory]] (0.55) |

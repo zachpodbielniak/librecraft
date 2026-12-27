@@ -31,8 +31,17 @@ build/release/craft-worldmap --seed librecraft --pools          # the open oil p
 build/release/craft-worldmap --kind overworld --seed librecraft  # the generator before 0.46
 #+end_src
 
+** overworld4 (0.97)
+New worlds use =overworld4=: overworld3, from the same recipe, but where biomes meet they mix in *patches* a dozen blocks across. In overworld3 single columns of the other biome lie among them, and on a slope, where every column shows its side, that looks like static on a screen. The same slope before and after:
+
+[[file:../images/m92-columns.png]]
+
+[[file:../images/m92-patches.png]]
+
+Heights, rivers, caves, ores and structures are the same in both. =city4= and =mainline3= are [[file:city.org::#city3][city3]] and [[file:mainline.org][mainline2]] on this land. Worlds made with the older kinds keep theirs.
+
 ** overworld3 (0.67)
-New worlds use =overworld3= (=data/worldgen/overworld3.yaml=): overworld2 with biomes that blend. The same land before and after:
+Worlds made between 0.67 and 0.96 use =overworld3= (=data/worldgen/overworld3.yaml=): overworld2 with biomes that blend. The same land before and after:
 
 [[file:../images/m60-biomes.png]]
 

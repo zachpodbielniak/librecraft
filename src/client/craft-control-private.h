@@ -89,6 +89,8 @@ struct _CraftJob
 	CraftWalk       walk;
 	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
 	guint           then_phase;
+	guint           then_tries;
+	gboolean        then_midway; /* it had begun, and only fetches a tool */
 	guint16         block_then;
 	gchar          *then_what; /* (owned) (nullable) */
 };

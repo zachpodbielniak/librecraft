@@ -289,9 +289,14 @@ craft_control_frame(
 			g_free(job->what);
 			job->what = g_steal_pointer(&job->then_what);
 			job->phase = job->then_phase;
-			job->block = job->block_then;
-			job->number[0] = (job->block_then != 0) ? -1.0 : job->number[0];
-			job->tries = 0;
+			/* (one that had begun already goes on just where it was, 0.97) */
+			if (!job->then_midway)
+			{
+				job->block = job->block_then;
+				job->number[0] = (job->block_then != 0) ? -1.0 : job->number[0];
+			}
+			job->tries = job->then_midway ? job->then_tries : 0;
+			job->then_midway = FALSE;
 			job->timer = 0.0;
 			s = CRAFT_JOB_GOES_ON;
 		}

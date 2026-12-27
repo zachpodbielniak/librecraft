@@ -628,13 +628,28 @@ solid(
 	return lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z));
 }
 
-/* the quickest of what is on the hotbar goes into the hand, as a player
- * would do before digging; nothing there digs faster: what is held stays */
-static void
+static CraftJobState step_hold (CraftControl *self,
+                                CraftJob     *job,
+                                gdouble       dt);
+
+/*
+ * ready_tool:
+ *
+ * The quickest of what is on the hotbar goes into the hand, as a player would
+ * do before digging; nothing there digs faster: what is held stays.  When the
+ * hotbar has nothing the block gives way to, and the pack has (0.97), that is
+ * fetched first: with two pickaxes in the pack a stair out of a mine was
+ * scratched with a tin ingot, until the one who dug had starved.
+ *
+ * Returns: whether @job is off fetching it (it goes on where it was after)
+ */
+static gboolean
 ready_tool(
 	CraftClient *c,
+	CraftJob    *job,
 	guint16      block
 ){
+	const CraftItemDef *fetch = NULL;
 	gdouble now = craft_material_table_break_time(c->materials, block, craft_client_held(c));
 	gint best = -1;
 	guint i;
@@ -655,6 +670,37 @@ ready_tool(
 	}
 	if (best >= 0 && (guint)best != c->selected)
 		craft_input_hold(KEY_ONE + best, 0.0);
+	if (job->then != NULL || c->grid_on)
+		return FALSE;
+	/* (three times as quick at least: it takes a second or two to fetch) */
+	for (i = 9; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+		gdouble t;
+
+		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
+			continue;
+		t = craft_material_table_break_time(c->materials, block, def);
+		if (t >= 0.0 && (now < 0.0 || t < now * 0.33))
+		{
+			now = t;
+			fetch = def;
+		}
+	}
+	if (fetch == NULL)
+		return FALSE;
+	craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+	job->then = job->step;
+	job->then_what = g_steal_pointer(&job->what);
+	job->then_phase = job->phase;
+	job->then_tries = job->tries;
+	job->then_midway = TRUE;
+	job->phase = 0;
+	job->tries = 0;
+	job->timer = 0.0;
+	job->step = step_hold;
+	job->what = g_strdup(fetch->name);
+	return TRUE;
 }
 
 /* whether stepping into a cell means falling further than one walks away from */
@@ -778,7 +824,8 @@ tunnel(
 			gdouble at[3] = { todo[i][0] + 0.5, todo[i][1] + 0.5, todo[i][2] + 0.5 };
 
 			craft_control_look_at(c, at);
-			ready_tool(c, lrg_voxel_world_get_voxel(c->world, todo[i][0], todo[i][1], todo[i][2]));
+			if (ready_tool(c, job, lrg_voxel_world_get_voxel(c->world, todo[i][0], todo[i][1], todo[i][2])))
+				return CRAFT_JOB_GOES_ON;
 			craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
 			/* (what is hard takes its time) */
 			if (c->has_target)
@@ -1053,7 +1100,8 @@ step_dig(
 		/* turn until the crosshair is on it: a frame a place */
 		if (job->timer > 0.0 && c->has_target && c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2])
 		{
-			ready_tool(c, job->block);
+			if (ready_tool(c, job, job->block))
+				return CRAFT_JOB_GOES_ON;
 			job->phase = 3;
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;

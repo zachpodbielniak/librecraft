@@ -948,6 +948,48 @@ test_save_load(
 }
 
 
+/* what no wire touches says so, and what it wants instead: a lamp is fed, a
+ * generator feeds, a breaker sits between, a turbine stands on its tower; a
+ * work light has its own battery and wants nothing (0.97) */
+static void
+test_says_how_to_wire(
+	Fixture       *f,
+	gconstpointer  data
+){
+	static const struct { const gchar *block; const gchar *says; } devices[] = {
+		{ "combustion_generator", "from it to what it is to feed" },
+		{ "solar_panel", "from it to what it is to feed" },
+		{ "lead_acid_battery", "from it to what it is to feed" },
+		{ "incandescent_lamp", "to it from a generator or a battery" },
+		{ "breaker", "at its back and one at its front" },
+		{ "wind_turbine", "Stand it on its tower" },
+		{ "work_light", NULL },
+	};
+	guint i;
+
+	(void)data;
+	for (i = 0; i < G_N_ELEMENTS(devices); i++)
+	{
+		g_autoptr(CraftBlockEntity) e = unit(f, devices[i].block);
+		g_autoptr(GVariant) props = NULL;
+		g_autofree gchar *text = NULL;
+		CraftPowerFlow none;
+
+		memset(&none, 0, sizeof(none));
+		none.fault = CRAFT_POWER_FAULT_UNCONNECTED;
+		craft_power_device_settle(CRAFT_POWER_DEVICE(e), 0, &none, 0.05);
+		props = g_variant_ref_sink(craft_block_entity_describe(e));
+		text = g_variant_print(props, FALSE);
+		if (devices[i].says != NULL)
+		{
+			g_assert_nonnull(strstr(text, "Fault: not connected"));
+			g_assert_nonnull(strstr(text, devices[i].says));
+		}
+		else
+			g_assert_null(strstr(text, "wire"));
+	}
+}
+
 /* ── hostile devices, saves and tables ───────────────────────────────── */
 
 typedef struct _HostileDevice
@@ -1208,6 +1250,7 @@ main(
 	g_test_add("/power/wind-daylight-meter", Fixture, NULL, setup, test_wind_daylight_meter, teardown);
 	g_test_add("/power/geothermal", Fixture, NULL, setup, test_geothermal, teardown);
 	g_test_add("/power/save-load", Fixture, NULL, setup, test_save_load, teardown);
+	g_test_add("/power/says-how-to-wire", Fixture, NULL, setup, test_says_how_to_wire, teardown);
 	g_test_add("/power/hostile-device", Fixture, NULL, setup, test_hostile_device, teardown);
 	g_test_add("/power/furnace-output", Fixture, NULL, setup, test_furnace_output, teardown);
 	g_test_add("/power/legacy-burn-bounded", Fixture, NULL, setup, test_legacy_burn_bounded, teardown);

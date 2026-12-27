@@ -14,6 +14,8 @@
 :END:
 A sentry turret is a gun on a powered mount: slot 0 takes a gun, slots 1-4 its rounds (inserters and conveyors can feed them). It draws 300 W at 100-250 V AC; without power it does nothing. Powered, it watches 24 blocks around it and shoots the nearest target it can see, at the gun's own rate and spread, with the rounds' own power. Its shots are as loud as the gun, so a turret draws monsters to itself.
 
+Its window says why it is silent (0.97): no power or the wrong voltage, no gun, or no rounds for the gun in it.
+
 Recipe: a gun receiver over steel, an electric motor and a circuit board (see the recipe book).
 
 * Targets

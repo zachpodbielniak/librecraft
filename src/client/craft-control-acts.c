@@ -1616,7 +1616,12 @@ step_place(
 			return s;
 		}
 	case 1:
-		if (job->timer > 0.0 && c->has_target && c->target.prev_x == job->cell[0] && c->target.prev_y == job->cell[1] && c->target.prev_z == job->cell[2])
+		/* (grass that stands in the cell makes way for what is put on it: the
+		 * crosshair is on it then and not on what is behind, 0.97) */
+		if (job->timer > 0.0 && c->has_target &&
+		    ((c->target.prev_x == job->cell[0] && c->target.prev_y == job->cell[1] && c->target.prev_z == job->cell[2]) ||
+		     (c->target.x == job->cell[0] && c->target.y == job->cell[1] && c->target.z == job->cell[2] &&
+		      craft_blocks_is_replaceable(c->registry, c->target.id))))
 		{
 			job->block = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
 			{
@@ -1636,6 +1641,16 @@ step_place(
 			}
 			craft_control_action(c, CRAFT_KEY_USE, 0.0);
 			job->phase = 2;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		/* and grass before it is mown */
+		if (job->timer > 0.0 && c->has_target && job->number[0] < 8.0 && craft_blocks_is_replaceable(c->registry, c->target.id) &&
+		    !lrg_voxel_block_registry_is_collidable(c->registry, c->target.id))
+		{
+			job->number[0] += 1.0;
+			job->tries = MAX(job->tries, 1u) - 1u;
+			craft_control_action(c, CRAFT_KEY_ATTACK, 0.1);
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}

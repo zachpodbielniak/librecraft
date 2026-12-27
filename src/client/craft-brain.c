@@ -2849,6 +2849,14 @@ follow(
 		}
 		break;
 	case CRAFT_BRAIN_STEP_PLACE:
+		/* (several of what is no block are had, not put down: "bring home ember
+		 * crystals" was read as something to use) */
+		if (t != NULL && t[0] != '#' && whole(progress) > 1 && lrg_voxel_block_registry_lookup(c->registry, t) == LRG_VOXEL_AIR)
+		{
+			if (obtain(b, rule, t, missing(progress)))
+				return;
+			break;
+		}
 		/* it stands there already, and the step still waits: it is to be used */
 		if (t != NULL && !resting(b, "used") && craft_control_nearest(b->control, t, 6, TRUE, cell))
 		{
@@ -2865,6 +2873,12 @@ follow(
 			return;
 		break;
 	case CRAFT_BRAIN_STEP_USE:
+		if (t != NULL && t[0] != '#' && whole(progress) > 1 && lrg_voxel_block_registry_lookup(c->registry, t) == LRG_VOXEL_AIR)
+		{
+			if (obtain(b, rule, t, missing(progress)))
+				return;
+			break;
+		}
 		/* (a furnace is not used by looking into it: what the step names goes in) */
 		if ((t == NULL || strstr(t, "furnace") != NULL) && b->read != NULL && strstr(b->read, "furnace") != NULL && cook_named(b, rule))
 			return;

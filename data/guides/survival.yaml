@@ -213,15 +213,16 @@ chapters:
   # datacenters at the end
   - id: road
     title: On the road
+    aside: true
     steps:
       - id: engines
         title: Research engines
-        text: "Eight steel and eight copper ingots. Engines, tyres, and all that runs on them."
+        text: "Eight steel and eight copper ingots. Engines, tires, and all that runs on them."
         goal: { research: [vehicles] }
       - id: vehicle
         title: Build something to drive
-        text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tyres take rubber. The motorcycle is the cheapest, the truck carries most and tows."
-        goal: { have: [motorcycle, atv, truck] }
+        text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tires take rubber. A motorcycle is the cheapest, a truck carries most and tows. Set it down, fill it and drive."
+        goal: { drive: [motorcycle, atv, truck], count: 100 }
       - id: camper
         title: Research campers
         text: "Sixteen steel ingots and eight glass panes. A camper has a bed, a stove and power, and you walk about in it while the truck pulls it."
@@ -340,11 +341,11 @@ chapters:
         goal: { research: [farming] }
       - id: mars-living
         title: Research living on Mars
-        text: "Sixteen lunar ice and four compost, which a compost bin makes of what plants leave."
+        text: "Sixteen lunar ice, which you bring from the Moon, and four compost: a compost bin makes it of seeds, berries or manure."
         goal: { research: [mars_living] }
       - id: mars-metals
         title: Research Martian metals
-        text: "Eight rare metal and sixteen hematite ore, both dug on Mars. The last generation of chips is made of them."
+        text: "Sixteen hematite ore, and eight rare metal, which an ore crusher makes of four rare ore. Both ores lie in the rock of Mars, and the last chips are made of the metal."
         goal: { research: [mars_metals] }
   # the endgame: it is never finished
   - id: datacenter
@@ -352,16 +353,16 @@ chapters:
     steps:
       - id: rack
         title: Put up a rack
-        text: "A wall cabinet is eight iron ingots. Lay AC wire to it: power goes into a rack once and serves all that is in it. Bigger ones are made of steel."
-        goal: { place: [rack_wall, rack_half, rack_full, rack_open, rack_tall, rack_liquid] }
+        text: "A wall cabinet is eight iron ingots. Lay AC wire to it: power goes into a rack once and serves all that is in it. An open frame of seven holds more and runs hotter. Open it with {use}."
+        goal: { use: [rack_wall, rack_half, rack_full, rack_open, rack_tall, rack_liquid] }
       - id: server
         title: Make a server
         text: "A CPU server works on projects, a GPU server on AI and on mining librecoin. With one in hand aim at a free space in the rack: a ghost shows where it goes."
         goal: { have: [server_cpu_1, server_gpu_1, server_cpu_2, server_gpu_2] }
       - id: cooling
         title: Keep it cool
-        text: "Every watt in a rack becomes heat. At 75 degrees it slows down, at 90 it shuts off. A room cooler cools the air of a closed room."
-        goal: { place: [room_cooler, chiller, heat_radiator] }
+        text: "Every watt in a rack becomes heat. At 75 degrees it slows down, at 90 it shuts off. A room cooler, best in a closed room, carries it away; {use} shows how it does."
+        goal: { use: [room_cooler, chiller, heat_radiator] }
       - id: networking
         title: Research networking
         text: "Sixteen network cable and four circuit boards. Switches, routers and gateways join racks, buildings and other players."
@@ -372,12 +373,12 @@ chapters:
         goal: { research: [chipmaking] }
       - id: datacenters
         title: Research datacenters
-        text: "Eight microchips and sixteen network cable. The chip etcher makes four microchips of a silicon wafer and a copper ingot."
+        text: "Eight microchips and sixteen network cable. The chip etcher, in a closed room, makes four microchips of a copper ingot and a silicon wafer, and the machining bench makes those."
         goal: { research: [datacenters] }
       - id: site
         title: Name your datacenter
-        text: "A site controller joins the racks of a building into one, and keeps it running while you are away."
-        goal: { place: [site_controller] }
+        text: "Put a site controller beside your racks, with 1 kW: they go on while you are away, and with {use} its window sums up all you have."
+        goal: { use: [site_controller] }
       - id: fine-chips
         title: Research fine chips
         text: "Sixteen microchips and four ember crystals. Racks cooled with water, and chillers with towers for them."

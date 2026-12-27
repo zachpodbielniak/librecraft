@@ -72,6 +72,8 @@ typedef enum
  * @count: how many
  * @near: (nullable): kinds of building (a city's blueprints) the marker leads
  *   to the nearest of (0.97)
+ * @aside: of a chapter beside the way (0.97, `aside: true`): who is further on
+ *   already is not led back to it, and gets it at the end
  *
  * One step of a guide.
  */
@@ -88,6 +90,7 @@ typedef struct
 	gchar          **names;
 	guint            count;
 	gchar          **near;
+	gboolean         aside;
 } CraftGuideStep;
 
 /**

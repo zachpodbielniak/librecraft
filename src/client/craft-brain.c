@@ -75,6 +75,8 @@ struct _CraftBrain
 	gboolean         leftover;    /* a whole stack went into the desk, and only some of it is used */
 	gboolean         emptying;    /* it opened the desk to take that back */
 	guint            taken;       /* clicks spent on that */
+	guint            dark_for;    /* the node the desk stood still for */
+	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
@@ -2199,6 +2201,7 @@ at_the_desk(
 	}
 	/* (what it says of its power, "not connected" or "no power": none) */
 	b->dark = dark;
+	b->dark_for = (guint)b->study;
 	if (dark)
 		return FALSE;
 	/* (by hand it takes twice what the table says) */
@@ -2442,6 +2445,11 @@ follow(
 
 	/* what the desk had too much of is wanted for the next thing: a portal stood
 	 * for want of the obsidian that lay in it */
+	/* (what is known needs no power any more: the desk was still held to be dark
+	 * long after, as nobody asked it again) */
+	if (b->dark && c->research_done != NULL && c->research != NULL &&
+	    b->dark_for < craft_research_table_get_count(c->research) && c->research_done[b->dark_for] != 0)
+		b->dark = FALSE;
 	if (b->leftover && !b->dark && !resting(b, "studying") && craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
 	{
 		b->leftover = FALSE;
@@ -2555,8 +2563,36 @@ follow(
 		/* (a furnace is not used by looking into it: what the step names goes in) */
 		if ((t == NULL || strstr(t, "furnace") != NULL) && b->read != NULL && strstr(b->read, "furnace") != NULL && cook_named(b, rule))
 			return;
+		/* used again and again, and the step still waits: it is about the other
+		 * thing it speaks of ("join workstation and computer": a cable) */
+		if (t != NULL && b->uses >= 3 && b->read != NULL)
+		{
+			g_auto(GStrv) names = all_names(c);
+			g_autoptr(GPtrArray) said = craft_brain_named_in(b->read, (const gchar * const *)names, MOST_NAMES);
+			const gchar *title_end = strstr(b->read, ". ");
+			g_autofree gchar *head = g_strndup(b->read, (title_end != NULL) ? (gsize)(title_end - b->read) : 0);
+			g_autofree gchar *words = plain_words(head);
+			guint i;
+
+			for (i = 0; i < said->len; i++)
+			{
+				const gchar *name = g_ptr_array_index(said, i);
+				g_autofree gchar *plain = plain_words(name);
+
+				if (strcmp(name, t) == 0 || strstr(words, plain) != NULL || lrg_voxel_block_registry_lookup(c->registry, name) == LRG_VOXEL_AIR)
+					continue;
+				if (craft_control_count(b->control, name) > 0)
+				{
+					act(b, rule, "step", "place", with_string("with", name));
+					return;
+				}
+				if (obtain(b, rule, name, 1))
+					return;
+			}
+		}
 		if (t != NULL && craft_control_nearest(b->control, t, 40, TRUE, cell))
 		{
+			b->uses++;
 			act(b, rule, "step", "use", with_string("block", t));
 			return;
 		}
@@ -2854,6 +2890,7 @@ craft_brain_frame(
 			{
 				g_free(b->read);
 				b->read = g_steal_pointer(&both);
+				b->uses = 0;
 			}
 			b->step = r->step;
 			g_free(b->target);

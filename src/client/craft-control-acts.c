@@ -1619,6 +1619,13 @@ step_place(
 		if (job->timer > 0.0 && c->has_target && c->target.prev_x == job->cell[0] && c->target.prev_y == job->cell[1] && c->target.prev_z == job->cell[2])
 		{
 			job->block = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
+			{
+				const CraftItemStack *hand = &c->inv[c->selected];
+				const CraftItemDef *def = craft_item_stack_is_empty(hand) ? NULL : craft_item_registry_get(c->items, hand->item);
+
+				job->wanted[0] = (def != NULL) ? hand->item : 0;
+				job->wanted[1] = (def != NULL) ? craft_control_count(self, def->name) : 0;
+			}
 			/* (against a machine or a door one sneaks, or its window opens) */
 			if (job->number[3] == 0.0 && c->usable != NULL &&
 			    g_hash_table_contains(c->usable, GUINT_TO_POINTER((guint)craft_parts_whole(c->parts, c->target.id))))
@@ -1694,6 +1701,14 @@ step_place(
 		}
 		if (job->timer < 1.2)
 			return CRAFT_JOB_GOES_ON;
+		/* (a robot or a truck stands there without being a block: it has left
+		 * the hand all the same) */
+		{
+			const CraftItemDef *def = (job->wanted[0] > 0) ? craft_item_registry_get(c->items, (guint16)job->wanted[0]) : NULL;
+
+			if (def != NULL && craft_control_count(self, def->name) < job->wanted[1])
+				return CRAFT_JOB_DONE;
+		}
 		job->why = g_strdup("it was not put there (see said)");
 		return CRAFT_JOB_FAILED;
 	}

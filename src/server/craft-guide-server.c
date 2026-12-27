@@ -180,6 +180,7 @@ current(
 	const CraftGuideStep *first = NULL;
 	const CraftGuideStep *later = NULL;
 	guint64 t;
+	guint far = 0;              /* the last step on the way that is done */
 	guint i;
 
 	if (self->guide == NULL)
@@ -189,9 +190,18 @@ current(
 	{
 		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
 
+		if (!step->aside && progress_of(s, step) == DONE)
+			far = i;
+	}
+	for (i = 0; i < self->guide->steps->len; i++)
+	{
+		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
+
 		if (progress_of(s, step) == DONE || !applies(self, step))
 			continue;
-		if (((step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING) || sated(self, s, step)) &&
+		/* (nobody who builds a crew capsule is sent back to build a truck; who is
+		 * at the truck stays there, whatever else they get done meanwhile) */
+		if (((step->aside && i < far && (s->guide_shown == NULL || g_strcmp0(s->guide_shown->chapter, step->chapter) != 0)) || (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING) || sated(self, s, step)) &&
 		    g_strcmp0(step->chapter, s->guide_chapter) != 0)
 		{
 			if (later == NULL)

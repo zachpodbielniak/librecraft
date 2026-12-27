@@ -72,6 +72,7 @@ chapters:
   - id: later
     title: Later on
     after: metal           # behind that chapter of the extended guide
+    aside: true            # beside the way (0.97): who is further on gets it at the end
     steps:
       - id: lamp
         title: Light the cabin

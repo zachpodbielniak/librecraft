@@ -71,6 +71,7 @@ test_shipped(void)
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
 	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
 	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
+	g_autoptr(CraftVehicleTable) vehicles = craft_vehicle_table_load(NULL, NULL);
 	g_autoptr(GHashTable) tags = NULL;
 	g_autoptr(GError) error = NULL;
 	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "guides", NULL);
@@ -145,6 +146,10 @@ test_shipped(void)
 					any = TRUE;
 					break;
 				case CRAFT_GUIDE_GOAL_DRIVE:
+					if (strcmp(n, "train") != 0 && craft_vehicle_table_lookup(vehicles, n) == NULL)
+						g_error("guide %s: %s: nothing that drives is called %s", guides[g], s->id, n);
+					any = TRUE;
+					break;
 				case CRAFT_GUIDE_GOAL_FUEL:
 					g_assert_cmpstr(n, ==, "train");
 					any = TRUE;
@@ -663,6 +668,14 @@ setup(
 	           "extends: survival\nlabel: Guide test\ndescription: a guide\nworld: { generator: flat }\n"
 	           "guide: guide-test\nsystems: { monsters: false }\nneeds: { water: true, water_rate: 10 }\ninventory: { system: grid, secure_container: alpha_container }\n");
 	write_file(w->mods, "gmode/guides/guide-test.yaml", guide_text);
+	/* and a chapter beside the way */
+	write_file(w->mods, "gmode/modes/guide-aside.yaml", "extends: guide-test\nlabel: Guide aside\ndescription: a guide\nguide: guide-aside\n");
+	write_file(w->mods, "gmode/guides/guide-aside.yaml",
+	           "chapters:\n"
+	           "  - id: one\n    title: One\n    steps:\n      - { id: a, title: Step A, text: X, goal: { break: [bedrock] } }\n"
+	           "  - id: two\n    title: Two\n    aside: true\n    steps:\n      - { id: b, title: Step B, text: X, goal: { break: [bedrock] } }\n"
+	           "  - id: three\n    title: Three\n    steps:\n      - { id: c, title: Step C, text: X, goal: { research: [research] } }\n"
+	           "      - { id: d, title: Step D, text: X, goal: { break: [bedrock] } }\n");
 	/* a world of cities, with the old trading villages between them */
 	write_file(w->mods, "gmode/modes/guide-city.yaml",
 	           "extends: guide-test\nlabel: Guide city\ndescription: a guide\nworld: { generator: city3 }\nguide: guide-city\n");
@@ -675,7 +688,7 @@ setup(
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
-	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : "guide-test", NULL);
+	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : g_strcmp0(data, "aside") == 0 ? "guide-aside" : "guide-test", NULL);
 	craft_config_set_string(w->config, "server.world.seed", g_strcmp0(data, "city") == 0 ? "12" : "5", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
@@ -946,6 +959,37 @@ test_commands(
 	g_assert_cmpuint(b->guide_state, ==, 0);
 }
 
+/*
+ * a chapter beside the way (0.97) comes in its turn, but whoever is past it
+ * is not led back: they get it when all else is done
+ */
+static void
+test_aside(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+
+	(void)data;
+	BOT_WAIT(b, AT("Step A"));
+	/* something further on is done: on from there, past the one beside it */
+	command(w, "/guide chapter three");
+	BOT_WAIT(b, AT("Step C"));
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Step D"));
+	command(w, "/guide chapter one");
+	BOT_WAIT(b, AT("Step A"));
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Step D"));
+	/* asked for by name it is shown all the same */
+	command(w, "/guide chapter two");
+	BOT_WAIT(b, AT("Step B"));
+	command(w, "/guide chapter three");
+	BOT_WAIT(b, AT("Step D"));
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Step B"));
+}
+
 /* no tech tree: its steps are passed over */
 static void
 test_no_research(
@@ -1162,6 +1206,7 @@ main(
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);
 	g_test_add("/guide/slow-host", World, NULL, setup, test_slow_host, teardown);
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
+	g_test_add("/guide/aside", World, "aside", setup, test_aside, teardown);
 	g_test_add("/guide/hamlet", World, "city", setup, test_hamlet, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);

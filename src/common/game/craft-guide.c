@@ -261,6 +261,7 @@ read_chapter(
 		s->chapter_title = g_strdup(title);
 		s->number = i + 1;
 		s->chapter_steps = n;
+		s->aside = yaml_mapping_has_member(m, "aside") && yaml_mapping_get_boolean_member(m, "aside");
 		s->title = g_strdup(text_of(sm, "title"));
 		s->text = g_strdup(text_of(sm, "text"));
 		if (!craft_guide_name_is_valid(s->id) || s->title == NULL || s->text == NULL)

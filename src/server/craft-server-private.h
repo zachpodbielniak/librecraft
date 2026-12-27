@@ -305,7 +305,7 @@ struct _CraftSession
 	gboolean          guide_on;         /* they are shown it */
 	gboolean          guide_known;      /* their file says (or they are new) */
 	gboolean          guide_dirty;      /* send GUIDE at the end of the tick */
-	const CraftGuideStep *guide_shown; /* (0.97) the step last found to be theirs; only compared */
+	const CraftGuideStep *guide_shown; /* (0.97) the step last found to be theirs, of the server's guide */
 	gboolean          guide_cheer;      /* a step was done since the last GUIDE */
 	gboolean          guide_night;      /* they have lived since dusk */
 	guint             guide_ticks;      /* ticks to the next look at what they carry */

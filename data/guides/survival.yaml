@@ -79,7 +79,7 @@ chapters:
         goal: { have: [raw_copper, copper_ingot], count: 4 }
       - id: iron
         title: Smelt iron
-        text: "Iron is the brown-flecked ore, further down. Put it in the furnace over coal: three ingots make a pickaxe."
+        text: "Iron is the brown-flecked ore, below height 80. Put it in the furnace over coal: three ingots make a pickaxe."
         goal: { have: [iron_ingot], count: 3 }
       - id: iron-pickaxe
         title: Make an iron pickaxe
@@ -159,7 +159,7 @@ chapters:
     steps:
       - id: circuits
         title: Make circuit boards
-        text: "Copper, paper and gold: gold needs the iron pickaxe. Four boards at the desk research computing."
+        text: "Copper, paper and gold, four boards in all. Gold wants an iron pickaxe and lies below height 24: F3 shows yours, and the recipe book says of every ore how deep it is found."
         goal: { have: [circuit_board], count: 4 }
       - id: computing
         title: Research computing
@@ -199,7 +199,7 @@ chapters:
         goal: { research: [machining] }
       - id: chemistry
         title: Research chemistry
-        text: "Two canisters of gasoline from your refinery, and four sulfur, which you dig."
+        text: "Two canisters of gasoline from your refinery, and four sulfur: its ore lies far down, below height -80, and higher up only in volcanic country."
         goal: { research: [chemistry] }
       - id: column
         title: Set up a distillation column

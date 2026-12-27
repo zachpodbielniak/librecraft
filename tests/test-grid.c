@@ -690,6 +690,29 @@ test_better_weapon(
 	g_assert_cmpuint(bot_count(b, ITEM("crowbar")), ==, 1);
 }
 
+/* gives something that has no room, and waits until the player is told that
+ * this one, not one before it, fell at their feet */
+static void
+give_and_fall(
+	World       *w,
+	const gchar *give
+){
+	Bot *b = w->bot;
+	guint said = b->chat->len;
+	gboolean fell = FALSE;
+	gint64 until = g_get_monotonic_time() + 10 * G_USEC_PER_SEC;
+	guint i;
+
+	command(w, give);
+	while (!fell && g_get_monotonic_time() < until)
+	{
+		bot_pump(b, 50);
+		for (i = said; i < b->chat->len; i++)
+			fell |= strstr(g_ptr_array_index(b->chat, i), "it fell at your feet") != NULL;
+	}
+	g_assert_true(fell);
+}
+
 /*
  * without a backpack a pickaxe fits nowhere but where the pocket knife is
  * (0.97): the knife goes into a pocket; with no room for the knife either
@@ -735,21 +758,7 @@ test_pickaxe_without_bag(
 		command(w, give);
 		BOT_WAIT(b, bot_count(b, ITEM(small[i])) == 1);
 	}
-	{
-		guint said = b->chat->len;
-		gboolean fell = FALSE;
-		gint64 until = g_get_monotonic_time() + 10 * G_USEC_PER_SEC;
-
-		/* (told of this one, not of the one before) */
-		command(w, "/give Hero wooden_pickaxe 1");
-		while (!fell && g_get_monotonic_time() < until)
-		{
-			bot_pump(b, 50);
-			for (i = said; i < b->chat->len; i++)
-				fell |= strstr(g_ptr_array_index(b->chat, i), "it fell at your feet") != NULL;
-		}
-		g_assert_true(fell);
-	}
+	give_and_fall(w, "/give Hero wooden_pickaxe 1");
 	g_assert_cmpuint(b->inv[3].item, ==, ITEM("pocket_knife"));
 	g_assert_cmpuint(bot_count(b, ITEM("wooden_pickaxe")), ==, 0);
 	/* a crowbar is worth more than a wooden pickaxe: it stays, room or not */
@@ -767,12 +776,11 @@ test_pickaxe_without_bag(
 	on_cursor(w, "daypack", 1);
 	put(b, PUT_GEAR, 1, 0, 0, FALSE);
 	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
-	/* two pickaxes fill the pack but for a column: the crowbar would fit there */
+	/* two pickaxes fill the pack but for a row: the crowbar would fit there */
 	command(w, "/give Hero wooden_pickaxe 1");
 	command(w, "/give Hero wooden_pickaxe 1");
 	BOT_WAIT(b, bot_count(b, ITEM("wooden_pickaxe")) == 2);
-	command(w, "/give Hero wooden_pickaxe 1");
-	BOT_WAIT(b, bot_count_kind(b, "item") >= 1);
+	give_and_fall(w, "/give Hero wooden_pickaxe 1");
 	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
 	g_assert_cmpuint(bot_count(b, ITEM("wooden_pickaxe")), ==, 2);
 }

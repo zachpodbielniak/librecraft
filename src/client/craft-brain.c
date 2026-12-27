@@ -20,6 +20,7 @@
 #include "craft-control-private.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #define KEPT_LINES   (400)
@@ -65,6 +66,7 @@ struct _CraftBrain
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
 	gboolean         led;         /* the guide leads somewhere */
+	guint            mined;       /* legs dug towards an ore out of sight */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
 	gint             hole;        /* how high it stood when it began to dig in, G_MININT: it has not */
 	gint64           night_since; /* when it went into hiding, 0: it is not */
@@ -842,6 +844,69 @@ burns_for(
 }
 
 /*
+ * mine_towards:
+ *
+ * An ore that is nowhere in sight lies deeper (0.97).  The recipe book says
+ * how deep ("overworld: y -240 to 24"): a stair down to there, a dozen blocks
+ * at a time, and once that deep a tunnel onward, looking about after each.
+ *
+ * Returns: whether it digs on
+ */
+static gboolean
+mine_towards(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *item
+){
+	CraftClient *c = b->control->client;
+	GPtrArray *ways = craft_recipe_index_making(c->recipe_index, item);
+	guint i;
+	guint k;
+
+	if (c->grid_on || resting(b, "mine") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	for (i = 0; ways != NULL && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+		const gchar *ore = (e->kind == CRAFT_RECIPE_KIND_DROP && e->inputs->len > 0) ? ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name : NULL;
+		GPtrArray *found = (ore != NULL) ? craft_recipe_index_making(c->recipe_index, ore) : NULL;
+
+		for (k = 0; found != NULL && k < found->len; k++)
+		{
+			const CraftRecipeEntry *f = g_ptr_array_index(found, k);
+			static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+			const gint *way;
+			gint low = 0;
+			gint high = 0;
+			gint y = (gint)floor(c->pos[1]);
+			gint aim;
+			guint16 id = lrg_voxel_block_registry_lookup(c->registry, ore);
+			const CraftItemDef *with = tool_for(c, ore);
+			JsonObject *o;
+
+			if (f->kind != CRAFT_RECIPE_KIND_FOUND || sscanf(f->note, "overworld: y %d to %d", &low, &high) != 2)
+				continue;
+			/* (not without what breaks it) */
+			if (with == NULL || id == LRG_VOXEL_AIR || !craft_material_table_harvests(c->materials, id, with))
+				return FALSE;
+			/* some way into its layer, where there is more of it than at its rim */
+			aim = high - MIN(24, (high - low) / 3);
+			way = side[b->mined / 6u % 4u];
+			b->mined++;
+			o = json_object_new();
+			json_object_set_double_member(o, "x", floor(c->pos[0]) + way[0] * 14);
+			json_object_set_double_member(o, "y", (y > aim) ? MAX(y - 12, aim) : y);
+			json_object_set_double_member(o, "z", floor(c->pos[2]) + way[1] * 14);
+			json_object_set_string_member(o, "with", with->name);
+			json_object_set_double_member(o, "seconds", 90.0);
+			act(b, rule, "mine", "dig", o);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/*
  * at_the_pump:
  *
  * An empty canister to a pump that is about and was not tried yet: each has
@@ -1073,7 +1138,17 @@ obtain(
 		}
 	}
 	/* 3. the thing itself may lie about */
-	return dig_for(b, rule, item, item, count);
+	if (dig_for(b, rule, item, item, count))
+		return TRUE;
+	/* 4. or deeper than one sees from here */
+	for (i = 0; i < plan->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+		if (r->need > r->have && mine_towards(b, rule, r->name))
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /* ── the guide ───────────────────────────────────────────────────────── */

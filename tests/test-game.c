@@ -546,6 +546,31 @@ test_tags(
 	book = craft_recipe_book_load(g->items, dir, &error);
 	g_assert_null(book);
 	g_assert_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY);
+	g_clear_error(&error);
+	/* (0.97) a folder's own tags: a new one, and one more in ours; both work
+	 * in its recipes, next to the game's own members */
+	{
+		g_autofree gchar *own = g_build_filename(dir, "tags.yaml", NULL);
+		g_autoptr(CraftRecipeBook) both = NULL;
+		CraftItemStack grid[4];
+
+		g_assert_true(g_file_set_contents(own, "tags:\n  gems: [coal, flint]\n  planks: [oak_planks, dirt]\n", -1, NULL));
+		g_assert_true(g_file_set_contents(file, "recipes:\n  - { type: shapeless, ingredients: [\"#gems\", \"#gems\", \"#planks\"], result: stick }\n",
+		                                  -1, NULL));
+		both = craft_recipe_book_load(g->items, dir, &error);
+		g_assert_no_error(error);
+		/* two gems by five planks and the dirt, oak only once */
+		g_assert_cmpuint(craft_recipe_book_get_count(both), ==, 12);
+		memset(grid, 0, sizeof(grid));
+		grid[0].item = ID("coal");
+		grid[1].item = ID("flint");
+		grid[2].item = ID("dirt");
+		grid[0].count = grid[1].count = grid[2].count = 1;
+		g_assert_nonnull(craft_recipe_book_find(both, grid, 2));
+		grid[2].item = ID("birch_planks");
+		g_assert_nonnull(craft_recipe_book_find(both, grid, 2));
+		g_remove(own);
+	}
 	g_remove(file);
 	g_rmdir(recipes);
 	g_rmdir(dir);

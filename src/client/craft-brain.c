@@ -64,6 +64,7 @@ struct _CraftBrain
 	guint            rolls;
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
+	gboolean         led;         /* the guide leads somewhere */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
 	gint             hole;        /* how high it stood when it began to dig in, G_MININT: it has not */
 	gint64           night_since; /* when it went into hiding, 0: it is not */
@@ -693,6 +694,7 @@ tool_for(
 /* ── getting hold of things ──────────────────────────────────────────── */
 
 static gboolean obtain (CraftBrain *b, CraftBrainRule rule, const gchar *item, guint count);
+static gboolean box_near (CraftBrain *b, gint *cell);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
 static gboolean
@@ -746,8 +748,14 @@ dig_for(
 		return FALSE;
 	/* (where one lives off what others left, metal is found in warehouses: it
 	 * made pickaxes that fit no pocket, to dig for iron under a city, 0.97) */
-	if (c->grid_on && hard(best) && tool_for(c, best) == NULL)
-		return FALSE;
+	if (c->grid_on && hard(best) && tool_for(c, best) == NULL && !(b->read != NULL && (strstr(b->read, "pickaxe") != NULL || strstr(b->read, "tone") != NULL)))
+	{
+		gint box[3];
+
+		/* (only where there is something to search: a scavenger lives in the wild) */
+		if (b->led || box_near(b, box))
+			return FALSE;
+	}
 	/* what is hard gives nothing to a bare hand: a pickaxe first */
 	if (hard(best) && tool_for(c, best) == NULL && g_strcmp0(item, "wooden_pickaxe") != 0)
 		return !resting(b, "make wooden_pickaxe") && obtain(b, rule, "wooden_pickaxe", 1);
@@ -2224,6 +2232,35 @@ follow(
 	roam(b, CRAFT_BRAIN_RULE_ROAM);
 }
 
+/* on a long way it does not turn round for one that is not at its heels; hurt,
+ * or with several after it, it does while it still can */
+static gboolean
+walks_past(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+	guint near = 0;
+
+	if (!b->far_to_go || c->health <= 12.0)
+		return FALSE;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		guint i;
+
+		for (i = 0; foes[i] != NULL; i++)
+			if (g_pattern_match_simple(foes[i], e->kind) && hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]) < 7.0)
+			{
+				near++;
+				break;
+			}
+	}
+	return near < 2;
+}
+
 /**
  * craft_brain_frame: (skip)
  * @b: a brain
@@ -2264,7 +2301,7 @@ craft_brain_frame(
 		 * stop it digging out: it sat in a pit for a day, 0.97) */
 		if (!resting(b, "fight") && nearest_of(c, foes, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
-		    !(b->hid && away >= 1.8 && shut_in(c)) && !(b->far_to_go && away >= 3.5 && c->health > 8.0) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
+		    !(b->hid && away >= 1.8 && shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
 		return;
 	}
@@ -2282,7 +2319,7 @@ craft_brain_frame(
 	s.foe = (foe != 0 && !resting(b, "fight")) ? s.foe : -1.0;
 	/* on a long way, what is not at its heels is walked past: it fought every
 	 * zombie between it and the village, and died of the tenth (0.97) */
-	if (s.foe >= 3.5 && b->far_to_go && s.health > 8.0)
+	if (s.foe >= 3.5 && walks_past(b))
 		s.foe = -1.0;
 	/* walled in, what walks about overhead is none of its business */
 	if (s.foe >= 1.8 && b->hid && shut_in(c))
@@ -2363,6 +2400,7 @@ craft_brain_frame(
 				b->step = CRAFT_BRAIN_STEP_SEARCH;
 		}
 	}
+	b->led = there;
 	b->far_to_go = there && s.step != CRAFT_BRAIN_STEP_NONE && hypot(x - c->pos[0], z - c->pos[2]) > 60.0;
 	/* the desk is worked before its window is shut */
 	if (b->study >= 0 && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)

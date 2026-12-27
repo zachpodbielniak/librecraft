@@ -3197,6 +3197,14 @@ on_smelt(
 		return;
 	}
 	i = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 64);
+	/* (0.97) no more than there is of it: with two sand it stood a minute and a
+	 * half before the furnace waiting for the third glass */
+	{
+		const CraftItemDef *in = craft_item_registry_get(c->items, from);
+
+		if (in != NULL)
+			i = MIN(i, (guint)MAX(craft_control_count(self, in->name), 1));
+	}
 	job = craft_control_begin(self, "smelt", call, step_use, 60.0 + 12.0 * i);
 	memcpy(job->cell, cell, sizeof(cell));
 	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);

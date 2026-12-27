@@ -131,7 +131,7 @@ chapters:
         goal: { place: [cable], count: 3 }
       - id: lamp
         title: Light a lamp
-        text: "Put an incandescent lamp against the wire and coal in the generator. No light? Use a multimeter on the wire: it says what is wrong."
+        text: "Incandescent lamps take glass, copper and iron. Put one against the wire and coal in the generator. No light? Use a multimeter on the wire: it says what is wrong."
         goal: { place: [incandescent_lamp, led_lamp, floodlight] }
 
   - id: oil
@@ -147,7 +147,7 @@ chapters:
         goal: { place: [pumpjack] }
       - id: tank
         title: Give the crude somewhere to go
-        text: "Three iron ingots in a row make pipe. Run it from the pumpjack to a tank."
+        text: "Place a tank near the pumpjack: four iron ingots in the corners and four glass between them. Then join the two with pipe: three iron ingots in a row make eight."
         goal: { place: [tank] }
       - id: refinery
         title: Place a refinery

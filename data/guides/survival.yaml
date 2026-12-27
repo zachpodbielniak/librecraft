@@ -163,7 +163,7 @@ chapters:
         goal: { have: [circuit_board], count: 4 }
       - id: computing
         title: Research computing
-        text: "Put the four circuit boards in the desk. From here on it needs power, 500 W: stand a generator near it, with coal in it, and join the two with AC wire. Side by side is not enough."
+        text: "Put the four circuit boards in the desk. From here on it needs power, 500 W: stand a generator outside, where its fumes harm nobody, with coal in it, and lay AC wire from it to the desk."
         goal: { research: [computing] }
       - id: computer
         title: Use a computer

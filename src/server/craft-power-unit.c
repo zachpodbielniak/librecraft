@@ -1383,7 +1383,18 @@ craft_power_unit_describe(
 			add_bar(props, line, 0.0);
 			/* (0.97) standing side by side is not enough, and nothing said so */
 			if (fault == CRAFT_POWER_FAULT_UNCONNECTED)
-				g_variant_dict_insert(props, "text:Lay wire from it to what it is for", "s", "");
+			{
+				const gchar *how = "text:Lay wire to it from a generator or a battery";
+
+				if (is_two_port(self))
+					how = "text:It takes a wire at its back and one at its front";
+				else if (s->kind == CRAFT_POWER_KIND_WIND)
+					how = "text:Stand it on its tower, and lay wire from the foot of that";
+				else if (s->kind == CRAFT_POWER_KIND_GENERATOR || s->kind == CRAFT_POWER_KIND_SOLAR || s->kind == CRAFT_POWER_KIND_BATTERY ||
+				         s->kind == CRAFT_POWER_KIND_GEOTHERMAL)
+					how = "text:Lay wire from it to what it is to feed";
+				g_variant_dict_insert(props, how, "s", "");
+			}
 		}
 	}
 }

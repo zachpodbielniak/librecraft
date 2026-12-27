@@ -111,6 +111,15 @@ craft_oil_reservoir_pool(
 	return (h & 0xffu) < 64u;   /* 64 / 256: one in four */
 }
 
+/* whether a cell lies in a world where anything ever lived to become oil */
+static gboolean
+has_oil(
+	gint cell_x,
+	gint cell_z
+){
+	return craft_dimension_at(((gdouble)cell_x + 0.5) * CRAFT_OIL_CELL, ((gdouble)cell_z + 0.5) * CRAFT_OIL_CELL) == CRAFT_DIMENSION_OVERWORLD;
+}
+
 /**
  * craft_oil_reservoir_in_cell:
  * @seed: the world seed
@@ -118,6 +127,9 @@ craft_oil_reservoir_pool(
  * @cell_z: cell Z
  * @min_y: the world's lowest Y
  * @out: (out caller-allocates): the reservoir, when there is one
+ *
+ * Only the overworld has oil: the other worlds are bands of the same map, and
+ * until 0.97 a pumpjack on Mars pumped crude out of rock that held none.
  *
  * Returns: whether the cell has a reservoir
  */
@@ -134,7 +146,7 @@ craft_oil_reservoir_in_cell(
 	gint depth;
 
 	g_return_val_if_fail(out != NULL, FALSE);
-	if (h % 100 >= CHANCE_PERCENT)
+	if (h % 100 >= CHANCE_PERCENT || !has_oil(cell_x, cell_z))
 		return FALSE;
 
 	/* size and shape */
@@ -301,7 +313,7 @@ craft_shale_play_in_cell(
 	gint depth;
 
 	g_return_val_if_fail(out != NULL, FALSE);
-	if (h % 100 >= SHALE_CHANCE_PERCENT)
+	if (h % 100 >= SHALE_CHANCE_PERCENT || !has_oil(cell_x, cell_z))
 		return FALSE;
 	out->radius = 40 + (gint)(lrg_voxel_hash3(cell_x, 11, cell_z, seed ^ 0x5a20u) % 21);         /* 40..60 */
 	out->thickness = 4 + (gint)(lrg_voxel_hash3(cell_x, 12, cell_z, seed ^ 0x5a21u) % 6);       /* 4..9 */

@@ -16,6 +16,7 @@ You have [[file:getting-to-mars.org][made it down]]. This is what to do next. Al
 - a generator with fuel, or solar panels, a battery and an inverter
 - an electrolyser, and a Sabatier reactor if you have researched it
 - *empty canisters*, twenty or so: fuel and air both go into them
+- a *prospector*: it finds ice
 - a pickaxe of the third tier, a hammer or a gun, food
 - a pressurised rover, if you have one
 
@@ -35,7 +36,7 @@ The sun gives less than half of what it does at home, and one day in six a dust 
 [[file:../../images/m73-storm.png]]
 
 * 4. Ice
-Everything starts with ice. Dig down anywhere on the plains: pockets of deep ice lie 8 to 21 blocks under the ground. A straight tunnel at about 14 blocks finds one before long.
+Everything starts with ice. Pockets of deep ice lie 8 to 21 blocks under the plains. Use a *prospector*: here it tells which way the nearest is, how far and how deep. Dig there; a tunnel into the blue misses it nearly half the time.
 
 - *Air*: a block of it and an empty canister in the electrolyser.
 - *Water*: a block and a bucket in the electric stove.
@@ -43,7 +44,7 @@ Everything starts with ice. Dig down anywhere on the plains: pockets of deep ice
 * 5. Fuel for the way home
 Do this before anything that is fun.
 
-1. Set up the Sabatier reactor and give it 6 kW.
+1. Set up the Sabatier reactor and give it 6 kW, by a cable of its own: a plain cable carries 7.2 kW, and with life support on it too it melts and takes your air with it. Or lay industrial cable.
 2. Ice in, empty canisters in, natural gas canisters out.
 3. Use them on the lander until its tank is full.
 

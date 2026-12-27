@@ -2123,6 +2123,136 @@ container_click(
 /* ── the prospector ──────────────────────────────────────────────────── */
 
 #define PROSPECT_RANGE (96)
+#define PROSPECT_NEAR  (56)      /* blocks around in which it finds what lies in the ground of other worlds */
+#define PROSPECT_DEEP  (40)      /* and downwards */
+
+/* which way (@dx, @dz) is, in words */
+static gchar *
+compass_words(
+	gint dx,
+	gint dz
+){
+	const gchar *ns = (dz < -abs(dx) / 2) ? "north" : (dz > abs(dx) / 2) ? "south" : "";
+	const gchar *ew = (dx > abs(dz) / 2) ? "east" : (dx < -abs(dz) / 2) ? "west" : "";
+
+	return g_strdup_printf("%s%s%s", ns, (*ns != '\0' && *ew != '\0') ? "-" : "", ew);
+}
+
+/*
+ * prospect_ground:
+ *
+ * Where oil never was (0.97) the prospector looks for what one needs there:
+ * the nearest block of one of @names in the ground around, among the loaded
+ * chunks of this region.  Every second block is looked at, which no pocket
+ * worth digging for slips through; chunks are asked nearest first and the
+ * rest is skipped once none can be nearer.  @name is what players read.
+ */
+static void
+prospect_ground(
+	CraftServer        *self,
+	CraftTickRegion    *region,
+	CraftSession       *s,
+	const gchar        *name,
+	const gchar *const *names
+){
+	guint16 ids[4] = { 0 };
+	gint at[3] = { (gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]) };
+	gint low[3];
+	gint high[3];
+	gint best[3] = { 0, 0, 0 };
+	gint nearest = PROSPECT_NEAR * PROSPECT_NEAR + 1;
+	g_autofree gchar *line = NULL;
+	guint n = 0;
+	guint i;
+	gint cx;
+	gint cy;
+	gint cz;
+
+	for (i = 0; names[i] != NULL && n < G_N_ELEMENTS(ids); i++)
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(self->registry, names[i]);
+
+		if (id != LRG_VOXEL_AIR)
+			ids[n++] = id;
+	}
+	low[0] = at[0] - PROSPECT_NEAR;
+	high[0] = at[0] + PROSPECT_NEAR;
+	low[1] = MAX(at[1] - PROSPECT_DEEP, self->level->min_y);
+	high[1] = at[1] + 2;
+	low[2] = at[2] - PROSPECT_NEAR;
+	high[2] = at[2] + PROSPECT_NEAR;
+	for (cz = low[2] >> CRAFT_CHUNK_SHIFT; cz <= high[2] >> CRAFT_CHUNK_SHIFT; cz++)
+		for (cx = low[0] >> CRAFT_CHUNK_SHIFT; cx <= high[0] >> CRAFT_CHUNK_SHIFT; cx++)
+			for (cy = low[1] >> CRAFT_CHUNK_SHIFT; cy <= high[1] >> CRAFT_CHUNK_SHIFT; cy++)
+			{
+				LrgVoxelChunk *chunk = lrg_voxel_world_get_chunk(region->world, cx, cy, cz);
+				gint x;
+				gint y;
+				gint z;
+
+				if (chunk == NULL)
+					continue;
+				for (z = 0; z < CRAFT_CHUNK_SIZE; z += 2)
+					for (y = 0; y < CRAFT_CHUNK_SIZE; y += 2)
+						for (x = 0; x < CRAFT_CHUNK_SIZE; x += 2)
+						{
+							gint dx = cx * CRAFT_CHUNK_SIZE + x - at[0];
+							gint dy = cy * CRAFT_CHUNK_SIZE + y - at[1];
+							gint dz = cz * CRAFT_CHUNK_SIZE + z - at[2];
+							gint d = dx * dx + dy * dy + dz * dz;
+							guint16 id;
+
+							if (d >= nearest || dy > 2 || dy < -PROSPECT_DEEP)
+								continue;
+							id = lrg_voxel_chunk_get(chunk, (guint)x, (guint)y, (guint)z);
+							for (i = 0; i < n; i++)
+								if (id == ids[i])
+								{
+									nearest = d;
+									best[0] = dx;
+									best[1] = dy;
+									best[2] = dz;
+								}
+						}
+			}
+	if (nearest > PROSPECT_NEAR * PROSPECT_NEAR)
+		line = g_strdup_printf("No %s within %d blocks. Walk on and try again.", name, PROSPECT_NEAR);
+	else
+	{
+		gint away = (gint)sqrt((gdouble)best[0] * best[0] + (gdouble)best[2] * best[2]);
+		g_autofree gchar *way = compass_words(best[0], best[2]);
+		g_autofree gchar *deep = (best[1] < -1) ? g_strdup_printf("%d blocks down", -best[1]) : g_strdup("at your level");
+		g_autofree gchar *side = (away < 2) ? g_strdup("right below you") : g_strdup_printf("%d blocks %s", away, way);
+		g_autofree gchar *what = g_strdup(name);
+
+		what[0] = g_ascii_toupper(what[0]);
+		line = g_strdup_printf("%s %s, %s.", what, side, deep);
+	}
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+}
+
+/* the prospector in a world without oil: what it finds there */
+static void
+prospect_elsewhere(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	CraftDimension   where
+){
+	static const gchar *const mars_ice[] = { "mars_ice", "mars_deep_ice", NULL };
+	static const gchar *const moon_ice[] = { "lunar_ice", NULL };
+	static const gchar *const helium[] = { "helium3_regolith", NULL };
+
+	if (where == CRAFT_DIMENSION_MARS)
+		prospect_ground(self, region, s, "ice", mars_ice);
+	else if (where == CRAFT_DIMENSION_MOON)
+	{
+		prospect_ground(self, region, s, "ice", moon_ice);
+		prospect_ground(self, region, s, "helium-3", helium);
+	}
+	else
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "There is no oil in this world."));
+}
 
 /*
  * use_prospector:
@@ -2130,7 +2260,7 @@ container_click(
  * Reports the nearest oil reservoir within PROSPECT_RANGE blocks: its
  * direction and distance, depth, grade, size and how much is left; and,
  * since 0.26, whether the ground below is a shale play (tight oil and gas
- * that only a fracking rig gets out).
+ * that only a fracking rig gets out).  In other worlds: prospect_elsewhere().
  *
  * Returns: whether the held item was a prospector
  */
@@ -2148,9 +2278,19 @@ use_prospector(
 	gint range = (gint)(PROSPECT_RANGE * (1.0 + craft_compute_bonus(self, s->name, "geology")));
 	g_autofree gchar *line = NULL;
 
-	(void)region;
 	if (def == NULL || g_strcmp0(def->name, "prospector") != 0 || s->dead)
 		return FALSE;
+	if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+	{
+		/* Fix: CWE-400 - a look through the ground costs a few thousand blocks:
+		 * once a second for each player, however fast they click */
+		if (region->ticks >= s->prospect_tick || s->prospect_tick > region->ticks + self->tick_rate)
+		{
+			s->prospect_tick = region->ticks + self->tick_rate;
+			prospect_elsewhere(self, region, s, craft_dimension_at(s->pos[0], s->pos[2]));
+		}
+		return TRUE;
+	}
 	if (craft_oil_reservoir_under(self->level->seed, x, z, self->level->min_y, &r))
 	{
 		line = g_strdup_printf("Oil right below: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
@@ -2160,12 +2300,10 @@ use_prospector(
 	{
 		gint dx = r.center[0] - x;
 		gint dz = r.center[2] - z;
-		const gchar *ns = (dz < -abs(dx) / 2) ? "north" : (dz > abs(dx) / 2) ? "south" : "";
-		const gchar *ew = (dx > abs(dz) / 2) ? "east" : (dx < -abs(dz) / 2) ? "west" : "";
+		g_autofree gchar *way = compass_words(dx, dz);
 
-		line = g_strdup_printf("Oil %d blocks %s%s%s: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
-		                       (gint)sqrt((gdouble)dx * dx + (gdouble)dz * dz), ns, (*ns != '\0' && *ew != '\0') ? "-" : "",
-		                       ew, craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
+		line = g_strdup_printf("Oil %d blocks %s: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
+		                       (gint)sqrt((gdouble)dx * dx + (gdouble)dz * dz), way, craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
 	}
 	else
 	{

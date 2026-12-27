@@ -213,6 +213,51 @@ test_fossils(void)
 	land_close(&l);
 }
 
+/* the guide's word for it (0.97): with a prospector there is ice in reach
+ * nearly wherever one stands on the plains.  A blind tunnel, which it used to
+ * advise, missed it four times in ten over 128 blocks */
+static void
+test_ice(void)
+{
+	guint found = 0;
+	guint k;
+	Land l;
+	guint16 ice;
+
+	land_open(&l, 7);
+	ice = lrg_voxel_block_registry_lookup(l.reg, "mars_deep_ice");
+	{
+		g_autoptr(CraftMars) mars = craft_mars_new(l.reg, 7);
+
+		for (k = 0; k < 24; k++)
+		{
+			gint x0 = (gint)(k % 6) * 160 - 400;
+			gint z0 = (gint)(k / 6) * 200 - 300;
+			CraftMarsLand land;
+			gint y = craft_mars_surface_height(mars, x0, z0, &land);
+			gboolean hit = FALSE;
+			gint cx;
+			gint cy;
+			gint cz;
+
+			for (cz = -1; cz <= 1 && !hit; cz++)
+				for (cx = -1; cx <= 1 && !hit; cx++)
+					for (cy = -1; cy <= 0 && !hit; cy++)
+					{
+						g_autoptr(LrgVoxelChunk) c = chunk_at(&l, x0 + cx * 32, y + cy * 32, CRAFT_MARS_ORIGIN_Z + z0 + cz * 32);
+						guint i;
+
+						for (i = 0; i < 16 * 16 * 16 && !hit; i++)
+							hit = lrg_voxel_chunk_get(c, (i & 15) * 2, ((i >> 4) & 15) * 2, (i >> 8) * 2) == ice;
+					}
+			found += hit ? 1 : 0;
+		}
+	}
+	g_test_message("ice near %u of 24 places", found);
+	g_assert_cmpuint(found, >=, 22);
+	land_close(&l);
+}
+
 /* every kind of land is to be found within a few thousand blocks */
 static void
 test_lands(void)
@@ -478,6 +523,32 @@ test_mars_suit(
 	night = used_in(w, 3000);
 	g_assert_cmpint(day, >=, 2);
 	g_assert_cmpint(ABS(night - day), <=, day / 3 + 1);
+}
+
+/* the prospector on Mars: it finds ice, and the oil map has none to promise */
+static void
+test_prospector(
+	World         *w,
+	gconstpointer  data
+){
+	CraftOilReservoir r;
+	CraftShalePlay play;
+	gint y;
+
+	(void)data;
+	y = pad(w);
+	g_assert_false(craft_oil_reservoir_nearest(w->server->level->seed, 4, CRAFT_MARS_ORIGIN_Z + 4, 600, -64, &r));
+	g_assert_false(craft_oil_reservoir_nearest(w->server->level->seed, CRAFT_MOON_ORIGIN_X, 0, 600, -64, &r));
+	g_assert_false(craft_oil_reservoir_nearest(w->server->level->seed, CRAFT_DEEP_ORIGIN_X, 0, 600, -64, &r));
+	g_assert_false(craft_shale_play_under(w->server->level->seed, 4, CRAFT_MARS_ORIGIN_Z + 4, -64, &play));
+	g_assert_true(craft_oil_reservoir_nearest(w->server->level->seed, 0, 0, 600, -64, &r));
+	command(w, "/fill %d %d %d %d %d %d mars_deep_ice", 10, y - 7, (gint)CRAFT_MARS_ORIGIN_Z + 4, 13, y - 5, (gint)CRAFT_MARS_ORIGIN_Z + 7);
+	command(w, "/give Hero prospector 1");
+	BOT_WAIT(w->bot, slot_with(w->bot, ITEM("prospector")) >= 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_with(w->bot, ITEM("prospector"))));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	WAIT_FOR(w, 10, bot_chat_contains(w->bot, "Ice ") && bot_chat_contains(w->bot, "blocks down."));
+	g_assert_false(bot_chat_contains(w->bot, "Oil "));
 }
 
 /* a combustion generator, and a machine beside it with what it works on */
@@ -759,10 +830,12 @@ main(
 	g_test_add_func("/mars/sites", test_sites);
 	g_test_add_func("/mars/sites-far", test_sites_far);
 	g_test_add_func("/mars/fossils", test_fossils);
+	g_test_add_func("/mars/ice", test_ice);
 	g_test_add_func("/mars/lands", test_lands);
 	g_test_add_func("/mars/battery", test_battery);
 	g_test_add("/mars/cold", World, NULL, setup, test_cold, teardown);
 	g_test_add("/mars/suit", World, NULL, setup, test_mars_suit, teardown);
+	g_test_add("/mars/prospector", World, NULL, setup, test_prospector, teardown);
 	g_test_add("/mars/fuel", World, NULL, setup, test_fuel, teardown);
 	g_test_add("/mars/crops", World, NULL, setup, test_crops, teardown);
 	g_test_add("/mars/rover", World, NULL, setup, test_rover, teardown);

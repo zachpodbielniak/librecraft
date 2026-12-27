@@ -842,10 +842,14 @@ destroy_block(
 	 * server's log only, and a lamp just turned into scrap */
 	{
 		const CraftPowerSpec *spec = craft_power_table_get_spec(craft_power_table_get_default(), lrg_voxel_block_registry_get_name(self->registry, e.old_id));
+		const CraftPowerWire *wire = craft_power_table_get_wire(craft_power_table_get_default(), lrg_voxel_block_registry_get_name(self->registry, e.old_id));
 		g_autofree gchar *what = craft_recipe_humanize(lrg_voxel_block_registry_get_name(self->registry, e.old_id));
 		g_autofree gchar *line = (scrap && spec != NULL && spec->max_voltage > 0.0)
 		                         ? g_strdup_printf("The %s burnt out: it takes at most %.0f V, and this wire carries more. A transformer lowers it.", what,
 		                                           spec->max_voltage)
+		                         : (!scrap && wire != NULL)
+		                         ? g_strdup_printf("The %s melted: it carries %.0f A, and the machines behind it drew more. Give some a line of their own, or lay a thicker one.",
+		                                           what, wire->ampacity)
 		                         : g_strdup_printf("The %s %s.", what, scrap ? "burnt out: too high a voltage" : "melted: more was drawn through it than it carries");
 		guint i;
 

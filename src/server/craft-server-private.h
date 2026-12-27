@@ -177,6 +177,7 @@ struct _CraftSession
 	gboolean          weather_sent;
 	guint             vehicle;       /* the entity id of the vehicle ridden, 0: on foot (craft-vehicles.c) */
 	guint             seat;          /* 0: driving, 1: a passenger */
+	guint64           prospect_tick; /* (0.97) the region tick from which the prospector looks into the ground again */
 	guint64           vehicle_tick;  /* the region tick the move credits were last topped up (craft-vehicles.c) */
 	guint             vehicle_rejects;
 	gdouble           vehicle_credit[3]; /* what the driver may still cover: blocks across, up, down */

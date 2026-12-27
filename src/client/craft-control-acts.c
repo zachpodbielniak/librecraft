@@ -1587,8 +1587,30 @@ step_place(
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
+		/* a cable or a table in the line of sight: from beside the cell one
+		 * looks down on its floor (0.97) */
+		if (!job->closer)
+		{
+			job->closer = TRUE;
+			job->number[1] = 0.0;
+			job->phase = 3;
+			craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.4);
+			return CRAFT_JOB_GOES_ON;
+		}
 		job->why = g_strdup("no side to put it against can be seen from here");
 		return CRAFT_JOB_FAILED;
+	case 3:
+		{
+			g_autofree gchar *why = NULL;
+
+			job->number[1] += dt;
+			if (job->number[1] < 4.0 && craft_control_walk(self, &job->walk, dt, &why) == CRAFT_JOB_GOES_ON)
+				return CRAFT_JOB_GOES_ON;
+			job->phase = 1;
+			job->tries = 0;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
 	default:
 		job->timer += dt;
 		if (lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]) != job->block && job->timer > 0.5)

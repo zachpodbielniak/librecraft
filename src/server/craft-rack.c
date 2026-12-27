@@ -1211,6 +1211,18 @@ settle(
 	{
 		self->tripped = TRUE;
 		craft_region_sound(server, ctx->region, "rack_trip", x + 0.5, y + 0.5, z + 0.5);
+		/* (0.97) its owner hears of it wherever they are: it went dark, and who
+		 * was not beside it found out by the compute that was missing */
+		if (craft_block_entity_get_owner(entity) != NULL)
+		{
+			ChatLine *line = g_new0(ChatLine, 1);
+
+			line->announce = TRUE;
+			line->only = g_strdup(craft_block_entity_get_owner(entity));
+			line->text = g_strdup_printf("Your rack at %d %d %d was too hot: its emergency shutoff has opened. Let it cool, find out why, and press Reset in its window.",
+			                             x, y, z);
+			g_async_queue_push(server->chat, line);
+		}
 		craft_block_entity_changed(entity);
 	}
 	if (self->tripped)

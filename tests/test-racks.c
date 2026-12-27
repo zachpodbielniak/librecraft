@@ -925,6 +925,8 @@ test_overheat(
 	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_IDLE);
 	commandf(w, "/compute heat %d 65 %d 95", w->x + 2, w->z);
 	BOT_WAIT(b, (b->rack_flags & 1u) != 0 && b->rack_state[0] == CRAFT_SERVER_STATE_OFF);
+	/* (0.97) and its owner is told, once */
+	BOT_WAIT(b, bot_chat_contains(b, "its emergency shutoff has opened"));
 	use(w, 2, 65);
 	BOT_WAIT(b, g_strcmp0(b->container_kind, "rack") == 0);
 	/* still hot: no */

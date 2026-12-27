@@ -872,7 +872,12 @@ craft_client_racks_use(
 	gint base[3];
 	gint unit;
 
-	if (craft_client_racks_aim(self, base, &unit) == NULL || unit < 0 || (!gear && !sneak))
+	if (craft_client_racks_aim(self, base, &unit) == NULL)
+		return FALSE;
+	/* (0.97) from the side or behind only its window opens: say where it goes in */
+	if (gear && !sneak && unit < 0)
+		craft_client_add_chat(self, "It goes in at the front of the rack.");
+	if (unit < 0 || (!gear && !sneak))
 		return FALSE;
 	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_RACK_USE, "(iiiyb)", base[0], base[1], base[2], (guint8)unit, !gear || sneak));
 	return TRUE;

@@ -22,7 +22,7 @@ Converters join two networks: power goes in at the *back* (a load on that networ
 | DC-DC converter | 10-60 V DC | 12, 24 or 48 V DC | 2 kW | 95 % |
 | Charge controller | 15-150 V DC | 48, 24 or 12 V DC | 6 kW | 97 % |
 
-The wrench cycles the output setting (the first is the default). Examples:
+The wrench cycles the output setting (the first is the default: a transformer gives 480 V until it is told otherwise, which melts plain 240 V wire). Examples:
 - *Batteries to the house*: 48 V batteries → inverter (240 V) → AC wire → lamps, computer, furnace.
 - *Charging from the grid*: AC wire → rectifier (48 V) → DC wire with the batteries.
 - *A 480 V refinery from a 240 V generator*: not needed (the refinery's motor runs on 200-500 V), but a transformer stepping up to 480 V halves the current on long runs and lets industrial cable carry 96 kW.

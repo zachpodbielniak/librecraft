@@ -1346,6 +1346,9 @@ craft_power_unit_describe(
 			{
 				line = g_strdup_printf("%s of %s: %.0f V in, %.0f V out", through, rated, f0->voltage, setting_value(self));
 				add_bar(props, line, s->watts > 0.0 ? f1->taken / s->watts : 0.0);
+				/* (0.97) it gave 480 V to a 240 V wire, and nothing said how to change it */
+				if (s->settings != NULL && s->settings->len > 1)
+					g_variant_dict_insert(props, "text:Another voltage: use a wrench on it", "s", "");
 			}
 		}
 		else
@@ -1356,6 +1359,10 @@ craft_power_unit_describe(
 			add_bar(props, line, s->watts > 0.0 ? f0->given / s->watts : 0.0);
 			if (s->kind == CRAFT_POWER_KIND_FURNACE)
 				add_bar(props, "Smelting", self->progress);
+			/* (0.97) a pump beside a lake, or on a dry one, had power and did nothing */
+			if (s->kind == CRAFT_POWER_KIND_PUMP)
+				g_variant_dict_insert(props, self->running > 0 ? "text:It pumps the water under it" :
+				                      "text:No water under it, or no room in the pipes", "s", "");
 		}
 		break;
 	}

@@ -410,6 +410,7 @@ chat_line_free(
 	if (l->done != NULL)
 		l->done(NULL, l->done_data);
 	g_free(l->text);
+	g_free(l->only);
 	g_free(l);
 }
 
@@ -1002,11 +1003,67 @@ write_editor_files(
 	g_file_set_contents(rlevel_path, rlevel, -1, NULL);
 }
 
+/* what a player's first day needs is about: trees, grass, animals */
+static gboolean
+kind_biome(
+	const gchar *name
+){
+	static const gchar *const kind[] = { "plains", "forest", "birch_forest", "deep_forest", "flower_field", "savanna", NULL };
+
+	return name != NULL && g_strv_contains(kind, name);
+}
+
+/*
+ * kind_ground:
+ *
+ * Whether a column is a good place to begin (0.97): green land, not far above
+ * the sea, level enough all round to walk away from in any direction, with
+ * trees within sight.
+ */
+static gboolean
+kind_ground(
+	CraftServer *self,
+	gint         x,
+	gint         z,
+	gint         sea_level
+){
+	gint h = craft_world_generator_surface_height(self->generator, x, z);
+	gint k;
+	guint woods = 0;
+
+	if (!kind_biome(craft_world_generator_biome_at(self->generator, x, z)) || h < sea_level + 2 || h > sea_level + 50)
+		return FALSE;
+	for (k = 0; k < 24; k++)
+	{
+		gdouble a = (k % 8) * G_PI / 4.0;
+		gint r = 12 * (1 + k / 8);
+		gint px = x + (gint)lrint(cos(a) * r);
+		gint pz = z + (gint)lrint(sin(a) * r);
+		const gchar *biome = craft_world_generator_biome_at(self->generator, px, pz);
+
+		if (!craft_world_generator_is_land(self->generator, px, pz) ||
+		    ABS(craft_world_generator_surface_height(self->generator, px, pz) - h) > 4 + r / 4)
+			return FALSE;
+		woods += (biome != NULL && strstr(biome, "forest") != NULL) ? 1 : 0;
+	}
+	/* (plains have a tree here and there: a wood within a minute's walk will do) */
+	for (k = 0; k < 16 && woods == 0; k++)
+	{
+		gdouble a = k * G_PI / 8.0;
+		const gchar *biome = craft_world_generator_biome_at(self->generator, x + (gint)(cos(a) * 110.0), z + (gint)(sin(a) * 110.0));
+
+		woods += (biome != NULL && (strstr(biome, "forest") != NULL || strcmp(biome, "savanna") == 0)) ? 1 : 0;
+	}
+	return woods > 0;
+}
+
 /*
  * find_spawn:
  *
  * A dry column near 0,0 for a new world's spawn: the first one, walking
- * outward, whose terrain is above sea level.
+ * outward, whose terrain is above sea level.  In the open country of the
+ * overworlds a kind one is looked for first (0.97): a new world put its player
+ * on a snowed-in peak with cliffs all round.
  */
 static void
 find_spawn(
@@ -1014,6 +1071,28 @@ find_spawn(
 	gint      sea_level
 ){
 	gint r;
+
+	if (craft_world_generator_city_cell(self->generator) == 0 && g_str_has_prefix(craft_world_generator_get_kind(self->generator), "overworld"))
+		for (r = 0; r <= 1600; r += 40)
+		{
+			gint n = MAX(1, r / 8);
+			gint k;
+
+			for (k = 0; k < n; k++)
+			{
+				gdouble a = (gdouble)k / n * 2.0 * G_PI;
+				gint x = (gint)lrint(cos(a) * r);
+				gint z = (gint)lrint(sin(a) * r);
+
+				if (kind_ground(self, x, z, sea_level))
+				{
+					self->level->spawn[0] = x + 0.5;
+					self->level->spawn[1] = MIN(craft_world_generator_surface_height(self->generator, x, z) + 2, self->level->max_y);
+					self->level->spawn[2] = z + 0.5;
+					return;
+				}
+			}
+		}
 
 	for (r = 0; r <= 512; r += 8)
 	{
@@ -4336,6 +4415,13 @@ pump_chat(
 			output = g_string_free(g_steal_pointer(&self->capture), FALSE);
 			line->done(output, line->done_data);
 			line->done = NULL;
+		}
+		else if (line->announce && line->only != NULL)
+		{
+			CraftSession *one = find_session_by_name(self, line->only);
+
+			if (one != NULL)
+				craft_session_send(one, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line->text));
 		}
 		else if (line->announce)
 		{

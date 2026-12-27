@@ -776,6 +776,7 @@ typedef struct
 	guint                   session_id; /* 0: the console */
 	gchar                  *text;
 	gboolean                announce;   /* a line to show everyone as is (deaths) */
+	gchar                  *only;       /* (owned) (nullable) (0.97) with @announce: to this player alone, wherever they are */
 	CraftPortalCommandDone  done;       /* (nullable) a portal command: gets its replies */
 	gpointer                done_data;
 } ChatLine;

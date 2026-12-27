@@ -35,14 +35,14 @@ Level 4 and 5 servers go into liquid cooled racks, and those need a /chiller/ wi
 
 1. Place the chiller near the racks and run industrial cable to it.
 2. Place a /cooling tower/ within 32 blocks, outdoors if you like the look, with electricity too.
-3. Pipe water to the tower: a water pump on a lake or a well. It drinks 100 mB a second at full work.
+3. Pipe water to the tower: a water pump *on top of* the water of a lake or a well. Its window says whether it pumps. It drinks 100 mB a second at full work.
 4. Use the chiller. /Its heat has nowhere to go/ means the tower is too far, dry or dark.
 
 * When it went wrong
 :PROPERTIES:
 :CUSTOM_ID: wrong
 :END:
-The alarm sounded and the rack is dark: its emergency shutoff opened at 90 degrees. Find out why (cooler without power, hole in the wall, dry tower), wait until it is below 75 degrees, open the window and press /Reset/. Do not bridge the shutoff to get going again: at 120 degrees servers burn.
+The alarm sounded and the rack is dark: its emergency shutoff opened at 90 degrees. The chat tells you which rack, wherever you are (0.97). Find out why (cooler without power, hole in the wall, dry tower), wait until it is below 75 degrees, open the window and press /Reset/. Do not bridge the shutoff to get going again: at 120 degrees servers burn.
 
 * On the Moon and Mars
 :PROPERTIES:

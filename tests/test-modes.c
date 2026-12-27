@@ -773,6 +773,48 @@ test_unknown_mode(void)
 	bot_rm_rf(dir);
 }
 
+/* where a new world of the open country begins (0.97): green land, level
+ * enough to walk away from, not on the first dry column, which was a peak */
+static void
+test_spawn(void)
+{
+	static const gchar *const seeds[] = { "31415", "77", "99999", "librecraft" };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(seeds); i++)
+	{
+		g_autoptr(GError) error = NULL;
+		g_autofree gchar *dir = bot_tmp_dir();
+		g_autoptr(CraftConfig) c = craft_config_new();
+		g_autoptr(CraftServer) server = NULL;
+		const gchar *biome;
+		gint x;
+		gint z;
+		gint h;
+		guint k;
+
+		craft_config_set_string(c, "server.world.seed", seeds[i], NULL);
+		craft_config_set_int(c, "server.world.spawn_radius", 0, NULL);
+		server = craft_server_new(c, dir);
+		g_assert_true(craft_server_start(server, FALSE, &error));
+		g_assert_no_error(error);
+		x = (gint)floor(server->level->spawn[0]);
+		z = (gint)floor(server->level->spawn[2]);
+		h = craft_world_generator_surface_height(server->generator, x, z);
+		biome = craft_world_generator_biome_at(server->generator, x, z);
+		g_test_message("seed %s: %d %d %d, %s", seeds[i], x, h, z, biome);
+		g_assert_true(strstr(biome, "forest") != NULL || strcmp(biome, "plains") == 0 || strcmp(biome, "flower_field") == 0 ||
+		              strcmp(biome, "savanna") == 0);
+		g_assert_cmpint(h, <=, 64 + 50);
+		for (k = 0; k < 8; k++)
+			g_assert_cmpint(ABS(craft_world_generator_surface_height(server->generator, x + (gint)lrint(cos(k * G_PI / 4.0) * 24.0),
+			                                                         z + (gint)lrint(sin(k * G_PI / 4.0) * 24.0)) - h), <=, 10);
+		craft_server_stop(server, NULL);
+		g_clear_object(&server);
+		bot_rm_rf(dir);
+	}
+}
+
 int
 main(
 	int    argc,
@@ -787,5 +829,6 @@ main(
 	g_test_add("/modes/server-quick-wild", World, "quick-wild", world_setup, test_server_quick_wild, world_teardown);
 	g_test_add("/modes/server-strict", World, "strict", world_setup, test_server_strict, world_teardown);
 	g_test_add_func("/modes/unknown-mode", test_unknown_mode);
+	g_test_add_func("/modes/spawn", test_spawn);
 	return g_test_run();
 }

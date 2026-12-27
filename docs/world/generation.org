@@ -38,6 +38,8 @@ New worlds use =overworld4=: overworld3, from the same recipe, but where biomes 
 
 [[file:../images/m92-patches.png]]
 
+A new world of the open country also *begins* somewhere kind (0.97): on green land not far above the sea, level enough to walk away from, with trees about, up to 1600 blocks from the middle of the map. It used to be the first dry column, which could be a snowed-in peak.
+
 Heights, rivers, caves, ores and structures are the same in both. =city4= and =mainline3= are [[file:city.org::#city3][city3]] and [[file:mainline.org][mainline2]] on this land. Worlds made with the older kinds keep theirs.
 
 ** overworld3 (0.67)

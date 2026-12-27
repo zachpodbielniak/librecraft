@@ -21,7 +21,7 @@ The Deep is a second world reached through portals: an enclosed cavern world of 
 | Height | bedrock from 0 to 2, lava seas up to y 24, open caverns most of all around y 64, rock from y 112, a bedrock lid at y 124 |
 | Light | none from above: lava, vents, ember ore and your own lamps light it; the whole world is lit a little (you can always see the shapes of the caverns) |
 | Weather | never; it is always warm (no snow, water does not freeze) |
-| Mobs | ash wraiths and magma brutes, and nothing else, in any light (peaceful: none) |
+| Mobs | ash wraiths, magma brutes and cinder crawlers, and nothing else, in any light (peaceful: none) |
 | Size | the overworld's border divided by 8 |
 
 ** Getting there: a portal
@@ -61,6 +61,7 @@ The Deep is a second world reached through portals: an enclosed cavern world of 
 |-+-+-+-+-+-|
 | Ash wraith | 14 | 3 | fast (2.2) | sulfur | a tall, thin smoke-and-ash figure; comes at you quickly |
 | Magma brute | 40 | 7 | slow (0.9) | an ember crystal | a big cracked-rock figure glowing with magma; hits very hard |
+| Cinder crawler | 24 | 4 | very fast (3.0) | see [[file:combat/index.org][Combat]] | a black armoured beetle, red underneath; seven blows of an iron sword, which its shell dulls. In full iron armour a bite costs one and a half to three health |
 
 They spawn in the Deep at any light level, as the overworld's monsters do at night, and do not spawn in the overworld. Both are summonable (=/summon ash_wraith=, =/summon magma_brute=). Since 0.38 each has its own voice (a rasping hiss, a grinding growl), and the Deep plays its own music wherever you are in it.
 

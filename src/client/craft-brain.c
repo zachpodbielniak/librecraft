@@ -832,6 +832,13 @@ dig_for(
 			return !resting(b, k) && obtain(b, rule, least->name, 1);
 		}
 	}
+	/* a tree is not reached through the rock, by one who has no pickaxe: up
+	 * first (an axe scratched at stone for a day) */
+	if (strstr(best, "_log") != NULL && tool_for(c, "stone") == NULL && (deep_down(c) || under_ground(c)))
+	{
+		climb(b, rule, NULL);
+		return TRUE;
+	}
 	{
 		JsonObject *o = with_string("block", best);
 		const CraftItemDef *with = tool_for(c, best);

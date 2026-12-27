@@ -2188,7 +2188,9 @@ craft_brain_frame(
 		 * somebody's, and that of a camper or a car is no block of the world) */
 		s.night = dark && afoot && !out_to_fight && !resting(b, "night") &&
 		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
-		          (b->hid || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
+		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
+		if (!dark)
+			b->hole = b->hid ? b->hole : G_MININT;
 		if (too_long && b->hid)
 			rest(b, "night", 5 * 60 * G_USEC_PER_SEC);
 		if ((!dark || too_long) && b->hid && !s.dead && !s.window && s.foe < 0.0)

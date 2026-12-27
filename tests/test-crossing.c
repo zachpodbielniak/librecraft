@@ -1117,6 +1117,36 @@ test_lander(void)
 		g_assert_cmpfloat(st.fuel, <, spec->tank * 0.95);
 	}
 
+	/* one who only does what the line over the hotbar says, a third of a
+	 * second late (0.97): it said so when there was hardly time to stop, and
+	 * the guide's "short pushes from fifty blocks up" was a crash for sure */
+	for (k = 0; k < 2; k++)
+	{
+		gboolean told[8] = { FALSE };
+		gdouble first = 0.0;
+
+		memset(&st, 0, sizeof(st));
+		memset(&in, 0, sizeof(in));
+		st.pos[0] = where[k][0];
+		st.pos[1] = 64.0 + 110.0;
+		st.pos[2] = where[k][1];
+		st.fuel = spec->tank;
+		worst = 0.0;
+		for (i = 0; i < 20 * 120 && !st.on_ground; i++)
+		{
+			told[i % 7] = craft_vehicle_lander_too_fast(spec, &st, st.pos[1] - 64.0);
+			if (told[i % 7] && first == 0.0)
+				first = st.pos[1] - 64.0;
+			in.lift = told[(i + 1) % 7] ? 1.0 : 0.0;
+			craft_vehicle_step(spec, &st, &in, ground_probe, NULL, 0.05);
+			worst = MAX(worst, st.crash);
+		}
+		g_test_message("told at %.0f blocks, down after %.1f s at %.1f, %.0f mB left", first, i / 20.0, worst, st.fuel);
+		g_assert_true(st.on_ground);
+		g_assert_cmpfloat(craft_vehicle_lander_impact(worst), <, 4.0);
+		g_assert_cmpfloat(st.fuel, >, spec->tank * 0.1);
+	}
+
 	/* nobody at the engine */
 	memset(&st, 0, sizeof(st));
 	memset(&in, 0, sizeof(in));

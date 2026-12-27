@@ -928,11 +928,11 @@ test_reachable(
 	Data          *d,
 	gconstpointer  unused
 ){
-	static const struct { const gchar *world; const gchar *opens[12]; } stages[] = {
+	static const struct { const gchar *world; const gchar *opens[13]; } stages[] = {
 		/* the way to the Deep */
 		{ "overworld", { "portal_igniter", "portal_frame", NULL } },
 		/* what calls the Colossus, for its heart, and the way to the Moon */
-		{ "deep",      { "colossus_altar", "cinder_effigy", "launch_pad", "rocket_engine", "rocket_hull", "guidance_unit", "kerosene_canister",
+		{ "deep",      { "colossus_altar", "cinder_effigy", "launch_pad", "rocket_engine", "rocket_hull", "guidance_unit", "kerosene_canister", "liquid_oxygen_canister",
 		                 "crew_capsule", "return_capsule", "space_suit", "life_support", NULL } },
 		/* the way to Mars */
 		{ "moon",      { "mission_control", "command_module", "living_module", "cargo_module", "engineering_module", "fusion_drive",

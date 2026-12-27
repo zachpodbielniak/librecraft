@@ -275,6 +275,13 @@ craft_vehicle_lander_guide(
 	CraftVehicleInput       *out
 );
 
+gboolean
+craft_vehicle_lander_too_fast(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                  height
+);
+
 gdouble
 craft_vehicle_lander_impact(
 	gdouble speed

@@ -1189,6 +1189,55 @@ car_interact(
 	return TRUE;
 }
 
+/**
+ * craft_client_place_cell: (skip)
+ * @world: the blocks
+ * @registry: what they are
+ * @eye: (array fixed-size=3): the eye
+ * @dir: (array fixed-size=3): where it looks
+ * @hit: what is aimed at
+ * @out: (out) (array fixed-size=3): where a block goes
+ *
+ * The cell at the side one looks at; and when that is taken, the one sight
+ * came through (0.97).  A cable in a trench is thinner than its cell: one
+ * sees its side, which stands against rock, and nothing could be set on it.
+ */
+void
+craft_client_place_cell(
+	LrgVoxelWorld         *world,
+	LrgVoxelBlockRegistry *registry,
+	const gdouble         *eye,
+	const gdouble         *dir,
+	const LrgVoxelRayHit  *hit,
+	gint                  *out
+){
+	gdouble at;
+
+	out[0] = hit->prev_x;
+	out[1] = hit->prev_y;
+	out[2] = hit->prev_z;
+	if (craft_blocks_is_replaceable(registry, lrg_voxel_world_get_voxel(world, out[0], out[1], out[2])))
+		return;
+	for (at = hit->distance; at > 0.0; at -= 0.02)
+	{
+		gint x = (gint)floor(eye[0] + dir[0] * at);
+		gint y = (gint)floor(eye[1] + dir[1] * at);
+		gint z = (gint)floor(eye[2] + dir[2] * at);
+
+		if (x == hit->x && y == hit->y && z == hit->z)
+			continue;
+		/* only a neighbour of it, and only an empty one */
+		if (ABS(x - hit->x) + ABS(y - hit->y) + ABS(z - hit->z) == 1 &&
+		    craft_blocks_is_replaceable(registry, lrg_voxel_world_get_voxel(world, x, y, z)))
+		{
+			out[0] = x;
+			out[1] = y;
+			out[2] = z;
+		}
+		return;
+	}
+}
+
 /*
  * sight_ends:
  *
@@ -1526,9 +1575,15 @@ interact(
 		{
 			/* aimed at tall grass and the like: the block replaces it */
 			gboolean into = craft_blocks_is_replaceable(self->registry, t->id);
-			gint px = into ? t->x : t->prev_x;
-			gint py = into ? t->y : t->prev_y;
-			gint pz = into ? t->z : t->prev_z;
+			gint cell[3];
+			gint px;
+			gint py;
+			gint pz;
+
+			craft_client_place_cell(self->world, self->registry, eye, dir, t, cell);
+			px = into ? t->x : cell[0];
+			py = into ? t->y : cell[1];
+			pz = into ? t->z : cell[2];
 
 			if (py >= self->min_y && py <= self->max_y &&
 			    !(lrg_voxel_block_registry_is_collidable(self->registry, held->block) && overlaps_player(self, px, py, pz)))

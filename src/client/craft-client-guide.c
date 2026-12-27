@@ -233,7 +233,8 @@ craft_client_guide_hud(
 	lines = wrap(told, fs, w - 2 * pad);
 	heads = wrap(title, big, w - 2 * pad);
 	head = (number > 0) ? g_strdup_printf("%s  %u/%u", chapter, number, of) : g_strdup(chapter);
-	if (where && isfinite(px) && isfinite(pz))
+	/* (not from another world: the worlds are bands of one map, 0.97) */
+	if (where && isfinite(px) && isfinite(pz) && craft_dimension_at(px, pz) == craft_dimension_at(self->pos[0], self->pos[2]))
 	{
 		gdouble dx = px - self->pos[0];
 		gdouble dz = pz - self->pos[2];

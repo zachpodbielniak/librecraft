@@ -170,6 +170,67 @@ test_jump_height(
 	g_assert_cmpuint(craft_client_move_steps(5.0), ==, 12);
 }
 
+/* a block set on a cable in a trench goes over it, although one looks at the
+ * cable's side and there is rock beside it (0.97) */
+static void
+test_place_in_trench(
+	void
+){
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, &error);
+	g_autoptr(LrgVoxelWorld) world = lrg_voxel_world_new();
+	guint16 stone = lrg_voxel_block_registry_lookup(reg, "stone");
+	guint16 cable = lrg_voxel_block_registry_lookup(reg, "cable");
+	gdouble eye[3] = { 8.5, 6.62, 9.6 };
+	gdouble to[3] = { 8.5, 4.7, 8.6 };
+	gdouble dir[3];
+	gdouble n = 0.0;
+	LrgVoxelRayHit hit;
+	gint cell[3];
+	gint x;
+	gint z;
+	guint k;
+
+	g_assert_no_error(error);
+	lrg_voxel_world_set_registry(world, reg);
+	lrg_voxel_world_ensure_chunk(world, 0, 0, 0);
+	/* ground, its top at 5, a trench along x at z 8 with a cable in it */
+	for (x = 2; x < 15; x++)
+		for (z = 2; z < 15; z++)
+		{
+			lrg_voxel_world_set_voxel(world, x, 3, z, stone);
+			lrg_voxel_world_set_voxel(world, x, 4, z, z == 8 ? cable : stone);
+		}
+	/* down over the edge, until it is the cable's side one sees */
+	for (hit.id = 0, hit.prev_y = 5; to[1] > 4.0 && (hit.id != cable || hit.prev_y != 4); to[1] -= 0.02)
+	{
+		for (k = 0, n = 0.0; k < 3; k++)
+		{
+			dir[k] = to[k] - eye[k];
+			n += dir[k] * dir[k];
+		}
+		for (k = 0; k < 3; k++)
+			dir[k] /= sqrt(n);
+		g_assert_true(lrg_voxel_world_raycast(world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 6.0, &hit));
+	}
+	g_assert_cmpuint(hit.id, ==, cable);
+	g_assert_cmpint(hit.prev_y, ==, 4);
+	g_test_message("the side at %d %d %d", hit.prev_x, hit.prev_y, hit.prev_z);
+	craft_client_place_cell(world, reg, eye, dir, &hit, cell);
+	g_assert_cmpint(cell[0], ==, 8);
+	g_assert_cmpint(cell[1], ==, 5);
+	g_assert_cmpint(cell[2], ==, 8);
+	/* on level ground nothing is different */
+	eye[2] = 13.3;
+	dir[0] = 0.0;
+	dir[1] = -1.0;
+	dir[2] = 0.0;
+	g_assert_true(lrg_voxel_world_raycast(world, LRG_VOXEL_RAY_ANY, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 6.0, &hit));
+	craft_client_place_cell(world, reg, eye, dir, &hit, cell);
+	g_assert_cmpint(cell[1], ==, 5);
+	g_assert_cmpint(cell[2], ==, 13);
+}
+
 int
 main(
 	int   argc,
@@ -177,6 +238,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/hands/jump-height", test_jump_height);
+	g_test_add_func("/hands/place-in-trench", test_place_in_trench);
 	g_test_add_func("/client/hands/whose-turn", test_whose_turn);
 	g_test_add_func("/client/hands/light", test_light);
 	g_test_add_func("/client/hands/keys", test_keys);

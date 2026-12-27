@@ -631,9 +631,14 @@ written_parts(
 		return line_parts(self, key);
 	line = window_line(self, key + strlen("bar:"));
 	{
-		/* as small as a bar's words may get, at the size the window has */
-		gint scale = MAX(1, craft_client_gui_scale(self));
+		/* as small as a bar's words may get.  How large the window is drawn
+		 * is not known here (it depends on its rows, and they on this): an
+		 * empty bar, which is what a fault has, is measured for the smallest */
+		gdouble value = 0.0;
+		gint scale;
 
+		g_variant_lookup(self->container_props, key, "d", &value);
+		scale = (value > 0.0) ? MAX(1, craft_client_gui_scale(self)) : 1;
 		if (MeasureText(line, 5 * scale) <= (9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP - 4) * scale)
 			return NULL;
 	}

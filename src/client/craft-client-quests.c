@@ -96,7 +96,7 @@ craft_client_quests_hud(
 	{
 		const gchar *line;
 
-		if (where && isfinite(x) && isfinite(z))
+		if (where && isfinite(x) && isfinite(z) && craft_dimension_at(x, z) == craft_dimension_at(self->pos[0], self->pos[2]))
 		{
 			gdouble dx = x - self->pos[0];
 			gdouble dz = z - self->pos[2];

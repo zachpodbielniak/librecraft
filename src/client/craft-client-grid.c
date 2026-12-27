@@ -593,12 +593,21 @@ craft_client_bodies_hud(
 		gdouble ddz = p[2] - self->pos[2];
 		gdouble d = sqrt(ddx * ddx + ddz * ddz);
 
+		/* (0.97) "1600025 m to your right": the worlds are bands of one map */
+		if (craft_dimension_at(p[0], p[2]) != craft_dimension_at(self->pos[0], self->pos[2]))
+			continue;
 		if (d < best)
 		{
 			best = d;
 			dx = ddx;
 			dz = ddz;
 		}
+	}
+	if (best == G_MAXDOUBLE)
+	{
+		line = "What you lost lies in another world";
+		draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, 26 * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
+		return;
 	}
 	/* the bearing against where the player faces: yaw 0 looks to -z */
 	yaw = self->yaw * G_PI / 180.0;

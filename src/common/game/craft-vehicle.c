@@ -1361,6 +1361,31 @@ craft_vehicle_lander_guide(
 }
 
 /**
+ * craft_vehicle_lander_too_fast:
+ * @spec: a lander
+ * @state: where it is and how it moves
+ * @height: blocks to the ground
+ *
+ * Whether its pilot has to fire now (0.97): what the engine needs to stop it
+ * here, a third as much again, and the time one takes to press a key.  The
+ * warning came a third of a second before it was too late.
+ *
+ * Returns: whether it sinks faster than is good for it at this height
+ */
+gboolean
+craft_vehicle_lander_too_fast(
+	const CraftVehicleSpec  *spec,
+	const CraftVehicleState *state,
+	gdouble                  height
+){
+	gdouble g = GRAVITY * craft_dimension_gravity(craft_dimension_at(state->pos[0], state->pos[2]));
+	gdouble down = -state->vy;
+	gdouble net = MAX(0.5, spec->lift - g);
+
+	return down > LANDER_SOFT * 0.75 && height < down * down / (2.0 * net) * 1.35 + down * 0.6;
+}
+
+/**
  * craft_vehicle_lander_impact:
  * @speed: how fast it touched down, blocks a second
  *

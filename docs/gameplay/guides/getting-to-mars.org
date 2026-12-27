@@ -46,7 +46,7 @@ Outside, Mars grows in the windows.
 * 5. Down
 1. Put what you want below into the chest in engineering.
 2. At the helm: *Take a lander down*.
-3. Let it fall at first. Around 50 blocks up, start firing with *jump* in short pushes. Aim for a sink rate under four.
+3. Let it fall at first. About 70 blocks up the line over the hotbar says *TOO FAST: fire!* Hold *jump* at once, and keep holding until it stops saying so: below 55 blocks not even full thrust saves you. Then short pushes, whenever it says so again. Touch down under four.
 4. Look down before the last twenty blocks and pick level ground.
 
 [[file:../../images/m72-descent.png]]

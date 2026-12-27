@@ -724,7 +724,7 @@ craft_client_vehicles_hud(
 			return g_strdup_printf("%s   %s %.0f   %s %.1f%s   along %.1f   fuel %.0f %%%s", self->vspec->label,
 			                       self->vheight >= 0.0 ? "height" : "altitude", self->vheight >= 0.0 ? self->vheight : self->vstate.pos[1],
 			                       down >= 0.0 ? "sinking" : "climbing", fabs(down),
-			                       (down > 4.0 && self->vheight >= 0.0 && self->vheight < down * down / 12.0) ? " TOO FAST" : "",
+			                       (self->vheight >= 0.0 && craft_vehicle_lander_too_fast(self->vspec, &self->vstate, self->vheight)) ? " TOO FAST: fire!" : "",
 			                       self->vstate.speed, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0, self->vstate.fuel <= 0.0 ? " EMPTY" : "");
 		}
 		if (self->vspec->tank == 0)

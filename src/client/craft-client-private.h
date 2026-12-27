@@ -922,6 +922,12 @@ gboolean craft_client_rv_hides            (CraftClient     *self,
                                            gdouble          distance);
 gboolean craft_client_rv_indoors          (CraftClient     *self);
 guint    craft_client_move_steps          (gdouble          dt);
+void     craft_client_place_cell          (LrgVoxelWorld         *world,
+                                           LrgVoxelBlockRegistry *registry,
+                                           const gdouble         *eye,
+                                           const gdouble         *dir,
+                                           const LrgVoxelRayHit  *hit,
+                                           gint                  *out);
 gboolean craft_client_rv_car              (CraftClient     *self,
                                            guint            id,
                                            guint           *train,

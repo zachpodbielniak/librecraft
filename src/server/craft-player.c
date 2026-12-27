@@ -2534,6 +2534,24 @@ equip(
 	return TRUE;
 }
 
+/* the use key with something to wear in the hand (0.97): on it goes, if its
+ * place is free.  Returns whether it was something to wear */
+static gboolean
+put_on_held(
+	CraftServer  *self,
+	CraftSession *s
+){
+	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
+
+	if (s->dead || held == NULL || craft_item_stack_is_empty(held) || armour_slot_of(self, held) < 0 ||
+	    armour_slot_of(self, held) == CRAFT_ARMOUR_OFFHAND)
+		return FALSE;
+	if (!equip(self, s, s->selected))
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You wear something there already."));
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
 static void
 handle_click(
 	CraftServer      *self,
@@ -2839,6 +2857,8 @@ craft_player_handle(
 				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "Guns cleaned."));
 				return TRUE;
 			}
+			if (put_on_held(self, s))
+				return TRUE;
 			/* a pocket computer opens its screen (0.39) */
 			if (def != NULL && g_strcmp0(def->name, "pocket_computer") == 0)
 			{

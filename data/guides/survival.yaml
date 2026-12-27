@@ -305,5 +305,5 @@ chapters:
         goal: { research: [planetary_landing] }
       - id: mars-ground
         title: Set foot on Mars
-        text: "Ten minutes of flight: keep the ship whole, then take a lander down at the helm. Fire in short pushes from fifty blocks up. Red dust in your hand means you made it."
+        text: "Ten minutes of flight: keep the ship whole, then take a lander down at the helm. Hold the engine whenever it says TOO FAST, from about seventy blocks up. Red dust in your hand means you made it."
         goal: { have: [mars_dust] }

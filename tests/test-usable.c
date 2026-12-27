@@ -177,9 +177,12 @@ test_told(
 	static const gchar *const answers[] = {
 		"door", "door_open", "reinforced_door", "garage_door", "garage_door_open", "fridge", "locker", "gun_rack", "kitchen_cabinet", "electric_furnace",
 		"distillation_column", "launch_pad", "research_desk", "vending_machine", "power_switch", "breaker", "bed", "chest", "crafting_table",
-		"base_core", "hideout_stash", "network_router", "fusion_reactor", NULL
+		"base_core", "hideout_stash", "network_router", "fusion_reactor", "ship_helm", "ship_reactor", "ship_bunk", "ship_breach", "ship_fire", NULL
 	};
-	static const gchar *const walls[] = { "stone", "dirt", "led_lamp", "floodlight", "glass", "cable", NULL };
+	/* (0.97: a ship's hull, deck and windows were all to be used, and aboard
+	 * nobody could eat, drink or build) */
+	static const gchar *const walls[] = { "stone", "dirt", "led_lamp", "floodlight", "glass", "cable", "ship_hull", "ship_floor", "ship_window",
+	                                      "ship_shield", "ship_lamp", "habitat_panel", NULL };
 	g_autoptr(GVariant) usable = g_variant_lookup_value(w->bot->welcome, "usable", G_VARIANT_TYPE("aq"));
 	g_autoptr(GVariant) used_on = g_variant_lookup_value(w->bot->welcome, "used-on", G_VARIANT_TYPE("a(qaq)"));
 	g_autoptr(GHashTable) set = g_hash_table_new(NULL, NULL);
@@ -547,12 +550,43 @@ test_no_room(
 
 #define ADD(path, func, inventory) g_test_add("/usable/" path, World, inventory, world_setup, func, world_teardown)
 
+/* what one wears goes on by the use key (0.97), into its place, if that is free */
+static void
+test_wear(
+	World         *w,
+	gconstpointer  data
+){
+	guint16 helmet = craft_item_registry_lookup(w->server->items, "iron_helmet");
+	guint k;
+
+	(void)data;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/gamemode survival"));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/give Hero iron_helmet 2"));
+	BOT_WAIT(w->bot, bot_count(w->bot, helmet) == 2);
+	for (k = 0; k < 2; k++)
+	{
+		guint i;
+
+		for (i = 0; i < 9 && w->bot->inv[i].item != helmet; i++)
+			;
+		g_assert_cmpuint(i, <, 9);
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		/* the first on the head, the second stays in the hand */
+		BOT_WAIT(w->bot, bot_count(w->bot, helmet) == 1);
+		bot_pump(w->bot, 200);
+	}
+	g_assert_cmpuint(bot_count(w->bot, helmet), ==, 1);
+	g_assert_true(bot_chat_contains(w->bot, "You wear something there already."));
+}
+
 int
 main(
 	int   argc,
 	char *argv[]
 ){
 	g_test_init(&argc, &argv, NULL);
+	ADD("wear", test_wear, "classic");
 	ADD("told", test_told, NULL);
 	ADD("garage", test_garage, NULL);
 	ADD("bank", test_bank, NULL);

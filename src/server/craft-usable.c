@@ -19,7 +19,10 @@ static const gchar *const answer[] = {
 	"job_board", "bank_terminal", "base_core", "monitor", "advanced_monitor", "points_lever", "return_capsule", "security_core", "base_log", "berry_bush",
 	/* the Colossus's altar wants its effigy; a hidden stop's locks fuel, a weight, a card */
 	"colossus_altar", "emergency_generator", "pump_panel", "blast_lever", "card_reader", "shed_lock", "code_dial", "door_crank", "breaker_red",
-	"breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover", NULL
+	"breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover",
+	/* of a ship what is worked or mended; not its hull, deck and windows, which
+	 * one always looks at aboard: nobody could eat, drink or build there (0.97) */
+	"ship_helm", "ship_reactor", "ship_bunk", "ship_life_support", "ship_water_recycler", "ship_breach", "ship_fire", NULL
 };
 
 /* what has a state on the server and nothing to use: one builds against it */
@@ -78,7 +81,7 @@ craft_usable_describe(
 
 		if (name == NULL)
 			continue;
-		yes = g_strv_contains(answer, name) || g_str_has_prefix(name, "ship_");
+		yes = g_strv_contains(answer, name);
 		if (!yes && !g_strv_contains(passive, name))
 		{
 			g_autoptr(CraftBlockEntity) e = craft_block_entity_new_for_block(name, self->items, self->smelting);

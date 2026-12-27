@@ -1930,6 +1930,17 @@ gboolean     craft_residents_vacant          (CraftServer       *self,
                                               gchar            **name);
 void         craft_residents_region_tick     (CraftServer       *self,
                                               CraftTickRegion   *region);
+gboolean     craft_town_life_same_town       (CraftTownLife     *a,
+                                              CraftTownLife     *b);
+void         craft_town_life_alarm           (CraftTownLife     *life,
+                                              CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              const gdouble     *at);
+gboolean     craft_town_life_other_house     (CraftTownLife     *life,
+                                              const gdouble     *from,
+                                              const gdouble     *at);
+gboolean     craft_town_life_alarmed         (CraftTownLife     *life,
+                                              CraftTickRegion   *region);
 gboolean     craft_town_life_tick            (CraftTownLife     *life,
                                               CraftServer       *self,
                                               CraftTickRegion   *region,

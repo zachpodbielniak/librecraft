@@ -628,6 +628,74 @@ test_fight(
 	WAIT_LONG(w->bot, bot_chat_contains(w->bot, "have been driven off") || bot_chat_contains(w->bot, "have taken this ground"), 100);
 }
 
+/* 7b. a resident who sees one of the dead calls the guards, who come by the
+ * streets (0.97): they knew only what they saw themselves, and the dead went
+ * about the stalls while both stood a street away */
+static void
+test_alarm(
+	World         *w,
+	gconstpointer  data
+){
+	guint round;
+
+	(void)data;
+	commandf(w, "/gamemode creative");
+	commandf(w, "/time set 5000");
+	commandf(w, "/tp %d %d %d", w->cx, w->ground + 25, w->cz);
+	WAIT_LONG(w->bot, one_of(w, "villager_guard") != 0 && bot_count_kind(w->bot, "human") >= 8, 60);
+	for (round = 0; round < 2; round++)
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+		gdouble best = 0.0;
+		gdouble at[3] = { 0.0, 0.0, 0.0 };
+
+		bot_pump(w->bot, 2000);
+		/* beside whoever is farthest from every guard */
+		g_hash_table_iter_init(&iter, w->bot->entity_extra);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+		{
+			const gchar *people = NULL;
+			gdouble *pos = g_hash_table_lookup(w->bot->entity_pos, k);
+			gdouble near = 1000.0;
+			GHashTableIter other;
+			gpointer k2;
+			gpointer v2;
+
+			if (!g_hash_table_contains(w->bot->entities, k) || pos == NULL || !g_variant_lookup(v, "people", "&s", &people) ||
+			    g_strcmp0(people, "villager_guard") == 0)
+				continue;
+			g_hash_table_iter_init(&other, w->bot->entity_extra);
+			while (g_hash_table_iter_next(&other, &k2, &v2))
+			{
+				gdouble *g = g_hash_table_lookup(w->bot->entity_pos, k2);
+
+				people = NULL;
+				if (g_hash_table_contains(w->bot->entities, k2) && g != NULL && g_variant_lookup(v2, "people", "&s", &people) &&
+				    g_strcmp0(people, "villager_guard") == 0)
+					near = MIN(near, hypot(g[0] - pos[0], g[2] - pos[2]));
+			}
+			if (near < 1000.0 && near > best)
+			{
+				best = near;
+				memcpy(at, pos, sizeof at);
+			}
+		}
+		g_assert_cmpfloat(best, >, 0.0);
+		g_test_message("round %u: %.0f blocks from a guard", round, best);
+		commandf(w, "/summon zombie %.1f %.1f %.1f", at[0] + 1.5, at[1] + 0.2, at[2]);
+		BOT_WAIT(w->bot, bot_count_kind(w->bot, "zombie") >= 1);
+		{
+			gint64 from = g_get_monotonic_time();
+
+			/* (the longest way there is a hundred blocks of street) */
+			WAIT_LONG(w->bot, bot_count_kind(w->bot, "zombie") == 0, 100);
+			g_test_message("%.0f s", (gdouble)(g_get_monotonic_time() - from) / G_USEC_PER_SEC);
+		}
+	}
+}
+
 /* where everyone first sets foot is left in peace, whoever holds it: a
  * patrol there killed people within seconds of joining */
 static void
@@ -752,6 +820,7 @@ main(
 	g_test_add("/residents/doorstep", World, "town", setup, test_doorstep, teardown);
 	g_test_add("/residents/freed", World, "town", setup, test_freed, teardown);
 	g_test_add("/residents/fight", World, "town", setup, test_fight, teardown);
+	g_test_add("/residents/alarm", World, "village", setup, test_alarm, teardown);
 	g_test_add("/residents/owned", World, "town", setup, test_owned, teardown);
 	g_test_add("/residents/lamps", World, NULL, setup, test_lamps, teardown);
 	return g_test_run();

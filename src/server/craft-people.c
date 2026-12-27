@@ -1055,6 +1055,42 @@ can_see(
 	return TRUE;
 }
 
+/* something stands between two people's chests: a wall, a window, a fence
+ * (0.97).  One sees through some of it, and neither walks nor strikes through.
+ * With @walking also a sill with something over it: an open window */
+static gboolean
+walled_off(
+	CraftEntityTick *ctx,
+	const gdouble   *a,
+	const gdouble   *b,
+	gboolean         walking
+){
+	gdouble d = sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
+	gint steps = MAX(1, (gint)ceil(d / 0.3));
+	gint i;
+
+	for (i = 1; i < steps; i++)
+	{
+		gdouble f = (gdouble)i / steps;
+		gint x = (gint)floor(a[0] + (b[0] - a[0]) * f);
+		gint z = (gint)floor(a[2] + (b[2] - a[2]) * f);
+		gdouble y = a[1] + (b[1] - a[1]) * f;
+		gboolean solid[3];
+		guint k;
+
+		/* the legs, the chest, and over the head of one who climbs */
+		for (k = 0; k < 3; k++)
+		{
+			guint16 id = lrg_voxel_world_get_voxel(ctx->region->world, x, (gint)floor(y + 0.2 + k), z);
+
+			solid[k] = id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(ctx->server->registry, id);
+		}
+		if (solid[1] || (walking && solid[0] && solid[2]))
+			return TRUE;
+	}
+	return craft_entity_tick_walled(ctx, a, b);
+}
+
 /* the rounds of its gun's calibre it has in its pack */
 static guint
 spare_rounds(
@@ -1313,6 +1349,37 @@ target_now(
 	}
 }
 
+/*
+ * call_the_guards:
+ *
+ * A townsperson has seen what guards fight and runs, shouting: the guards of
+ * their town who are not busy come to where it is (0.97).  They only knew
+ * what they saw themselves, and the dead walked about the stalls while both
+ * stood a street away.
+ */
+static void
+call_the_guards(
+	CraftHuman      *self,
+	CraftEntityTick *ctx,
+	const gdouble   *pos
+){
+	guint i;
+
+	craft_region_sound(ctx->server, ctx->region, "person_shout", pos[0], pos[1] + 1.6, pos[2]);
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
+		CraftHuman *o;
+
+		if (!CRAFT_IS_HUMAN(e) || craft_entity_is_removed(e))
+			continue;
+		o = CRAFT_HUMAN(e);
+		if (o->guards && o->life != NULL && o->mind != MIND_FIGHT && o->mind != MIND_FLEE &&
+		    craft_town_life_same_town(o->life, self->life))
+			craft_town_life_alarm(o->life, ctx->server, ctx->region, self->target_pos);
+	}
+}
+
 /* walk toward (or, @away, from) a point; stop within @near */
 static void
 walk(
@@ -1437,7 +1504,7 @@ attack(
 
 	/* 2. no gun (or no rounds): close in with the melee weapon */
 	walk(self, pos, self->target_pos, 1.2, FALSE, vel);
-	if (dist < 1.8 && now >= self->fire_ready && scale > 0.0 && !craft_entity_tick_walled(ctx, pos, self->target_pos))
+	if (dist < 1.8 && now >= self->fire_ready && scale > 0.0 && !walled_off(ctx, pos, self->target_pos, FALSE))
 	{
 		const CraftItemDef *w = (self->melee != CRAFT_ITEM_NONE) ? craft_item_registry_get(server->items, self->melee) : NULL;
 		gdouble dmg = ((w != NULL && w->damage > 0.0) ? w->damage : 2.0) * scale * 1.5;
@@ -1631,12 +1698,32 @@ craft_human_tick(
 				craft_region_sound(ctx->server, ctx->region, "person_shout", pos[0], pos[1] + 1.6, pos[2]);
 			self->mind = MIND_FIGHT;
 			self->lost_ticks = 0;
+			/* (0.97) seen through a window by a guard with nothing to shoot:
+			 * round by the street and in by the door, not at the wall; and
+			 * once on that way, on to the end of it, whatever is seen of a
+			 * foe in a house from the garden */
+			if (self->life != NULL && self->guards && self->loaded <= 0 && spare_rounds(self) == 0 &&
+			    (walled_off(ctx, pos, self->target_pos, TRUE) ||
+			     (craft_town_life_alarmed(self->life, ctx->region) && craft_town_life_other_house(self->life, pos, self->target_pos))))
+			{
+				self->mind = MIND_IDLE;
+				craft_town_life_alarm(self->life, ctx->server, ctx->region, self->target_pos);
+			}
 			/* (0.77) townspeople run from what guards fight */
 			if (self->life != NULL && !self->guards)
 			{
 				self->mind = MIND_FLEE;
 				self->flee_ticks = FLEE_TICKS;
+				call_the_guards(self, ctx, pos);
 			}
+		}
+		/* (0.97) a town's guard does not stand at the wall it saw them
+		 * through: round by the street, and in by the door */
+		else if (self->mind == MIND_FIGHT && self->life != NULL && self->lost_ticks > 6)
+		{
+			self->mind = MIND_IDLE;
+			self->lost_ticks = 0;
+			craft_town_life_alarm(self->life, ctx->server, ctx->region, self->target_pos);
 		}
 		else if (self->mind == MIND_FIGHT && ++self->lost_ticks > 40)
 		{
@@ -1658,9 +1745,15 @@ craft_human_tick(
 	if ((self->mind == MIND_IDLE || self->mind == MIND_LOOT) && craft_mob_take_alert(CRAFT_MOB(self), heard) &&
 	    (self->life == NULL || self->guards))
 	{
-		memcpy(self->goal, heard, sizeof(self->goal));
-		self->goal_ticks = 240;
-		self->mind = MIND_LOOK;
+		/* (0.97) a town's guard goes there by the streets, not at the houses */
+		if (self->life != NULL)
+			craft_town_life_alarm(self->life, ctx->server, ctx->region, heard);
+		else
+		{
+			memcpy(self->goal, heard, sizeof(self->goal));
+			self->goal_ticks = 240;
+			self->mind = MIND_LOOK;
+		}
 	}
 
 	/* 3. doing it */
@@ -1705,9 +1798,11 @@ craft_human_tick(
 			memcpy(was, pos, sizeof was);
 			if (craft_town_life_tick(self->life, ctx->server, ctx->region, pos, self->goal))
 			{
+				gdouble pace = craft_town_life_alarmed(self->life, ctx->region) ? 1.0 : 0.6;
+
 				walk(self, pos, self->goal, 0.05, FALSE, vel);
-				vel[0] *= 0.6;
-				vel[2] *= 0.6;
+				vel[0] *= pace;
+				vel[2] *= pace;
 			}
 			else
 				vel[0] = vel[2] = 0.0;

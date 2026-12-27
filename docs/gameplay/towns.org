@@ -119,6 +119,17 @@ Each resident has an opinion of you, from -100 to 100, starting at 0. What you d
 - *By a monster or a bandit*: the resident is in bed for three days, then back.
 - *By a player*: gone for good. Their home and their shop stand empty.
 
+* The guards
+:PROPERTIES:
+:CUSTOM_ID: guards
+:END:
+Every town, down to the smallest village, has at least two guards, on duty day and night.
+
+- *They fight what they see*: the dead, and people of a hostile side. Townspeople run from both.
+- *They are called* (0.97). Whoever runs shouts, and the guards of the town come: by the streets to the nearest house and from there to the spot, in through the door if it is inside. In a village that takes ten to forty seconds.
+- *A gunshot* in the town brings them as well.
+- An alarm lasts half a minute, unless somebody calls again.
+
 * Who holds the ground
 :PROPERTIES:
 :CUSTOM_ID: territory

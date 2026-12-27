@@ -70,6 +70,8 @@ struct _CraftResidents
 	guint8      furniture[FURNITURE_IDS];   /* 1: nobody walks over it */
 };
 
+#define ALARM_SECONDS (30)
+
 struct _CraftTownLife
 {
 	CraftResidents *home;       /* (unowned) the server's */
@@ -88,6 +90,10 @@ struct _CraftTownLife
 	guint           fails;
 	gint            opened[3];  /* the door it opened */
 	gboolean        has_opened;
+	gint            alarm_place; /* the lot something is wrong at (0.97, guards) */
+	gint            alarm_at[3]; /* the spot */
+	guint64         alarm_until; /* region tick; 0: nothing is */
+	guint           alarm_ticks; /* how long one lasts */
 	CraftBlockEntity *stall;    /* (owned) (nullable) what they trade, once asked */
 };
 
@@ -708,6 +714,107 @@ shut_behind(
 }
 
 /**
+ * craft_town_life_same_town: (skip)
+ * @a: a resident's life
+ * @b: another's
+ *
+ * Returns: whether both live in the same town
+ */
+gboolean
+craft_town_life_same_town(
+	CraftTownLife *a,
+	CraftTownLife *b
+){
+	return a != NULL && b != NULL && a->town == b->town;
+}
+
+/**
+ * craft_town_life_alarm: (skip)
+ * @life: a guard's life
+ * @self: the server
+ * @region: the region they are in (its thread)
+ * @at: (array fixed-size=3): where something is wrong
+ *
+ * They go there (0.97): by the streets to the front of the building nearest
+ * to it, and from there to the spot.  Whom they see on the way they fight.
+ * Unless somebody calls again it is over after half a minute.
+ */
+void
+craft_town_life_alarm(
+	CraftTownLife   *life,
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gdouble   *at
+){
+	const Town *t = life->town;
+	gdouble best = G_MAXDOUBLE;
+	gint place = -1;
+	guint i;
+
+	for (i = 0; i < t->lots->len; i++)
+	{
+		const CraftTownLot *l = &g_array_index(t->lots, CraftTownLot, i);
+		gdouble d = hypot(l->front[0] + 0.5 - at[0], l->front[1] + 0.5 - at[2]);
+
+		if (l->floors > 0 && d < best)
+		{
+			best = d;
+			place = (gint)i;
+		}
+	}
+	/* (too far out: no matter of the town's) */
+	if (place < 0 || best > 48.0)
+		return;
+	/* (there already, and it has moved on: after it) */
+	if (!craft_town_life_alarmed(life, region) || life->alarm_place != place || life->settled)
+	{
+		life->think_at = 0;
+		life->place = -2;   /* (none: the way is planned anew) */
+	}
+	life->alarm_place = place;
+	life->alarm_at[0] = (gint)floor(at[0]);
+	life->alarm_at[1] = (gint)floor(at[1] + 0.01);
+	life->alarm_at[2] = (gint)floor(at[2]);
+	life->alarm_ticks = ALARM_SECONDS * MAX(self->tick_rate, 1u);
+	life->alarm_until = region->ticks + life->alarm_ticks;
+}
+
+/**
+ * craft_town_life_other_house: (skip)
+ * @life: a resident's life
+ * @from: (array fixed-size=3): where they are
+ * @at: (array fixed-size=3): a place
+ *
+ * Returns: whether it is in one of their town's buildings, and they are not
+ */
+gboolean
+craft_town_life_other_house(
+	CraftTownLife *life,
+	const gdouble *from,
+	const gdouble *at
+){
+	gint there = lot_of(life->town, (gint)floor(at[0]), (gint)floor(at[2]));
+
+	return there >= 0 && lot_of(life->town, (gint)floor(from[0]), (gint)floor(from[2])) != there;
+}
+
+/**
+ * craft_town_life_alarmed: (skip)
+ * @life: a resident's life
+ * @region: the region they are in
+ *
+ * Returns: whether they are on their way to an alarm
+ */
+gboolean
+craft_town_life_alarmed(
+	CraftTownLife   *life,
+	CraftTickRegion *region
+){
+	/* (another region counts its own ticks) */
+	return life->alarm_until > region->ticks && life->alarm_until <= region->ticks + life->alarm_ticks;
+}
+
+/**
  * craft_town_life_tick: (skip)
  * @life: a resident's life
  * @self: the server
@@ -744,6 +851,11 @@ craft_town_life_tick(
 
 		life->think_at = region->ticks + 20;
 		plan_now(self, t, who, &doing, &place);
+		if (craft_town_life_alarmed(life, region))
+		{
+			doing = CRAFT_TOWN_DOING_WORK;
+			place = life->alarm_place;
+		}
 		if (doing != life->doing || place != life->place || (life->fails > 0 && life->settled))
 		{
 			life->doing = doing;
@@ -767,6 +879,8 @@ craft_town_life_tick(
 
 		if (!last)
 			memcpy(to, &g_array_index(life->way, gint, 0) + 3 * life->way_at, sizeof to);
+		else if (craft_town_life_alarmed(life, region) && stands(self, region, life->alarm_at[0], life->alarm_at[1], life->alarm_at[2]))
+			memcpy(to, life->alarm_at, sizeof to);
 		else if (!find_spot(self, region, t, who, life->place, life->doing, (guint32)g_random_int() >> 1, to))
 		{
 			life->settled = TRUE;
@@ -777,6 +891,22 @@ craft_town_life_tick(
 		if (!cell_loaded(region, to[0], to[1], to[2]))
 			return FALSE;
 		leg = find_way(self, region, at, to, last ? 0 : 1);
+		/* an alarm between a table and a wall: beside it will do, but in the
+		 * same house, not at the other side of its wall; or anywhere in it */
+		if (leg == NULL && last && craft_town_life_alarmed(life, region))
+		{
+			gint near;
+
+			for (near = 1; leg == NULL && near <= 2; near++)
+			{
+				leg = find_way(self, region, at, to, near);
+				if (leg != NULL && leg->len > 0 &&
+				    lot_of(t, g_array_index(leg, gint, leg->len * 3 - 3), g_array_index(leg, gint, leg->len * 3 - 1)) != lot_of(t, to[0], to[2]))
+					g_clear_pointer(&leg, g_array_unref);
+			}
+			if (leg == NULL && find_spot(self, region, t, who, life->place, life->doing, (guint32)g_random_int() >> 1, to))
+				leg = find_way(self, region, at, to, 0);
+		}
 		life->leg_at = 0;
 		g_array_set_size(life->leg, 0);
 		if (leg != NULL)

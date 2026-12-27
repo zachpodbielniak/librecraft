@@ -36,7 +36,7 @@ Pictures: [[file:../images/m53-teardrop.png][the teardrop]] ([[file:../images/m5
 :PROPERTIES:
 :CUSTOM_ID: getting
 :END:
-Research *Campers* (after Engines and Electricity), then craft one at a crafting table:
+Research *Campers* (after Engines and Chemistry), then craft one at a crafting table:
 
 | Camper | From |
 |--------+------|

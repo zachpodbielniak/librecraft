@@ -20,7 +20,7 @@ A base you take with you. In [[file:zombie-survival.org][zombie-survival]] that 
 | a big haul to carry, and friends | the *fifth-wheel*: two sleeping areas, 27 slots of cargo |
 | an engine and a long way to go | the *motorhome*: no truck needed, drive it from the cab |
 
-All of them come from the *Campers* research, after Engines and Electricity.
+All of them come from the *Campers* research, after Engines and Chemistry.
 
 * 2. Set it down and hitch it
 1. Use the camper on open, flat ground. It is yours: only you fit it out and open its cabinets.

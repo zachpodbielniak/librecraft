@@ -3237,8 +3237,8 @@ run_errand(
 	{
 		craft_computer_typed_by(c, self, craft_block_entity_get_owner(CRAFT_BLOCK_ENTITY(asker)));
 		craft_internet_touched(self, CRAFT_NET_COMPUTER_ID(e->from), CRAFT_NET_COMPUTER_ID(e->to));
-		craft_computer_input(c, e->what, e->a);
-		text = g_strdup("");
+		ok = craft_computer_input(c, e->what, e->a);
+		text = g_strdup(ok ? "" : "it has no power");
 	}
 	else if (g_strcmp0(e->what, "get") == 0)
 	{

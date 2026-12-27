@@ -4301,10 +4301,10 @@ test_colossus(
 	 * the blue any more */
 	/* (from twenty blocks away: it would be at a player's throat before) */
 	g_clear_pointer(&line, g_free);
-	line = g_strdup_printf("/fill %d 100 %d %d 104 %d air", X - 2, Z - 28, X + 2, Z - 4);
+	line = g_strdup_printf("/fill %d 100 %d %d 104 %d air", X - 8, Z - 34, X + 8, Z - 4);
 	command(w, line);
 	g_clear_pointer(&line, g_free);
-	line = g_strdup_printf("/fill %d 99 %d %d 99 %d stone", X - 2, Z - 28, X + 2, Z - 4);
+	line = g_strdup_printf("/fill %d 99 %d %d 99 %d stone", X - 8, Z - 34, X + 8, Z - 4);
 	command(w, line);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 6.5, 0.0, 0.0, TRUE));
 	n = b->teleports;

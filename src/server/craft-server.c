@@ -4072,8 +4072,8 @@ run_command(
 			/* typed as a paste, then Enter, so it reaches read() whole */
 			craft_computer_turn_on(CRAFT_COMPUTER(be));
 			craft_computer_typed_by(CRAFT_COMPUTER(be), self, from->name);
-			craft_computer_input(CRAFT_COMPUTER(be), "paste", text);
-			craft_computer_input(CRAFT_COMPUTER(be), "key", "enter");
+			if (!craft_computer_input(CRAFT_COMPUTER(be), "paste", text) || !craft_computer_input(CRAFT_COMPUTER(be), "key", "enter"))
+				reply(self, from, "That computer has no power: nothing was typed.");
 		}
 	}
 	else if (g_strcmp0(cmd, "runtime") == 0 && (argc == 4 || argc == 5) && from != NULL)

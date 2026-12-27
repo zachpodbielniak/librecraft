@@ -1473,6 +1473,8 @@ craft_computer_turn_on(
 	if (self->on)
 		return;
 	self->on = TRUE;
+	/* (whether there is power shows in its first tick; what was known is old) */
+	self->unpowered = FALSE;
 	notify_changed(self);
 }
 

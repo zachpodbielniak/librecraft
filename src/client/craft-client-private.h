@@ -607,6 +607,7 @@ struct _CraftClient
 	gdouble                 rv_dig_progress;
 	gint                    rv_dig[3];
 	gdouble                 shake;        /* seconds of explosion flash left */
+	gboolean               boss_bar;      /* (0.97) one is drawn: other lines keep out of it */
 	gint64                 ember_at;      /* (0.97) when an ember was last seen falling on where the player stands */
 	gboolean               ember_surge;   /* it is lava that rises there */
 

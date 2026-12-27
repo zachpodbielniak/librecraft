@@ -419,6 +419,7 @@ craft_client_boss_bar(
 		DrawText(words, x, y, fs, (Color){ 255, 130, 50, 255 });
 	}
 
+	self->boss_bar = FALSE;
 	g_hash_table_iter_init(&iter, self->entities);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
@@ -446,6 +447,7 @@ craft_client_boss_bar(
 		DrawRectangle(x, y, w, 6 * scale, (Color){ 40, 10, 8, 220 });
 		DrawRectangle(x, y, (gint)(w * hp), 6 * scale, (Color){ 230, 90, 30, 255 });
 		DrawRectangleLines(x, y, w, 6 * scale, (Color){ 0, 0, 0, 255 });
+		self->boss_bar = TRUE;
 		return;
 	}
 }

@@ -59,9 +59,14 @@ chapters:
         text: "Animals give meat; cook it in the furnace. Hold food and press {use}. When the food bar is nearly full your health comes back by itself."
         goal: { consume: [cooked_beef, cooked_pork, cooked_chicken, cooked_mutton, bread, apple, baked_potato, fried_egg, berries,
                           mushroom_stew, raw_beef, raw_pork, raw_chicken, raw_mutton, corn_bread, vegetable_stew] }
+  # (0.97) a chapter of its own: what a mode needs before it (a campfire in the
+  # cold) goes `after: first-day`.  By day the step after it is shown.
+  - id: first-night
+    title: The first night
+    steps:
       - id: morning
         title: See the morning
-        text: "Stay in with a light until the sun is up. Mine downwards meanwhile, with torches as you go. A bed (three hay bales over planks) skips the night."
+        text: "Dusk is near: stay in with a light until the sun is up. Mine downwards meanwhile, with torches as you go. A bed (three hay bales over planks) skips the night."
         goal: { nights: 1 }
 
   - id: metal

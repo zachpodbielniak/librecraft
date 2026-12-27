@@ -1,7 +1,7 @@
 # The guide for haul-or-nothing (0.71): a first haul and a hideout, then
 # survival's from metal on.
 extends: survival
-skip: [first-day]
+skip: [first-day, first-night]
 chapters:
   - id: first-haul
     title: The first haul

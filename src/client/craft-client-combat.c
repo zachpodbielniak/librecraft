@@ -186,6 +186,7 @@ craft_client_combat_hud(
 	gint y = self->height - 58 * scale;
 	gdouble armour = 0.0;
 	gdouble ballistic = 0.0;
+	gint free_from = cx + 40 * scale;
 	guint i;
 
 	/* the armour worn: its points against blades and against bullets */
@@ -213,6 +214,8 @@ craft_client_combat_hud(
 			y -= 20 * scale;
 		DrawText(text, cx - 91 * scale + 1, y - 10 * scale + 1, 7 * scale, (Color){ 0, 0, 0, 190 });   /* (on a white wall it was not to be read) */
 		DrawText(text, cx - 91 * scale, y - 10 * scale, 7 * scale, (Color){ 200, 210, 220, 255 });
+		/* the rounds stand beside it, not on it (0.97) */
+		free_from = MAX(free_from, cx - 91 * scale + MeasureText(text, 7 * scale) + 8 * scale);
 		y = self->height - 58 * scale;
 	}
 	if (gun == NULL)
@@ -228,7 +231,7 @@ craft_client_combat_hud(
 		                                         def != NULL ? craft_client_item_label(self, def->id) : "empty",
 		                                         craft_gun_data_fouling(data) > 120 ? "  (fouled)" : "");
 
-		DrawText(text, cx + 40 * scale, y - 10 * scale, 8 * scale, RAYWHITE);
+		DrawText(text, free_from, y - 10 * scale, 8 * scale, RAYWHITE);
 	}
 	/* a bow's draw, a reload */
 	if (self->drawing > 0.0 || self->reloading > 0.0)

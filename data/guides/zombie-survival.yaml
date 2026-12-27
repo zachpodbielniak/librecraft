@@ -1,7 +1,7 @@
 # The guide for zombie-survival (0.71): the first day and night in a town
 # of the dead, then survival's from metal on.
 extends: survival
-skip: [first-day]
+skip: [first-day, first-night]
 chapters:
   - id: scavenge
     title: Scavenge

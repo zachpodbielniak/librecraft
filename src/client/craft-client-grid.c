@@ -606,7 +606,7 @@ craft_client_bodies_hud(
 	if (best == G_MAXDOUBLE)
 	{
 		line = "What you lost lies in another world";
-		draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, 26 * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
+		draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, (self->boss_bar ? 34 : 26) * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
 		return;
 	}
 	/* the bearing against where the player faces: yaw 0 looks to -z */
@@ -618,7 +618,7 @@ craft_client_bodies_hud(
 		ang += 2.0 * G_PI;
 	dir = (fabs(ang) < G_PI / 8) ? "ahead" : (fabs(ang) > 7 * G_PI / 8) ? "behind" : (ang > 0) ? "to your left" : "to your right";
 	line = TextFormat("What you lost: %.0f m %s", best, dir);
-	draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, 26 * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
+	draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, (self->boss_bar ? 34 : 26) * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
 }
 
 /**

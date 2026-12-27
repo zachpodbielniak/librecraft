@@ -32,6 +32,7 @@
 #define MEET_LOOKS  (2)       /* and between two for somebody to meet */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
 #define DUSK       (13000)
+#define EVENING   (3000)     /* ticks before it from which a night to live through is what comes next */
 #define DAY_TICKS  (24000)
 
 /* ── the guide ───────────────────────────────────────────────────────── */
@@ -134,29 +135,40 @@ applies(
 }
 
 /* current: the step @s is at: the first not done of the chapter they asked
- * for, else of the guide; NULL when all are */
+ * for, else of the guide; NULL when all are.  A night to live through is
+ * passed over while it is far off (0.97): "see the morning" at midday had one
+ * stand about for most of a day */
 static const CraftGuideStep *
 current(
 	CraftServer        *self,
 	const CraftSession *s
 ){
 	const CraftGuideStep *first = NULL;
+	const CraftGuideStep *later = NULL;
+	guint64 t;
 	guint i;
 
 	if (self->guide == NULL)
 		return NULL;
+	t = craft_server_get_level_time(self) % DAY_TICKS;
 	for (i = 0; i < self->guide->steps->len; i++)
 	{
 		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
 
 		if (progress_of(s, step) == DONE || !applies(self, step))
 			continue;
+		if (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING)
+		{
+			if (later == NULL)
+				later = step;
+			continue;
+		}
 		if (s->guide_chapter == NULL || g_strcmp0(step->chapter, s->guide_chapter) == 0)
 			return step;
 		if (first == NULL)
 			first = step;
 	}
-	return first;
+	return first != NULL ? first : later;
 }
 
 /* finish: @step is done; the next one is shown */
@@ -485,6 +497,12 @@ craft_guide_session_tick(
 		}
 	}
 	step = current(self, s);
+	/* (the evening comes, or the day: another one is next, with nothing done) */
+	if (step != s->guide_shown)
+	{
+		s->guide_shown = step;
+		s->guide_dirty = TRUE;
+	}
 	if (step == NULL)
 		return;
 	n = look(self, s, step);

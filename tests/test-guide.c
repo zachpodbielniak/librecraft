@@ -522,12 +522,14 @@ test_goals(
 	command(w, "/give Hero water_bottle 1");
 	hold(w, "water_bottle");
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
-	BOT_WAIT(b, AT("A night"));
-
-	/* a night: day alone is not one; dusk, then the morning */
+	/* a night: day alone is not one, and by day what comes after it is shown
+	 * (0.97); from the afternoon it is next; dusk, then the morning */
 	command(w, "/time set 1000");
+	BOT_WAIT(b, AT("Fight"));
 	bot_pump(b, 1200);
-	g_assert_true(AT("A night"));
+	g_assert_true(AT("Fight"));
+	command(w, "/time set 10500");
+	BOT_WAIT(b, AT("A night"));
 	command(w, "/time set 14000");
 	bot_pump(b, 1300);
 	g_assert_true(AT("A night"));

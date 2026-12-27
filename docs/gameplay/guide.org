@@ -89,7 +89,7 @@ chapters:
 | =meet: [trader]= | they dealt with a trader, a =resident= or somebody of a job (=shopkeeper=); the marker leads to the nearest one about (0.97) |
 | =reach: [village, town, metro, compound, hamlet]= | they stand in one; a =hamlet= (0.97) is one of the old trading villages, which stand outside the grid of cities |
 | =research: [nodes]= | =count= of these nodes of =data/research.yaml= are researched |
-| =nights: N= | they lived from dusk to dawn, N times |
+| =nights: N= | they lived from dusk to dawn, N times. By day the step after it is shown, from three hours before dusk this one (0.97) |
 | =drive: [train, truck, ...]= | they drove it =count= blocks (0.97; =train= is any locomotive, the others names of =data/vehicles.yaml=) |
 | =fuel: [train, truck, ...]= | they put fuel in one (0.97) |
 | =cars: N= | they, or their party, have a train of N cars, engines counted (0.97) |

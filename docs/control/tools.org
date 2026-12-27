@@ -117,6 +117,8 @@ fight entity [seconds] [with]
 #+end_example
 Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead.
 
+The feet look after themselves (0.97): out of a ring where something is about to land, away from lava, and with rounds for the gun in hand backwards from what comes too near.  It never goes through the foe's arms.
+
 | Argument | Type | Meaning |
 |----------+------+---------|
 | =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |

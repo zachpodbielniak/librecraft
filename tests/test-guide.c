@@ -986,6 +986,11 @@ test_aside(
 	BOT_WAIT(b, AT("Step B"));
 	command(w, "/guide chapter three");
 	BOT_WAIT(b, AT("Step D"));
+	/* a mod is reloaded: the guide is read anew, and nobody is left with a
+	 * step of the old one */
+	command(w, "/mods reload gmode");
+	bot_pump(b, 2600);
+	g_assert_true(AT("Step D"));
 	command(w, "/guide skip");
 	BOT_WAIT(b, AT("Step B"));
 }

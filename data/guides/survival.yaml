@@ -221,7 +221,7 @@ chapters:
         goal: { research: [vehicles] }
       - id: vehicle
         title: Build something to drive
-        text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tires take rubber. A motorcycle is the cheapest, a truck carries most and tows. Set it down, fill it and drive."
+        text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tires take rubber. A motorcycle is cheapest, a truck carries most. All take a circuit board too. Set it down, fill it, drive."
         goal: { drive: [motorcycle, atv, truck], count: 100 }
       - id: camper
         title: Research campers
@@ -353,7 +353,7 @@ chapters:
     steps:
       - id: rack
         title: Put up a rack
-        text: "A wall cabinet is eight iron ingots. Lay AC wire to it: power goes into a rack once and serves all that is in it. An open frame of seven holds more and runs hotter. Open it with {use}."
+        text: "A wall cabinet is eight iron ingots. Lay AC wire to it: power goes into a rack once and serves all that is in it. An open frame of seven holds more and stays cooler. Open it with {use}."
         goal: { use: [rack_wall, rack_half, rack_full, rack_open, rack_tall, rack_liquid] }
       - id: server
         title: Make a server

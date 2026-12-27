@@ -98,6 +98,22 @@ void
 craft_guide_stop(
 	CraftServer *self
 ){
+	GHashTableIter iter;
+	gpointer v;
+
+	/* Fix: CWE-416: its steps go with it when a mod is reloaded, and
+	 * players still pointed at the one they were shown */
+	if (self->sessions != NULL)
+	{
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			CraftSession *s = v;
+
+			s->guide_shown = NULL;
+			s->guide_near_step = NULL;
+		}
+	}
 	g_clear_pointer(&self->guide, craft_guide_unref);
 }
 
@@ -180,7 +196,7 @@ current(
 	const CraftGuideStep *first = NULL;
 	const CraftGuideStep *later = NULL;
 	guint64 t;
-	guint far = 0;              /* the last step on the way that is done */
+	guint far = 0;              /* the last step done before the first that is open, on the way */
 	guint i;
 
 	if (self->guide == NULL)
@@ -190,8 +206,13 @@ current(
 	{
 		const CraftGuideStep *step = g_ptr_array_index(self->guide->steps, i);
 
-		if (!step->aside && progress_of(s, step) == DONE)
+		if (step->aside)
+			continue;
+		/* (one rack opened early does not make them somebody at the end) */
+		if (progress_of(s, step) == DONE)
 			far = i;
+		else if (applies(self, step))
+			break;
 	}
 	for (i = 0; i < self->guide->steps->len; i++)
 	{

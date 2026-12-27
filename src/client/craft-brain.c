@@ -79,6 +79,7 @@ struct _CraftBrain
 	gint             gate[3];     /* the lowest corner of the portal frame it raises */
 	gboolean         gate_set;
 	guint            gate_tries;
+	guint            gate_lit;    /* how often it held the igniter to it */
 	guint            foe;         /* whom it went for last */
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
@@ -2641,6 +2642,7 @@ raise_gate(
 	{
 		if (resting(b, "gate site"))
 			return FALSE;
+		b->gate_lit = 0;
 		if (!gate_begun(b, b->gate) && !gate_site(c, b->gate))
 		{
 			rest(b, "gate site", RESTS / 6);
@@ -2654,7 +2656,11 @@ raise_gate(
 		if (order[i][3] && lrg_voxel_world_get_voxel(c->world, b->gate[0] + order[i][0], b->gate[1] + order[i][1], b->gate[2]) != frame)
 			wants++;
 	if (wants == 0)
+	{
+		/* (whole, and more is asked for: that one was somebody else's) */
+		rest(b, "gate site", RESTS);
 		return FALSE;
+	}
 	/* (out of reach of it, with things to fetch: it is found again) */
 	if ((guint)MAX(craft_control_count(b->control, "portal_frame"), 0) < wants)
 	{
@@ -2711,6 +2717,24 @@ raise_gate(
 	return FALSE;
 }
 
+/* every block of the frame's ring stands */
+static gboolean
+gate_whole(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	guint16 frame = lrg_voxel_block_registry_lookup(c->registry, "portal_frame");
+	gint u;
+	gint v;
+
+	for (v = 0; v < 5; v++)
+		for (u = 0; u < 4; u++)
+			if ((u == 0 || u == 3) != (v == 0 || v == 4) &&
+			    lrg_voxel_world_get_voxel(c->world, b->gate[0] + u, b->gate[1] + v, b->gate[2]) != frame)
+				return FALSE;
+	return TRUE;
+}
+
 /* through a portal, down into the Deep: one that burns, or the frame that is
  * whole and has to be lit */
 static gboolean
@@ -2746,8 +2770,16 @@ go_down(
 		return obtain(b, rule, "portal_igniter", 1);
 	if (raise_gate(b, rule))
 		return TRUE;
-	if (!b->gate_set)
+	if (!b->gate_set || !gate_whole(b))
 		return FALSE;
+	/* (whole and it does not light: something is wrong with it) */
+	if (++b->gate_lit > 6)
+	{
+		b->gate_set = FALSE;
+		rest(b, "portal", RESTS);
+		rest(b, "gate site", RESTS);
+		return FALSE;
+	}
 	o = with_string("with", "portal_igniter");
 	/* (any block of it will do: another each time, one may be behind a tree) */
 	json_object_set_double_member(o, "x", b->gate[0] + ((b->gate_tries % 3 == 0) ? 2 : (b->gate_tries % 3 == 1) ? 3 : 0));
@@ -2952,8 +2984,15 @@ follow(
 
 				if (strcmp(name, t) == 0 || strstr(words, plain) != NULL || lrg_voxel_block_registry_lookup(c->registry, name) == LRG_VOXEL_AIR)
 					continue;
+				/* (not one after the other either) */
+				if (b->uses >= 6)
+				{
+					rest(b, "step", RESTS);
+					return;
+				}
 				if (craft_control_count(b->control, name) > 0)
 				{
+					b->uses++;
 					act(b, rule, "step", "place", with_string("with", name));
 					return;
 				}

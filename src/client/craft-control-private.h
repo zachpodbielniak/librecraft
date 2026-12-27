@@ -91,6 +91,8 @@ struct _CraftJob
 	guint           then_phase;
 	guint           then_tries;
 	gboolean        then_midway; /* it had begun, and only fetches a tool */
+	CraftJobStep    fetches;     /* (nullable) the step that fetches it */
+	gboolean        then_failed; /* a tool could not be fetched: not tried again */
 	guint16         block_then;
 	gchar          *then_what; /* (owned) (nullable) */
 };

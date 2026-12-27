@@ -150,13 +150,14 @@ sated(
 	for (i = 0; step->names[i] != NULL; i++)
 	{
 		const CraftItemDef *def = craft_item_registry_get(self->items, craft_item_registry_lookup(self->items, step->names[i]));
+		gboolean drink = strstr(step->names[i], "water") != NULL || strcmp(step->names[i], "soda") == 0;
 
 		if (def != NULL && def->kind == CRAFT_ITEM_KIND_FOOD && s->food < 18.0)
 			return FALSE;
-		if (strstr(step->names[i], "water") != NULL && (ms == NULL || !ms->need_water || s->thirst < 18.0))
+		if (drink && (ms == NULL || !ms->need_water || s->thirst < 18.0))
 			return FALSE;
 		/* (medicine and the like: always) */
-		if (def != NULL && def->kind != CRAFT_ITEM_KIND_FOOD && strstr(step->names[i], "water") == NULL)
+		if (def != NULL && def->kind != CRAFT_ITEM_KIND_FOOD && !drink)
 			return FALSE;
 	}
 	return TRUE;
@@ -207,7 +208,9 @@ finish(
 	CraftSession         *s,
 	const CraftGuideStep *step
 ){
-	gboolean shown = current(self, s) == step;
+	/* (what was on their screen: by now a meal or a dawn may have changed what
+	 * would be) */
+	gboolean shown = s->guide_shown == step || current(self, s) == step;
 
 	set_progress(s, step, DONE);
 	if (!shown)

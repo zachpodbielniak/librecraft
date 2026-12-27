@@ -139,7 +139,7 @@ finish(
 	craft_input_release_all();
 	/* (what could not be made leaves no window open: every key after it went
 	 * there, and the player seemed to have stopped answering) */
-	if (!ok && c->inventory_open && g_strcmp0(job->name, "craft") == 0)
+	if (!ok && c->inventory_open && (g_strcmp0(job->name, "craft") == 0 || job->then_midway))
 	{
 		c->inventory_open = FALSE;
 		g_clear_pointer(&c->container_kind, g_free);
@@ -271,6 +271,16 @@ craft_control_frame(
 		}
 		/* (what waits for a window to open waits for frames, however slow they are) */
 		s = job->step(self, job, MIN(dt, 0.1));
+		/* (a tool that would not come is no reason to stop: it digs on with what
+		 * it has, and does not try again) */
+		if (s == CRAFT_JOB_FAILED && job->then_midway && job->step == job->fetches)
+		{
+			g_clear_pointer(&job->why, g_free);
+			job->then_failed = TRUE;
+			if (self->client->inventory_open)
+				craft_control_action(self->client, CRAFT_KEY_INVENTORY, 0.0);
+			s = CRAFT_JOB_DONE;
+		}
 		/* work is put down when something keeps hurting whoever does it: the
 		 * caller decides what to do about it (it swung on to its death) */
 		if (s == CRAFT_JOB_GOES_ON && self->client->health < job->health - 4.5 &&

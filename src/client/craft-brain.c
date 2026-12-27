@@ -1576,6 +1576,38 @@ nearest_engine(
 	r->car = car;
 }
 
+/* the creature of @kinds that is nearest to a place */
+static guint
+nearest_to(
+	CraftClient         *c,
+	const gchar * const *kinds,
+	gdouble              x,
+	gdouble              z,
+	gdouble              within,
+	gdouble             *away
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+
+	*away = within;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(e->pos[0] - x, e->pos[2] - z);
+		guint i;
+
+		for (i = 0; kinds[i] != NULL && d < *away; i++)
+			if (g_pattern_match_simple(kinds[i], e->kind))
+			{
+				best = e->id;
+				*away = d;
+			}
+	}
+	return best;
+}
+
 /*
  * cook_named:
  *
@@ -1671,7 +1703,11 @@ follow(
 	{
 		static const gchar *const people[] = { "human", "trader_*", NULL };
 		gdouble far = 0.0;
-		guint who = (hypot(x - c->pos[0], z - c->pos[2]) < 8.0) ? nearest_of(c, people, 9.0, &far) : 0;
+		guint who = 0;
+
+		/* (the one at the marker, not a customer who stands nearer) */
+		if (hypot(x - c->pos[0], z - c->pos[2]) < 8.0)
+			who = nearest_to(c, people, x, z, 6.0, &far);
 
 		if (who != 0 && !resting(b, "meet"))
 		{

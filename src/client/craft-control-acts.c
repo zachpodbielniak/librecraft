@@ -670,9 +670,9 @@ ready_tool(
 	}
 	if (best >= 0 && (guint)best != c->selected)
 		craft_input_hold(KEY_ONE + best, 0.0);
-	if (job->then != NULL || c->grid_on)
+	if (job->then != NULL || c->grid_on || job->then_failed)
 		return FALSE;
-	/* (three times as quick at least: it takes a second or two to fetch) */
+	/* (it takes two seconds to fetch: it has to save more than that) */
 	for (i = 9; i < CRAFT_CLIENT_INV_SLOTS; i++)
 	{
 		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
@@ -681,7 +681,7 @@ ready_tool(
 		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
 			continue;
 		t = craft_material_table_break_time(c->materials, block, def);
-		if (t >= 0.0 && (now < 0.0 || t < now * 0.33))
+		if (t >= 0.0 && (now < 0.0 || (now - t > 2.5 && t < now * 0.5)))
 		{
 			now = t;
 			fetch = def;
@@ -690,11 +690,25 @@ ready_tool(
 	if (fetch == NULL)
 		return FALSE;
 	craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+	/* into a place without a tool: pickaxe and shovel pushed each other out */
+	for (i = 0; i < 9; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[(c->selected + i) % 9])
+		                          ? NULL : craft_item_registry_get(c->items, c->inv[(c->selected + i) % 9].item);
+
+		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
+		{
+			if (i > 0)
+				craft_input_hold(KEY_ONE + (gint)((c->selected + i) % 9), 0.0);
+			break;
+		}
+	}
 	job->then = job->step;
 	job->then_what = g_steal_pointer(&job->what);
 	job->then_phase = job->phase;
 	job->then_tries = job->tries;
 	job->then_midway = TRUE;
+	job->fetches = step_hold;
 	job->phase = 0;
 	job->tries = 0;
 	job->timer = 0.0;

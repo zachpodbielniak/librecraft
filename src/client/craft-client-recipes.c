@@ -332,12 +332,13 @@ can_make_now(
 			if (p->name[0] == '#')
 			{
 				GPtrArray *m = craft_recipe_index_tag_members(self->recipe_index, p->name);
-				guint best = 0;
+				guint64 all = 0;
 				guint j;
 
+				/* (0.97) two oak and a birch log are three logs */
 				for (j = 0; m != NULL && j < m->len; j++)
-					best = MAX(best, GPOINTER_TO_UINT(g_hash_table_lookup(have, g_ptr_array_index(m, j))));
-				ok = best >= p->count;
+					all += GPOINTER_TO_UINT(g_hash_table_lookup(have, g_ptr_array_index(m, j)));
+				ok = all >= p->count;
 			}
 			else
 				ok = GPOINTER_TO_UINT(g_hash_table_lookup(have, p->name)) >= p->count;
@@ -1890,7 +1891,7 @@ craft_client_recipes_draw(
  *
  * Asks the server to fill the grid (#CRAFT_PACKET_RECIPE_FILL): the cells
  * as the grid lays them out, a tag cell as the member the player has most
- * of.  The book closes so the grid and its output show.
+ * of, or several where one is not enough.  The book closes so the grid and its output show.
  */
 void
 craft_client_recipes_fill(
@@ -1898,6 +1899,7 @@ craft_client_recipes_fill(
 	const CraftRecipeEntry *e,
 	gboolean                all
 ){
+	g_autoptr(GHashTable) taken = g_hash_table_new(g_str_hash, g_str_equal); /* a tag's member → cells it is in */
 	GVariantBuilder b;
 	guint gs = MAX(self->grid_size, 2u);
 	guint r;
@@ -1926,20 +1928,37 @@ craft_client_recipes_fill(
 					flat_k++;
 				}
 			}
-			/* a tag: the member the player has most of */
+			/* a tag: the member the player has most of, and where that is not
+			 * enough for all its cells what is left of the others (0.97): two
+			 * oak and two birch logs made no campfire of three */
 			if (name[0] == '#')
 			{
 				GPtrArray *m = craft_recipe_index_tag_members(self->recipe_index, name);
+				guint wants = 0;
 				guint best = 0;
 				guint k;
 
+				for (k = 0; k < e->inputs->len; k++)
+				{
+					const CraftRecipePart *p = g_ptr_array_index(e->inputs, k);
+
+					wants += (g_strcmp0(p->name, name) == 0) ? p->count : 0;
+				}
 				name = (m != NULL && m->len > 0) ? g_ptr_array_index(m, 0) : "";
 				for (k = 0; m != NULL && k < m->len; k++)
-					if (have_count(self, g_ptr_array_index(m, k)) > best)
+				{
+					const gchar *one = g_ptr_array_index(m, k);
+					guint has = have_count(self, one);
+					guint used = GPOINTER_TO_UINT(g_hash_table_lookup(taken, one));
+					guint left = (has >= wants) ? has : (has > used) ? has - used : 0;
+
+					if (left > best)
 					{
-						best = have_count(self, g_ptr_array_index(m, k));
-						name = g_ptr_array_index(m, k);
+						best = left;
+						name = one;
 					}
+				}
+				g_hash_table_insert(taken, (gpointer)name, GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(taken, name)) + 1));
 			}
 			g_variant_builder_add(&b, "s", name);
 		}

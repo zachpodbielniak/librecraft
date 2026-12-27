@@ -510,6 +510,29 @@ test_plan_tags_locks_tools(void)
 	g_assert_cmpstr(lathe->tool, ==, "chisel");
 	g_assert_cmpfloat(lathe->seconds, ==, 4.0);
 	g_assert_true(craft_recipe_index_locked_by(idx, "peg", NULL, NULL));
+	/* (0.97) two of one wood and two of the other are four of wood: six are
+	 * wanted, two are missing, and four are enough for two rods */
+	g_hash_table_insert(have, "birch", GUINT_TO_POINTER(2));
+	g_hash_table_insert(have, "pine", GUINT_TO_POINTER(2));
+	{
+		g_autoptr(CraftRecipePlan) six = craft_recipe_index_plan(idx, "rod", 3, have, NULL, NULL);
+		g_autoptr(CraftRecipePlan) four = craft_recipe_index_plan(idx, "rod", 2, have, NULL, NULL);
+		guint missing = 0;
+		guint i;
+
+		for (i = 0; i < six->raw->len; i++)
+		{
+			const CraftRecipePlanRaw *r = g_ptr_array_index(six->raw, i);
+
+			missing += r->need - r->have;
+		}
+		g_assert_cmpuint(missing, ==, 2);
+		g_assert_false(step_of(six, "rod")->ready);
+		g_assert_true(step_of(four, "rod")->ready);
+		for (i = 0; i < four->raw->len; i++)
+			g_assert_cmpuint(((CraftRecipePlanRaw *)g_ptr_array_index(four->raw, i))->need, ==,
+			                 ((CraftRecipePlanRaw *)g_ptr_array_index(four->raw, i))->have);
+	}
 	remove_dir(dir);
 }
 

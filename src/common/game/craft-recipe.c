@@ -12,8 +12,9 @@
  * Recipe files may name a tag instead of an item: `#planks` is any item
  * data/tags.yaml lists under `planks`.  The loader expands a recipe with
  * tags into one recipe per member (per combination when it names several
- * tags), so every cell of one key letter takes the same member: four oak
- * planks or four spruce planks make a crafting table, a mix does not.
+ * tags).  A mix of members counts too (0.97) where every one of them would
+ * make the same thing: two oak and two spruce planks are a crafting table.
+ * Where what comes out goes by the member, all of them have to be the same.
  */
 
 #include "librecraft.h"
@@ -315,6 +316,8 @@ struct _CraftRecipeBook
 {
 	GObject    parent_instance;
 	GPtrArray *recipes;   /* (element-type CraftRecipe) */
+	GPtrArray *mixes;     /* (element-type GArray): the items of each tag a recipe names, as guint16 */
+	GHashTable *mixed;    /* a set: the names of those tags */
 };
 
 G_DEFINE_FINAL_TYPE(CraftRecipeBook, craft_recipe_book, G_TYPE_OBJECT)
@@ -324,6 +327,8 @@ craft_recipe_book_finalize(
 	GObject *object
 ){
 	g_ptr_array_unref(CRAFT_RECIPE_BOOK(object)->recipes);
+	g_ptr_array_unref(CRAFT_RECIPE_BOOK(object)->mixes);
+	g_hash_table_unref(CRAFT_RECIPE_BOOK(object)->mixed);
 	G_OBJECT_CLASS(craft_recipe_book_parent_class)->finalize(object);
 }
 
@@ -339,6 +344,8 @@ craft_recipe_book_init(
 	CraftRecipeBook *self
 ){
 	self->recipes = g_ptr_array_new_with_free_func(g_object_unref);
+	self->mixes = g_ptr_array_new_with_free_func((GDestroyNotify)g_array_unref);
+	self->mixed = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 }
 
 /**
@@ -381,16 +388,9 @@ craft_recipe_book_get_count(
 	return self->recipes->len;
 }
 
-/**
- * craft_recipe_book_find:
- * @self: a book
- * @grid: (array): @width x @width stacks
- * @width: 2 or 3
- *
- * Returns: (transfer none) (nullable): the first recipe @grid makes
- */
-CraftRecipe *
-craft_recipe_book_find(
+/* the recipe the grid makes just as it lies there */
+static CraftRecipe *
+find_exact(
 	CraftRecipeBook      *self,
 	const CraftItemStack *grid,
 	guint                 width
@@ -398,7 +398,6 @@ craft_recipe_book_find(
 	CraftRecipe *loose = NULL;
 	guint i;
 
-	g_return_val_if_fail(CRAFT_IS_RECIPE_BOOK(self), NULL);
 	/* (0.97) a pattern somebody laid out is meant before one that takes the
 	 * same things anyhow: three copper in a row are a DC wire, not a cable */
 	for (i = 0; i < self->recipes->len; i++)
@@ -413,6 +412,77 @@ craft_recipe_book_find(
 			loose = r;
 	}
 	return loose;
+}
+
+/**
+ * craft_recipe_book_find:
+ * @self: a book
+ * @grid: (array): @width x @width stacks
+ * @width: 2 or 3
+ *
+ * Returns: (transfer none) (nullable): the first recipe @grid makes
+ */
+CraftRecipe *
+craft_recipe_book_find(
+	CraftRecipeBook      *self,
+	const CraftItemStack *grid,
+	guint                 width
+){
+	CraftRecipe *r;
+	guint n = width * width;
+	guint t;
+	guint i;
+	guint k;
+
+	g_return_val_if_fail(CRAFT_IS_RECIPE_BOOK(self), NULL);
+	g_return_val_if_fail(width <= 3, NULL);
+	r = find_exact(self, grid, width);
+	/* (0.97) several kinds of one tag: as if they were all of one kind, when
+	 * it makes the same thing whichever of them that is */
+	for (t = 0; r == NULL && t < self->mixes->len; t++)
+	{
+		const GArray *ids = g_ptr_array_index(self->mixes, t);
+		gboolean of_it[9] = { FALSE };
+		guint16 kinds[9];
+		guint n_kinds = 0;
+		CraftItemStack made = { 0, 0, 0, 0 };
+
+		for (i = 0; i < n; i++)
+		{
+			for (k = 0; k < ids->len && !of_it[i] && !craft_item_stack_is_empty(&grid[i]); k++)
+				of_it[i] = g_array_index(ids, guint16, k) == grid[i].item;
+			if (!of_it[i])
+				continue;
+			for (k = 0; k < n_kinds && kinds[k] != grid[i].item; k++)
+				;
+			if (k == n_kinds)
+				kinds[n_kinds++] = grid[i].item;
+		}
+		if (n_kinds < 2)
+			continue;
+		for (k = 0; k < n_kinds; k++)
+		{
+			CraftItemStack as[9];
+			CraftItemStack out = { 0, 0, 0, 0 };
+			CraftRecipe *one;
+
+			memcpy(as, grid, sizeof(CraftItemStack) * n);
+			for (i = 0; i < n; i++)
+				if (of_it[i])
+					as[i].item = kinds[k];
+			one = find_exact(self, as, width);
+			if (one == NULL)
+				break;
+			craft_recipe_get_result(one, &out);
+			if (k > 0 && (out.item != made.item || out.count != made.count))
+				break;
+			made = out;
+			r = one;
+		}
+		if (k < n_kinds)
+			r = NULL;
+	}
+	return r;
 }
 
 /*
@@ -602,6 +672,20 @@ add_expanded(
 		g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: unknown tag \"#%s\" (data/tags.yaml)", path, tag);
 		return FALSE;
 	}
+	/* (what may lie mixed in a grid, craft_recipe_book_find()) */
+	if (g_hash_table_add(book->mixed, g_strdup(tag)))
+	{
+		GArray *ids = g_array_new(FALSE, FALSE, sizeof(guint16));
+
+		for (i = 0; i < members->len; i++)
+		{
+			guint16 id = craft_item_registry_lookup(items, g_ptr_array_index(members, i));
+
+			if (id != CRAFT_ITEM_NONE)
+				g_array_append_val(ids, id);
+		}
+		g_ptr_array_add(book->mixes, ids);
+	}
 	for (i = 0; i < members->len; i++)
 	{
 		gboolean ok;
@@ -703,6 +787,7 @@ craft_recipe_book_load(
 	tags = craft_item_tags_load(items, data_dir, error);
 	if (tags == NULL)
 		return NULL;
+
 	dir = g_dir_open(dir_path, 0, NULL);
 	if (dir == NULL)
 		return g_steal_pointer(&self);

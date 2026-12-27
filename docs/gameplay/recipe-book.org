@@ -44,7 +44,7 @@ Nobody should have to remember a recipe, or the recipe for the parts of a recipe
   | filling | an empty canister and 1000 mB of the fluid, at a tank or a fuel pump |
   | a source | where it comes from: an ore's heights and biomes, a block that drops it, a crop, a trader and its price |
 - *Used in* lists everything the item goes into.
-- *Click any slot* to open that item. Tag slots (/Any planks/) cycle through what fits once a second; clicking opens the one shown.
+- *Click any slot* to open that item. Tag slots (/Any planks/) cycle through what fits once a second; clicking opens the one shown. What such a slot takes may be mixed (0.97): two oak and a birch log are three logs, in the grid, in /Fill grid/ and in the tracker's count. Only where the kind decides what comes out do they all have to be the same.
 - A small square in the corner of each ingredient is *green* when you have enough of it for that card and *red* when you are short.
 - A *locked* item says which research unlocks it, with a button that opens the tech tree.
 - *Fill grid*: on a crafting recipe, with your inventory or a crafting table open, this moves the ingredients from your inventory into the grid for you. Shift-click fills it as many times as your inventory allows. The book closes so you can take the result. Recipes that fit in 2 x 2 fill the inventory's own grid; larger ones need a table.

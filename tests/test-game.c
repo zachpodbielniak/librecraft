@@ -463,7 +463,7 @@ test_recipes(
 		fill(grid, 9, ids);
 		g_assert_null(craft_recipe_book_find(g->recipes, grid, 3));
 	}
-	/* tags (0.15): any one kind of planks makes a table, a mix does not */
+	/* tags (0.15): any kind of planks makes a table */
 	{
 		guint16 B = ID("birch_planks");
 		guint16 J = ID("jungle_planks");
@@ -475,8 +475,35 @@ test_recipes(
 		g_assert_nonnull(r);
 		craft_recipe_get_result(r, &out);
 		g_assert_cmpuint(out.item, ==, ID("crafting_table"));
+		/* (0.97) a mix too, as it makes the same whichever they were */
+		fill(grid, 4, mixed);
+		r = craft_recipe_book_find(g->recipes, grid, 2);
+		g_assert_nonnull(r);
+		craft_recipe_get_result(r, &out);
+		g_assert_cmpuint(out.item, ==, ID("crafting_table"));
+		/* not with something else among them */
+		mixed[3] = ID("dirt");
 		fill(grid, 4, mixed);
 		g_assert_null(craft_recipe_book_find(g->recipes, grid, 2));
+		/* nor where what comes out goes by the wood: two of one make one
+		 * thing, two of the other another, one of each nothing */
+		{
+			guint16 bb[2] = { B, B };
+			guint16 jj[2] = { J, J };
+			guint16 row[4] = { B, B, 0, 0 };
+			guint16 bj[4] = { B, J, 0, 0 };
+			g_autoptr(CraftRecipe) one = craft_shaped_recipe_new(2, 1, bb);
+			g_autoptr(CraftRecipe) two = craft_shaped_recipe_new(2, 1, jj);
+
+			craft_recipe_set_result(one, ID("dirt"), 1);
+			craft_recipe_set_result(two, ID("stone"), 1);
+			craft_recipe_book_add(g->recipes, one);
+			craft_recipe_book_add(g->recipes, two);
+			fill(grid, 4, row);
+			g_assert_nonnull(craft_recipe_book_find(g->recipes, grid, 2));
+			fill(grid, 4, bj);
+			g_assert_null(craft_recipe_book_find(g->recipes, grid, 2));
+		}
 	}
 	/* bronze: three copper and a tin, in any order */
 	{

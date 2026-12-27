@@ -1842,6 +1842,7 @@ typedef struct
 	GHashTable       *depth;    /* name → GUINT_TO_POINTER(depth + 1) */
 	GHashTable       *stack;    /* names being resolved (cycle guard) */
 	GHashTable       *tag_pick; /* #tag → member */
+	GHashTable       *lent;     /* name → how many of it stand in for another member of a tag */
 	guint             level;    /* how deep choose() is now */
 	guint             work;     /* recipes weighed so far */
 } Planner;
@@ -1893,6 +1894,49 @@ resolve_tag(
 		pick = g_ptr_array_index(members, 0);
 	g_hash_table_insert(p->tag_pick, (gpointer)name, (gpointer)pick);
 	return pick;
+}
+
+/*
+ * from_the_others:
+ *
+ * A tag takes any of its members together (0.97): two oak and a birch log are
+ * three logs.  What the picked member falls short of @count is taken from
+ * what the player has of the others and needs for nothing else so far.
+ *
+ * Returns: how many of @count are still asked of the picked member
+ */
+static guint64
+from_the_others(
+	Planner     *p,
+	GHashTable  *need,
+	const gchar *tag,
+	const gchar *picked,
+	guint64      count
+){
+	GPtrArray *members = (tag[0] == '#') ? craft_recipe_index_tag_members(p->index, tag) : NULL;
+	guint own = have_of(p, picked);
+	guint spoken = GPOINTER_TO_UINT(g_hash_table_lookup(need, picked)) + GPOINTER_TO_UINT(g_hash_table_lookup(p->lent, picked));
+	guint64 short_of = (own > spoken) ? ((count > own - spoken) ? count - (own - spoken) : 0) : count;
+	guint i;
+
+	for (i = 0; members != NULL && i < members->len && short_of > 0; i++)
+	{
+		const gchar *other = g_ptr_array_index(members, i);
+		guint has = have_of(p, other);
+		guint out;
+		guint take;
+
+		if (has == 0 || g_strcmp0(other, picked) == 0)
+			continue;
+		out = GPOINTER_TO_UINT(g_hash_table_lookup(need, other)) + GPOINTER_TO_UINT(g_hash_table_lookup(p->lent, other));
+		if (out >= has)
+			continue;
+		take = (guint)MIN((guint64)(has - out), short_of);
+		g_hash_table_insert(p->lent, (gpointer)other, GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(p->lent, other)) + take));
+		short_of -= take;
+		count -= take;
+	}
+	return count;
 }
 
 /* how many of @name one run of @e makes */
@@ -2142,6 +2186,7 @@ craft_recipe_index_plan(
 	p.depth = g_hash_table_new(g_str_hash, g_str_equal);
 	p.stack = g_hash_table_new(g_str_hash, g_str_equal);
 	p.tag_pick = g_hash_table_new(g_str_hash, g_str_equal);
+	p.lent = g_hash_table_new(g_str_hash, g_str_equal);
 
 	plan = g_new0(CraftRecipePlan, 1);
 	plan->goal = g_strdup(goal);
@@ -2163,7 +2208,8 @@ craft_recipe_index_plan(
 		const gchar *name = g_ptr_array_index(post, i);
 		const CraftRecipeEntry *e = g_hash_table_lookup(p.chosen, name);
 		guint n = GPOINTER_TO_UINT(g_hash_table_lookup(need, name));
-		guint own = have_of(&p, name);
+		guint lent = GPOINTER_TO_UINT(g_hash_table_lookup(p.lent, name));
+		guint own = have_of(&p, name) - MIN(lent, have_of(&p, name));
 		guint use = MIN(own, n);
 		guint rest = n - use;
 
@@ -2195,7 +2241,8 @@ craft_recipe_index_plan(
 				const CraftRecipePart *in = g_ptr_array_index(e->inputs, k);
 				const gchar *iname = resolve_tag(&p, in->name);
 
-				guint64 more = (guint64)in->count * s->runs + GPOINTER_TO_UINT(g_hash_table_lookup(need, iname));
+				guint64 more = from_the_others(&p, need, in->name, iname, (guint64)in->count * s->runs) +
+				               GPOINTER_TO_UINT(g_hash_table_lookup(need, iname));
 
 				/* saturating: hostile counts never wrap into "nothing needed" */
 				g_hash_table_insert(need, (gpointer)iname, GUINT_TO_POINTER((guint)MIN(more, (guint64)G_MAXUINT)));
@@ -2225,7 +2272,13 @@ craft_recipe_index_plan(
 		{
 			const CraftRecipePart *in = g_ptr_array_index(s->entry->inputs, j);
 
-			if ((guint64)have_of(&p, resolve_tag(&p, in->name)) < (guint64)in->count * s->runs)
+			GPtrArray *members = (in->name[0] == '#') ? craft_recipe_index_tag_members(self, in->name) : NULL;
+			guint64 has = (members == NULL) ? have_of(&p, resolve_tag(&p, in->name)) : 0;
+			guint m;
+
+			for (m = 0; members != NULL && m < members->len; m++)
+				has += have_of(&p, g_ptr_array_index(members, m));
+			if (has < (guint64)in->count * s->runs)
 				s->ready = FALSE;
 		}
 		if (s->entry->tool[0] != '\0' && have_of(&p, s->entry->tool) == 0)
@@ -2237,5 +2290,6 @@ craft_recipe_index_plan(
 	g_hash_table_unref(p.depth);
 	g_hash_table_unref(p.stack);
 	g_hash_table_unref(p.tag_pick);
+	g_hash_table_unref(p.lent);
 	return plan;
 }

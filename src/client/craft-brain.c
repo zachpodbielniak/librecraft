@@ -629,7 +629,7 @@ surplus(
 
 	/* (rubble by the stack, before a gun or a coat goes, 0.97) */
 	{
-		static const gchar *const rubble[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sand", NULL };
+		static const gchar *const rubble[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sandstone", "sand", NULL };
 
 		for (k = 0; rubble[k] != NULL; k++)
 		{
@@ -649,10 +649,12 @@ surplus(
 
 		if (def == NULL || g_strcmp0(def->name, wanted) == 0)
 			continue;
-		if (g_strv_contains(junk, def->name))
+		/* (paper is what books and boards are made of, where one builds) */
+		if (g_strv_contains(junk, def->name) && (c->grid_on || strcmp(def->name, "paper") != 0))
 			return def;
-		/* the second pistol */
-		for (k = 0; def->max_stack == 1 && k < i; k++)
+		/* the second pistol (of what wears out: a second ember heart was thrown
+		 * away as one, and every rocket takes one) */
+		for (k = 0; def->max_stack == 1 && def->durability > 0 && k < i; k++)
 			if (c->inv[k].item == c->inv[i].item)
 				return def;
 		/* (what there is most of) */

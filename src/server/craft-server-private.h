@@ -1801,6 +1801,8 @@ gchar       *craft_grid_inv_wear             (CraftServer       *self,
 void         craft_grid_inv_open_case        (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               slot);
+void         craft_grid_inv_tidy             (CraftServer       *self,
+                                              CraftSession      *s);
 void         craft_player_throw              (CraftServer          *self,
                                               CraftTickRegion      *region,
                                               CraftSession         *s,

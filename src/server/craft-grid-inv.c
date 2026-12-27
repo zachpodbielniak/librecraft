@@ -296,6 +296,172 @@ find_room(
 	return space_for(self, s, craft_inventory_get(s->inventory, i), &s->place[i]);
 }
 
+/* one loose stack on its way to a new place */
+typedef struct
+{
+	guint          slot;
+	CraftGridSize  size;
+	guint16        item;
+	CraftGridPlace at;
+} Loose;
+
+/* the biggest first, then the longest; what is the same lies together */
+static gint
+bigger_first(
+	gconstpointer a,
+	gconstpointer b
+){
+	const Loose *p = a;
+	const Loose *q = b;
+	guint ap = (guint)p->size.w * p->size.h;
+	guint aq = (guint)q->size.w * q->size.h;
+
+	if (ap != aq)
+		return (ap > aq) ? -1 : 1;
+	if (MAX(p->size.w, p->size.h) != MAX(q->size.w, q->size.h))
+		return (MAX(p->size.w, p->size.h) > MAX(q->size.w, q->size.h)) ? -1 : 1;
+	if (p->item != q->item)
+		return (p->item < q->item) ? -1 : 1;
+	return (p->slot < q->slot) ? -1 : 1;
+}
+
+/*
+ * repack:
+ *
+ * Lays everything in the pockets, the rig and the backpack out anew, the
+ * biggest first (0.97): six free cells here and there are no place for a
+ * pickaxe, side by side they are.  @extra is a slot with no place yet that
+ * has to go in as well, or -1.  The secure container is left as it is: what
+ * is in there was chosen.  Nothing changes unless all of it fits.
+ *
+ * Returns: whether it did
+ */
+static gboolean
+repack(
+	CraftServer  *self,
+	CraftSession *s,
+	gint          extra
+){
+	static const guint order[] = { CRAFT_GRID_AT_BACKPACK, CRAFT_GRID_AT_RIG, CRAFT_GRID_AT_POCKETS };
+	Loose all[CRAFT_GRID_PLAYER_SLOTS];
+	CraftGridItem placed[G_N_ELEMENTS(order)][CRAFT_GRID_PLAYER_SLOTS];
+	guint n_placed[G_N_ELEMENTS(order)] = { 0, 0, 0 };
+	guint n = 0;
+	guint i;
+	guint k;
+
+	for (i = CRAFT_GRID_WEAPON_SLOTS; i < craft_inventory_get_size(s->inventory) && n < G_N_ELEMENTS(all); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+		guint w = s->place[i].where;
+
+		if (craft_item_stack_is_empty(st) ||
+		    ((gint)i != extra && w != CRAFT_GRID_AT_POCKETS && w != CRAFT_GRID_AT_RIG && w != CRAFT_GRID_AT_BACKPACK))
+			continue;
+		if ((gint)i == extra)
+		{
+			const CraftGearContainer *inner = craft_gear_table_container(self->gear, st->item);
+
+			/* (as space_for(): a full bag is not folded into a grid) */
+			if (inner != NULL && inner->kind != CRAFT_GEAR_KIND_CASE && store_has(self, st->data))
+				return FALSE;
+		}
+		all[n].slot = i;
+		all[n].item = st->item;
+		all[n].size = craft_gear_table_size_of(self->gear, st->item);
+		memset(&all[n].at, 0, sizeof(all[n].at));
+		n++;
+	}
+	qsort(all, n, sizeof(Loose), bigger_first);
+	for (i = 0; i < n; i++)
+	{
+		gboolean found = FALSE;
+
+		/* small things into the pockets, so that the bags keep their room */
+		for (k = 0; k < G_N_ELEMENTS(order) && !found; k++)
+		{
+			guint o = (all[i].size.w * all[i].size.h == 1) ? (guint)G_N_ELEMENTS(order) - 1 - k : k;
+			const CraftGearContainer *c = container_of(self, s, order[o]);
+			CraftGridItem *p;
+			guint g;
+			guint x;
+			guint y;
+			gboolean rot;
+
+			if (c == NULL || !craft_gear_table_accepts(self->gear, c, all[i].item) ||
+			    !craft_grid_find_space(c, placed[o], n_placed[o], all[i].size, &g, &x, &y, &rot))
+				continue;
+			p = &placed[o][n_placed[o]++];
+			p->stack = *craft_inventory_get(s->inventory, all[i].slot);
+			p->size = all[i].size;
+			p->grid = g;
+			p->x = x;
+			p->y = y;
+			p->rotated = rot;
+			all[i].at.where = (guint8)order[o];
+			all[i].at.grid = (guint8)g;
+			all[i].at.x = (guint8)x;
+			all[i].at.y = (guint8)y;
+			all[i].at.rotated = rot;
+			found = TRUE;
+		}
+		if (!found)
+			return FALSE;
+	}
+	for (i = 0; i < n; i++)
+		s->place[all[i].slot] = all[i].at;
+	return TRUE;
+}
+
+/**
+ * craft_grid_inv_tidy: (skip)
+ * @self: the server
+ * @s: a player
+ *
+ * GRID_OPEN with CRAFT_GRID_TIDY: half stacks of the same go together, and
+ * everything in the pockets, the rig and the backpack moves up (0.97).  The
+ * quick slots stay what they are bound to.
+ */
+void
+craft_grid_inv_tidy(
+	CraftServer  *self,
+	CraftSession *s
+){
+	guint size;
+	guint i;
+	guint k;
+
+	if (!grid_on(s))
+		return;
+	size = craft_inventory_get_size(s->inventory);
+	for (i = CRAFT_GRID_WEAPON_SLOTS; i < size; i++)
+	{
+		CraftItemStack to = *craft_inventory_get(s->inventory, i);
+		const CraftItemDef *def = craft_item_stack_is_empty(&to) ? NULL : craft_item_registry_get(self->items, to.item);
+
+		if (def == NULL || s->place[i].where == CRAFT_GRID_AT_SECURE)
+			continue;
+		for (k = MAX(i + 1, CRAFT_GRID_FIRST_LOOSE); k < size && to.count < def->max_stack; k++)
+		{
+			CraftItemStack from = *craft_inventory_get(s->inventory, k);
+			guint n;
+
+			if (craft_item_stack_is_empty(&from) || from.item != to.item || from.data != to.data || from.damage != to.damage ||
+			    s->place[k].where == CRAFT_GRID_AT_SECURE)
+				continue;
+			n = MIN((guint)from.count, (guint)def->max_stack - to.count);
+			to.count = (guint16)(to.count + n);
+			from.count = (guint16)(from.count - n);
+			craft_inventory_set(s->inventory, i, &to);
+			craft_inventory_set(s->inventory, k, (from.count > 0) ? &from : NULL);
+			if (from.count == 0)
+				memset(&s->place[k], 0, sizeof(s->place[k]));
+		}
+	}
+	(void)repack(self, s, -1);
+	s->inv_dirty = TRUE;
+}
+
 /**
  * craft_grid_inv_has_room: (skip)
  * @self: the server
@@ -498,7 +664,7 @@ craft_grid_inv_reconcile(
 		if (craft_item_stack_is_empty(st) || s->place[i].where != CRAFT_GRID_AT_NONE)
 			continue;
 		moved = TRUE;
-		if (find_room(self, s, i))
+		if (find_room(self, s, i) || repack(self, s, (gint)i))
 			continue;
 		if (region != NULL)
 		{

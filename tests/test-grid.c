@@ -717,6 +717,70 @@ test_thrown_stays(
 }
 
 /*
+ * free cells here and there are made one place (0.97): by T, which also puts
+ * half stacks together, and by itself before something falls at one's feet
+ */
+static void
+test_tidy(
+	World         *w,
+	gconstpointer  data
+){
+	static const gchar *const small[] = { "dirt", "cobblestone", "stick", "coal" };
+	Bot *b = w->bot;
+	guint stacks = 0;
+	guint i;
+
+	(void)data;
+	on_cursor(w, "daypack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	/* the pockets are full */
+	for (i = 0; i < G_N_ELEMENTS(small); i++)
+	{
+		g_autofree gchar *give = g_strdup_printf("/give Hero %s 1", small[i]);
+
+		command(w, give);
+		BOT_WAIT(b, bot_count(b, ITEM(small[i])) == 1);
+	}
+	/* 1. T: two half stacks are one */
+	on_cursor(w, "glass", 3);
+	put(b, AT_BACKPACK, 0, 1, 1, FALSE);
+	on_cursor(w, "glass", 2);
+	put(b, AT_BACKPACK, 0, 2, 2, FALSE);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
+	{
+		guint before = b->inv_updates;
+
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_OPEN, "(i)", CRAFT_GRID_TIDY));
+		BOT_WAIT(b, b->inv_updates > before);
+	}
+	for (i = 0; i < G_N_ELEMENTS(b->inv); i++)
+		stacks += (b->inv[i].item == ITEM("glass") && b->inv[i].count > 0) ? 1 : 0;
+	g_assert_cmpuint(stacks, ==, 1);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
+	/* 2. two single things in the middle of a pack of four by four leave no
+	 * room for a pickaxe, two by three, though fourteen cells are free */
+	take(b, (guint)slot_with(b, ITEM("glass")), 0);
+	put(b, AT_BACKPACK, 0, 1, 1, FALSE);
+	on_cursor(w, "torch", 2);
+	put(b, AT_BACKPACK, 0, 2, 2, FALSE);
+	command(w, "/give Hero wooden_pickaxe 1");
+	BOT_WAIT(b, bot_count(b, ITEM("wooden_pickaxe")) == 1);
+	command(w, "/give Hero iron_pickaxe 1");
+	BOT_WAIT(b, bot_count(b, ITEM("iron_pickaxe")) == 1);
+	bot_pump(b, 500);
+	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
+	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 2);
+	/* 3. and what really has no room falls, as before */
+	for (i = 0; i < 4; i++)
+		command(w, "/give Hero iron_pickaxe 1");
+	BOT_WAIT(b, bot_count_kind(b, "item") >= 1);
+	g_assert_cmpuint(bot_count(b, ITEM("iron_pickaxe")), <=, 3);
+	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
+}
+
+/*
  * who comes back with a rig on (a respawn kit's) finds what was in the one
  * they died with laid out on their body (0.97): it was hidden in there, and
  * could not be had
@@ -780,6 +844,7 @@ main(
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
 	g_test_add("/grid/thrown-stays", World, NULL, world_setup, test_thrown_stays, world_teardown);
+	g_test_add("/grid/tidy", World, NULL, world_setup, test_tidy, world_teardown);
 	g_test_add("/grid/body-laid-out", World, NULL, world_setup, test_body_laid_out, world_teardown);
 	return g_test_run();
 }

@@ -494,7 +494,7 @@ craft_client_grid_draw(
 		                 x0, self->height - 12 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
 	else
 	{
-		draw_text_shadow("click: take / put   right: half   R: turn", x0, self->height - 24 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+		draw_text_shadow("click: take / put   right: half   R: turn   T: tidy up", x0, self->height - 24 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
 		draw_text_shadow("5-9: quick slot   right-click a case: open", x0, self->height - 15 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
 	}
 	*right = x0 + panel_w + 10 * scale;
@@ -512,6 +512,9 @@ craft_client_grid_draw(
 	/* 5. keys and clicks */
 	if (craft_ui_key_pressed(KEY_R) || craft_ui_nav_pressed(CRAFT_PAD_NAV_TURN))
 		self->grid_rot = !self->grid_rot;
+	/* (not while a stack hangs on the cursor: it might lose its place) */
+	if (craft_ui_key_pressed(KEY_T) && craft_item_stack_is_empty(&self->cursor))
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_OPEN, "(i)", CRAFT_GRID_TIDY));
 	if (hv.item_slot >= (gint)QUICK_FIRST)
 	{
 		gint k;

@@ -35,6 +35,14 @@ G_BEGIN_DECLS
 #define CRAFT_PROTOCOL_VERSION (42)
 
 /**
+ * CRAFT_GRID_TIDY:
+ *
+ * In GRID_OPEN, instead of a case's slot: tidy the grids up (0.97).  A server
+ * that does not know it closes the open case and does nothing else.
+ */
+#define CRAFT_GRID_TIDY (-2)
+
+/**
  * CRAFT_PACKET_HEADER_SIZE:
  *
  * Bytes before a packet's body: length, type and flags.

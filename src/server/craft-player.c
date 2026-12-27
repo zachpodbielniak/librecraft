@@ -3280,7 +3280,10 @@ craft_player_handle(
 			gint slot;
 
 			g_variant_get(body, "(i)", &slot);
-			craft_grid_inv_open_case(self, s, slot);
+			if (slot == CRAFT_GRID_TIDY)
+				craft_grid_inv_tidy(self, s);
+			else
+				craft_grid_inv_open_case(self, s, slot);
 			return TRUE;
 		}
 	case CRAFT_PACKET_CLOSE_WINDOW:

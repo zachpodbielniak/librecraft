@@ -349,7 +349,7 @@ craft_computer_queue_event(
 	GVariant      *event
 );
 
-void
+gboolean
 craft_computer_input(
 	CraftComputer *self,
 	const gchar   *kind,

@@ -853,8 +853,11 @@ tool_run_program(
 		return FALSE;
 	}
 	craft_computer_turn_on(c);
-	craft_computer_input(c, "paste", line);
-	craft_computer_input(c, "key", "enter");
+	if (!craft_computer_input(c, "paste", line) || !craft_computer_input(c, "key", "enter"))
+	{
+		g_string_append(out, "it has no power: nothing was typed");
+		return FALSE;
+	}
 	g_string_append(out, "typed. Read its screen to see what came of it.");
 	return TRUE;
 }

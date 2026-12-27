@@ -434,7 +434,7 @@ first_body(
 			gdouble h;
 
 			e = g_ptr_array_index(ctx->region->entities, i);
-			if (e == CRAFT_ENTITY(self) || craft_entity_is_removed(e) || CRAFT_IS_ITEM_ENTITY(e) || CRAFT_IS_PROJECTILE(e) ||
+			if (e == CRAFT_ENTITY(self) || craft_entity_is_removed(e) || CRAFT_IS_ITEM_ENTITY(e) || CRAFT_IS_PROJECTILE(e) || craft_endgame_is_ember(e) ||
 			    (!self->owner_player && craft_entity_get_id(e) == self->owner))
 				continue;
 			craft_entity_get_position(e, pos);

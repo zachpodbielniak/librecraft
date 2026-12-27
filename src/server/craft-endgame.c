@@ -1322,6 +1322,21 @@ craft_ember_init(
 	craft_entity_set_size(CRAFT_ENTITY(self), 0.2, 0.2);
 }
 
+/**
+ * craft_endgame_is_ember: (skip)
+ * @entity: an entity
+ *
+ * Returns: whether it is one of the Colossus's embers, which shots pass
+ */
+gboolean
+craft_endgame_is_ember(
+	CraftEntity *entity
+){
+	return CRAFT_IS_EMBER(entity);
+}
+
+/* one ember on the ground at (@x, @z), looked for a few blocks up and down
+ * from @y; none where there is no ground (over a pit, inside a hill) */
 static void
 call_ember(
 	CraftServer     *self,
@@ -1331,8 +1346,24 @@ call_ember(
 	gdouble          y,
 	gdouble          z
 ){
-	g_autoptr(CraftEntity) ember = g_object_new(CRAFT_TYPE_EMBER, NULL);
+	g_autoptr(CraftEntity) ember = NULL;
+	gint bx = (gint)floor(x);
+	gint bz = (gint)floor(z);
+	gint by_top = (gint)floor(y) + 3;
+	gint k;
 
+	for (k = 0; k < 8; k++)
+	{
+		guint16 here = lrg_voxel_world_get_voxel(region->world, bx, by_top - k, bz);
+		guint16 under = lrg_voxel_world_get_voxel(region->world, bx, by_top - k - 1, bz);
+
+		if (!lrg_voxel_block_registry_is_collidable(self->registry, here) && lrg_voxel_block_registry_is_collidable(self->registry, under))
+			break;
+	}
+	if (k == 8)
+		return;
+	y = by_top - k;
+	ember = g_object_new(CRAFT_TYPE_EMBER, NULL);
 	CRAFT_EMBER(ember)->by = by;
 	CRAFT_EMBER(ember)->lands[0] = x;
 	CRAFT_EMBER(ember)->lands[1] = y;
@@ -1405,6 +1436,16 @@ set_embers(
 	craft_region_broadcast_block_state(region, at[0], at[1], at[2], altar, glow ? 1 : 0);
 }
 
+/* whether its altar is loaded in its region; one called by a command has none */
+static gboolean
+altar_here(
+	CraftCinderColossus *self,
+	CraftTickRegion     *region
+){
+	return !self->called || lrg_voxel_world_get_chunk(region->world, self->altar[0] >> CRAFT_CHUNK_SHIFT, self->altar[1] >> CRAFT_CHUNK_SHIFT,
+	                                                  self->altar[2] >> CRAFT_CHUNK_SHIFT) != NULL;
+}
+
 static guint
 colossus_phase(
 	CraftEntity *entity
@@ -1425,9 +1466,7 @@ craft_cinder_colossus_tick(
 	gdouble pos[3];
 	guint i;
 
-	if (self->called && !craft_entity_is_removed(entity) &&
-	    lrg_voxel_world_get_chunk(ctx->region->world, self->altar[0] >> CRAFT_CHUNK_SHIFT, self->altar[1] >> CRAFT_CHUNK_SHIFT,
-	                              self->altar[2] >> CRAFT_CHUNK_SHIFT) == NULL)
+	if (!altar_here(self, ctx->region) && !craft_entity_is_removed(entity))
 	{
 		craft_entity_remove(entity);
 		return;
@@ -1530,7 +1569,9 @@ craft_cinder_colossus_hurt(
 	gdouble          amount,
 	guint            attacker
 ){
-	if (CRAFT_CINDER_COLOSSUS(entity)->waking <= 0.0)
+	/* (nor in the moment between its altar's going and its own: it could not
+	 * put the altar out) */
+	if (CRAFT_CINDER_COLOSSUS(entity)->waking <= 0.0 && altar_here(CRAFT_CINDER_COLOSSUS(entity), ctx->region))
 		CRAFT_ENTITY_CLASS(craft_cinder_colossus_parent_class)->hurt(entity, ctx, amount, attacker);
 }
 
@@ -1706,6 +1747,9 @@ craft_endgame_use_altar(
 		craft_region_spawn(self, region, boss);
 		if (glows)
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "The embers in the altar still glow: it rises again."));
+		else
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+			                                              "If it kills you: this altar wakes it again without an effigy, until it has fallen."));
 		set_embers(self, region, here, TRUE);
 		if (!glows && s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{

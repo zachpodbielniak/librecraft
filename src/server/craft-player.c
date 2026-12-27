@@ -2197,15 +2197,20 @@ prospect_ground(
 					continue;
 				for (z = 0; z < CRAFT_CHUNK_SIZE; z += step)
 					for (y = 0; y < CRAFT_CHUNK_SIZE; y += step)
+					{
+						gint dy = cy * CRAFT_CHUNK_SIZE + y - at[1];
+						gint dz = cz * CRAFT_CHUNK_SIZE + z - at[2];
+
+						/* (a whole row at a time is left out) */
+						if (dy > 2 || dy < -deep || dy * dy + dz * dz >= nearest)
+							continue;
 						for (x = 0; x < CRAFT_CHUNK_SIZE; x += step)
 						{
 							gint dx = cx * CRAFT_CHUNK_SIZE + x - at[0];
-							gint dy = cy * CRAFT_CHUNK_SIZE + y - at[1];
-							gint dz = cz * CRAFT_CHUNK_SIZE + z - at[2];
 							gint d = dx * dx + dy * dy + dz * dz;
 							guint16 id;
 
-							if (d >= nearest || dy > 2 || dy < -deep)
+							if (d >= nearest)
 								continue;
 							id = lrg_voxel_chunk_get(chunk, (guint)x, (guint)y, (guint)z);
 							for (i = 0; i < n; i++)
@@ -2217,6 +2222,7 @@ prospect_ground(
 									best[2] = dz;
 								}
 						}
+					}
 			}
 	if (nearest > PROSPECT_NEAR * PROSPECT_NEAR)
 		line = g_strdup_printf("No %s within %d blocks. Walk on and try again.", name, PROSPECT_NEAR);

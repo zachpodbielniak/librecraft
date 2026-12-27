@@ -1537,33 +1537,36 @@ craft_computer_typed_by(
  * @value: (nullable): the character, key or text
  *
  * Input from a player at its terminal.
+ *
+ * Returns: whether it was taken (0.97): without power nobody is there to read
  */
-void
+gboolean
 craft_computer_input(
 	CraftComputer *self,
 	const gchar   *kind,
 	const gchar   *value
 ){
-	g_return_if_fail(CRAFT_IS_COMPUTER(self));
+	g_return_val_if_fail(CRAFT_IS_COMPUTER(self), FALSE);
 	if (g_strcmp0(kind, "reboot") == 0)
 	{
 		craft_computer_shutdown(self, TRUE);
-		return;
+		return TRUE;
 	}
 	if (!self->on)
 	{
 		craft_computer_turn_on(self);
-		return;
+		return TRUE;
 	}
 	/* (0.97) nobody is there to read it: what was typed at a dead screen was
 	 * all done at once when the power came */
 	if (self->unpowered)
-		return;
+		return FALSE;
 	if (g_strcmp0(kind, "terminate") == 0)
 		craft_computer_queue_event(self, g_variant_new_parsed("('terminate', @av [])"));
 	else if ((g_strcmp0(kind, "char") == 0 || g_strcmp0(kind, "key") == 0 || g_strcmp0(kind, "paste") == 0) &&
 	         value != NULL && g_utf8_validate(value, -1, NULL) && strlen(value) <= 4096)
 		craft_computer_queue_event(self, g_variant_new_parsed("(%s, [<%s>])", kind, value));
+	return TRUE;
 }
 
 /**

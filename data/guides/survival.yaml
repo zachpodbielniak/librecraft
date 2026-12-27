@@ -169,26 +169,14 @@ chapters:
         title: Use a computer
         text: "Craft one, place it against a wire and open it with {use}. Type help, or lua, then print(1 + 1). Computers can run machines, robots and doors for you."
         goal: { use: [computer] }
-      - id: robotics
-        title: Research robotics
-        text: "Machining first; then eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
-        goal: { research: [robotics] }
-      - id: robot
-        title: Put a robot to work
-        text: "Make a worker robot, set it down and press {use} on it. A pickaxe goes into the slot marked tool, a chest behind it, and Quarry does the rest."
-        goal: { have: [worker_robot] }
       - id: server_rooms
         title: Research server rooms
         text: "Eight circuit boards and eight copper. It teaches you workstations, racks and the first servers."
         goal: { research: [server_rooms] }
       - id: workstation
         title: Set up a workstation
-        text: "Ten TF of graphics compute, on plain wall power. It is where every datacenter begins."
+        text: "A computer, a monitor, two circuit boards, glass and planks. It has ten TF of graphics compute and runs on plain wall power: every datacenter begins with one."
         goal: { place: [workstation] }
-      - id: network
-        title: Join it to your computer
-        text: "Network cable from one to the other. If this server has AI switched on, type ai info on the computer, then ai and a question: your own racks answer it."
-        goal: { place: [network_cable] }
   # ── (0.97) the rest of the tree: it ended at the workstation ───────────
   - id: industry
     title: Industry
@@ -203,8 +191,20 @@ chapters:
         goal: { research: [chemistry] }
       - id: column
         title: Set up a distillation column
-        text: "With trays stacked on it, it gets more out of crude than the refinery, and natural gas at the top. A cracker turns heavy oil into ethylene, and that is where plastic and rubber begin."
+        text: "With trays stacked on it, it gets more out of crude than the refinery, and natural gas at the top. A cracker turns heavy oil into ethylene, and a chemical plant makes plastic and, with sulfur, rubber of that."
         goal: { place: [distillation_column] }
+      - id: robotics
+        title: Research robotics
+        text: "Eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
+        goal: { research: [robotics] }
+      - id: robot
+        title: Put a robot to work
+        text: "A computer, four servo motors, two battery cells, a radio, and a chassis of steel and rubber. Set it down and press {use} on it: a pickaxe into the slot marked tool, a chest behind it, and Quarry does the rest."
+        goal: { have: [worker_robot] }
+      - id: network
+        title: Join workstation and computer
+        text: "Network cable from one to the other. If this server has AI switched on, type ai info on the computer, then ai and a question: your own racks answer it."
+        goal: { place: [network_cable] }
       - id: heavy-industry
         title: Research heavy industry
         text: "Sixteen steel ingots and eight frac sand, which is sand and gravel. It unlocks the arc furnace and the ore crusher."

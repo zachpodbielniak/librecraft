@@ -1,6 +1,8 @@
 # Logistics (0.28; docs/gameplay/logistics.org): belts, their drive,
 # inserters, sorters, item pipes.
 recipes:
+  # (0.97) belts of leather, before there is rubber
+  - { type: shaped, pattern: ["RRR", "III"], key: { R: leather, I: iron_ingot }, result: conveyor_belt, count: 6 }
   - { type: shaped, pattern: ["RRR", "III"], key: { R: rubber, I: iron_ingot }, result: conveyor_belt, count: 6 }
   - { type: shaped, pattern: ["BCB"], key: { B: conveyor_belt, C: circuit_board }, result: fast_conveyor, count: 2 }
   - { type: shaped, pattern: ["BCB", " S "], key: { B: fast_conveyor, C: circuit_board, S: steel_ingot }, result: express_conveyor, count: 2 }

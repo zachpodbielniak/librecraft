@@ -35,6 +35,8 @@ With progression on, a world has a *tech tree*. What a node of the tree unlocks 
 :END:
 =data/research.yaml= holds the tree: nine *eras* left to right, each with its nodes. A node lists:
 
+Nothing in it is out of reach (0.97): what a node wants as samples can be made with what the node requires, and at least one thing it unlocks can be made at once. Of the rest some also want another branch, a musket its barrel from machining, and the recipe book shows that lock. The guide keeps to the same rule for everything it asks for. =tests/test-guide.c= (=/guide/tree=, =/guide/order=) checks both, for every guide.
+
 - =requires=: the nodes that must be researched first;
 - =samples=: the items the desk consumes;
 - =seconds=: how long the analysis takes with power; the eras listed under =by-hand:= are worked out without any too, in twice the time (0.97);

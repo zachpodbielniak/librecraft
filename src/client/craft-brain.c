@@ -1353,6 +1353,19 @@ on_judged(
 			 * of those its text speaks of, even as an example) */
 			if (craft_judge_get_probability(judge, "named") < 0.5 && step != CRAFT_BRAIN_STEP_GATHER && step != CRAFT_BRAIN_STEP_CRAFT)
 				target = NULL;
+			/* (what its title says outright is named: "Set up a workstation") */
+			if (target == NULL)
+			{
+				g_autofree gchar *title = plain_words(a->title);
+
+				for (i = 0; i < a->names->len && target == NULL; i++)
+				{
+					g_autofree gchar *name = plain_words(g_ptr_array_index(a->names, i));
+
+					if (strstr(title, name) != NULL)
+						target = g_ptr_array_index(a->names, i);
+				}
+			}
 			understood(b, a->text, step, target, "judged");
 		}
 	}
@@ -1922,8 +1935,21 @@ wire_up(
 		if (along_the_wire(c, at, wire, engine, far))
 			return stoke(b, rule, far);
 	}
-	for (i = 1; i < 12 && !housed; i++)
-		housed = blocked(c, at[0], at[1] + i, at[2]);
+	/* (rock overhead, three deep and more, is a mine and no house) */
+	{
+		gint thick = 0;
+
+		for (i = 1; i < 16 && thick < 3; i++)
+		{
+			guint16 over = lrg_voxel_world_get_voxel(c->world, at[0], at[1] + i, at[2]);
+
+			if (!lrg_voxel_block_registry_is_collidable(c->registry, over))
+				continue;
+			housed = TRUE;
+			thick = of_the_land(c, over) ? thick + 1 : 0;
+		}
+		housed = housed && thick < 3;
+	}
 	/* the side where most of it is there, or there is room for it */
 	for (i = 0; i < 4; i++)
 	{

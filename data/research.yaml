@@ -76,7 +76,7 @@ nodes:
                 gun_stock, revolver, pistol, lever_rifle, shotgun, cleaning_kit] }
   - { id: logistics, name: "Logistics", era: oil_power, requires: [electricity], samples: { iron_ingot: 16 }, seconds: 60,
       unlocks: [conveyor_belt, conveyor_drive, inserter, sorter, auto_crafter, fast_conveyor, fast_inserter] }
-  - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, rubber: 4 }, seconds: 120,
+  - { id: vehicles, name: "Engines", era: oil_power, requires: [oil, machining], samples: { steel_ingot: 8, copper_ingot: 8 }, seconds: 120,
       unlocks: [engine, tire, motorcycle, atv, truck, utility_trailer, light_tower, fuel_pump] }
   - { id: campers, name: "Campers", era: oil_power, requires: [vehicles, electricity], samples: { steel_ingot: 16, glass_pane: 8 }, seconds: 120,
       unlocks: [teardrop_camper, travel_trailer, fifth_wheel, motorhome] }
@@ -110,13 +110,13 @@ nodes:
   - { id: server_rooms, name: "Server rooms", era: robotics, requires: [computing], samples: { circuit_board: 8, copper_ingot: 8 }, seconds: 150,
       unlocks: [workstation, rack_wall, rack_half, rack_full, rack_open, rack_blank, rack_power_strip, server_cpu_1, server_gpu_1, server_storage_1, room_cooler] }
   # 0.84
-  - { id: networking, name: "Networking", era: robotics, requires: [computing], samples: { network_cable: 16, circuit_board: 4 }, seconds: 150,
+  - { id: networking, name: "Networking", era: robotics, requires: [computing, chemistry], samples: { network_cable: 16, circuit_board: 4 }, seconds: 150,
       unlocks: [network_switch, network_router, network_gateway, wireless_point, fibre_line, rack_switch, rack_router, rack_firewall] }
-  - { id: chipmaking, name: "Chipmaking", era: robotics, requires: [server_rooms, industry], samples: { silicon: 4, gold_ingot: 2 }, seconds: 240,
+  - { id: chipmaking, name: "Chipmaking", era: robotics, requires: [server_rooms, industry, machining], samples: { silicon: 4, gold_ingot: 2 }, seconds: 240,
       unlocks: [chip_etcher, microchip, server_cpu_2, server_gpu_2, server_storage_2, rack_battery] }
   - { id: datacenters, name: "Datacenters", era: robotics, requires: [chipmaking], samples: { microchip: 8, network_cable: 16 }, seconds: 300,
       unlocks: [site_controller, rack_tall] }
-  - { id: robotics, name: "Robotics", era: robotics, requires: [computing, machining], samples: { circuit_board: 8, electric_motor: 4 }, seconds: 240,
+  - { id: robotics, name: "Robotics", era: robotics, requires: [computing, machining, chemistry], samples: { circuit_board: 8, electric_motor: 4 }, seconds: 240,
       unlocks: [servo_motor, robot_chassis, worker_robot, robot_dock, scanner_module, weapon_module, sentry_turret] }
   - { id: nuclear, name: "Nuclear power", era: robotics, requires: [industry, computing], samples: { raw_uranium: 4, lead_ingot: 8 }, seconds: 300,
       unlocks: [centrifuge, yellowcake, enriched_uranium, fuel_rod, reactor_core, steam_turbine, geiger_counter, hazmat_suit,
@@ -134,7 +134,7 @@ nodes:
       unlocks: [colossus_altar, cinder_effigy] }
 
   # ── orbit ──────────────────────────────────────────────────────────────
-  - { id: rocketry, name: "Rocketry", era: orbit, requires: [carbide, chemistry], samples: { aluminium_ingot: 16, kerosene_canister: 4 }, seconds: 300,
+  - { id: rocketry, name: "Rocketry", era: orbit, requires: [carbide, chemistry, machining], samples: { aluminium_ingot: 16, kerosene_canister: 4 }, seconds: 300,
       unlocks: [aluminium_alloy, rocket_hull, air_separator, launch_pad] }
   - { id: guidance, name: "Guidance", era: orbit, requires: [rocketry, robotics], samples: { circuit_board: 16, plastic: 8 }, seconds: 300,
       unlocks: [guidance_unit, satellite] }
@@ -162,7 +162,7 @@ nodes:
   - { id: planetary_landing, name: "Planetary landing", era: mars, requires: [deep_space], samples: { regolith: 64, aluminium_alloy: 32 }, seconds: 900,
       unlocks: [mars_lander, lander_autopilot] }
   # 0.80: with what only Mars has
-  - { id: mars_living, name: "Living on Mars", era: mars, requires: [planetary_landing], samples: { lunar_ice: 16, compost: 4 }, seconds: 900,
+  - { id: mars_living, name: "Living on Mars", era: mars, requires: [planetary_landing, farming], samples: { lunar_ice: 16, compost: 4 }, seconds: 900,
       unlocks: [sabatier_reactor, mars_rover] }
   - { id: mars_metals, name: "Martian metals", era: mars, requires: [mars_living], samples: { rare_metal: 8, hematite_ore: 16 }, seconds: 1200,
       unlocks: [solid_state_battery, mars_suit] }

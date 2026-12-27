@@ -43,6 +43,11 @@ recipes:
   - { type: shaped, pattern: ["R R", " C "], key: { R: rubber, C: cloth }, result: ear_plugs }
   - { type: shaped, pattern: [" I ", "I I", "PCP"], key: { I: iron_ingot, P: plastic, C: cloth }, result: ear_muffs }
   - { type: shaped, pattern: ["CBC", " M "], key: { C: circuit_board, B: battery_cell, M: ear_muffs }, result: electronic_ear_muffs }
+  # (0.97) strung with leather: archery is learnt on the first day, and rubber
+  # comes with chemistry
+  - { type: shaped, pattern: [" SR", "S R", " SR"], key: { S: stick, R: leather }, result: shortbow }
+  - { type: shaped, pattern: [" PR", "S R", " PR"], key: { P: "#planks", S: stick, R: leather }, result: longbow }
+  - { type: shaped, pattern: ["III", "RPR", " P "], key: { I: iron_ingot, R: leather, P: "#planks" }, result: crossbow }
   - { type: shaped, pattern: [" SR", "S R", " SR"], key: { S: stick, R: rubber }, result: shortbow }
   - { type: shaped, pattern: [" PR", "S R", " PR"], key: { P: "#planks", S: stick, R: rubber }, result: longbow }
   - { type: shaped, pattern: ["IGI", "RPR", " P "], key: { I: iron_ingot, G: gun_spring, R: rubber, P: "#planks" }, result: crossbow }

@@ -175,6 +175,249 @@ test_shipped(void)
 }
 
 /* every shipped mode names a guide that loads */
+/* a node and all it requires are known */
+static void
+learn(
+	CraftResearchTable      *table,
+	const CraftResearchNode *n,
+	gboolean                *known
+){
+	guint i;
+
+	if (n == NULL || known[n->index])
+		return;
+	known[n->index] = TRUE;
+	for (i = 0; i < n->requires->len; i++)
+		learn(table, craft_research_table_get(table, g_array_index(n->requires, guint, i)), known);
+}
+
+/* what stands in the way of @item, NULL when there is a way to it: every way
+ * counts, by hand or machine, and what is dug, grown, bought or found.  @open
+ * holds what is being looked at (a thing is no way to itself), @can what is
+ * settled: name → "" or what is missing (owned) */
+static const gchar *
+in_the_way(
+	CraftRecipeIndex *index,
+	const gchar      *item,
+	GHashTable       *locked,
+	GHashTable       *loot,
+	GHashTable       *open,
+	GHashTable       *can
+){
+	const gchar *settled = g_hash_table_lookup(can, item);
+	const gchar *missing = NULL;
+	GPtrArray *ways;
+	gboolean found = FALSE;
+	guint i;
+	guint k;
+
+	if (settled != NULL)
+		return (*settled != '\0') ? settled : NULL;
+	if (g_hash_table_contains(loot, item))
+		return NULL;
+	if (item[0] == '#')
+	{
+		GPtrArray *members = craft_recipe_index_tag_members(index, item);
+
+		for (i = 0; members != NULL && i < members->len; i++)
+		{
+			missing = in_the_way(index, g_ptr_array_index(members, i), locked, loot, open, can);
+			if (missing == NULL)
+				return NULL;
+		}
+		return (missing != NULL) ? missing : item;
+	}
+	if (g_hash_table_contains(open, item))
+		return item;
+	ways = craft_recipe_index_making(index, item);
+	g_hash_table_add(open, (gpointer)item);
+	for (i = 0; ways != NULL && i < ways->len && !found; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+		const gchar *no = NULL;
+
+		if (craft_recipe_kind_is_source(e->kind))
+		{
+			found = TRUE;
+			break;
+		}
+		if (g_hash_table_contains(locked, item))
+			no = item;
+		if (no == NULL && e->station != NULL && g_hash_table_contains(locked, e->station))
+			no = e->station;
+		for (k = 0; no == NULL && k < e->inputs->len; k++)
+			no = in_the_way(index, ((CraftRecipePart *)g_ptr_array_index(e->inputs, k))->name, locked, loot, open, can);
+		found = no == NULL;
+		if (missing == NULL)
+			missing = no;
+	}
+	g_hash_table_remove(open, item);
+	/* (nothing makes it: it is there for the taking) */
+	if (ways == NULL || ways->len == 0)
+		found = TRUE;
+	/* (what failed because of itself further up may still have a way: only the
+	 * outermost answer is kept) */
+	if (found || g_hash_table_size(open) == 0)
+		g_hash_table_insert(can, g_strdup(item), g_strdup(found ? "" : missing));
+	return found ? NULL : (g_hash_table_lookup(can, item) != NULL) ? g_hash_table_lookup(can, item) : missing;
+}
+
+/*
+ * the guide asks for nothing before its time (0.97): what a step wants made,
+ * and the samples of what it wants researched, can be made with what the steps
+ * before it had one research.  A robot was asked for a chapter before rubber
+ */
+static void
+test_order(void)
+{
+	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train", "haul-or-nothing" };
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
+	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
+	g_autoptr(CraftResearchTable) table = craft_research_table_load(NULL, items, NULL);
+	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "guides", NULL);
+	const gchar *dirs[2] = { NULL, NULL };
+	g_autoptr(GHashTable) tags = craft_item_tags_load(items, NULL, NULL);
+	g_autofree gchar *looted = NULL;
+	guint wrong = 0;
+	guint g;
+
+	dirs[0] = dir;
+	{
+		g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "loot.yaml", NULL);
+
+		g_assert_true(g_file_get_contents(path, &looted, NULL, NULL));
+	}
+	g_assert_nonnull(table);
+	g_assert_true(craft_recipe_index_load_dir(index, NULL, TRUE, NULL));
+	craft_recipe_index_finish(index);
+	for (g = 0; g < G_N_ELEMENTS(guides); g++)
+	{
+		g_autoptr(CraftGuide) guide = craft_guide_load(dirs, guides[g], tags, NULL);
+		g_autofree gboolean *known = g_new0(gboolean, craft_research_table_get_count(table));
+		/* (in the towns' modes one lives off what others left) */
+		gboolean scavenged = g == 3 || g >= 4;
+		g_autoptr(GHashTable) loot = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+		g_autoptr(GRegex) thing = g_regex_new("\\bitem: ([a-z0-9_]+)", 0, 0, NULL);
+		g_autoptr(GMatchInfo) hit = NULL;
+		guint i;
+
+		if (scavenged)
+			for (g_regex_match(thing, looted, 0, &hit); g_match_info_matches(hit); g_match_info_next(hit, NULL))
+				g_hash_table_add(loot, g_match_info_fetch(hit, 1));
+		for (i = 0; i < guide->steps->len; i++)
+		{
+			const CraftGuideStep *s = g_ptr_array_index(guide->steps, i);
+			g_autoptr(GHashTable) locked = g_hash_table_new(g_str_hash, g_str_equal);
+			g_autoptr(GHashTable) open = g_hash_table_new(g_str_hash, g_str_equal);
+			g_autoptr(GHashTable) can = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+			g_autofree gchar *first = NULL;
+			gboolean fine = FALSE;
+			guint k;
+			guint m;
+
+			for (k = 0; k < craft_research_table_get_count(table); k++)
+			{
+				const CraftResearchNode *n = craft_research_table_get(table, k);
+
+				for (m = 0; !known[k] && m < n->unlocks->len; m++)
+					g_hash_table_add(locked, (gpointer)craft_item_registry_get(items, g_array_index(n->unlocks, guint16, m))->name);
+			}
+			if (s->goal == CRAFT_GUIDE_GOAL_RESEARCH)
+			{
+				for (k = 0; s->names[k] != NULL; k++)
+				{
+					const CraftResearchNode *n = craft_research_table_lookup(table, s->names[k]);
+
+					for (m = 0; n != NULL && m < n->n_samples && first == NULL; m++)
+						first = g_strdup(in_the_way(index, craft_item_registry_get(items, n->samples[m].item)->name, locked, loot, open, can));
+					learn(table, n, known);
+				}
+				fine = first == NULL;
+			}
+			else if (s->goal == CRAFT_GUIDE_GOAL_HAVE || s->goal == CRAFT_GUIDE_GOAL_CRAFT || s->goal == CRAFT_GUIDE_GOAL_PLACE ||
+			         s->goal == CRAFT_GUIDE_GOAL_WEAR)
+				/* one of them is enough */
+				for (k = 0; s->names[k] != NULL && !fine; k++)
+				{
+					g_autofree gchar *what = g_strdup(in_the_way(index, s->names[k], locked, loot, open, can));
+
+					fine = what == NULL;
+					if (first == NULL)
+						first = g_steal_pointer(&what);
+				}
+			else
+				fine = TRUE;
+			if (fine)
+				continue;
+			g_printerr("%s: \"%s\" (%s) needs %s, which nothing before it has one research\n", guides[g], s->title, s->id, first);
+			wrong++;
+		}
+	}
+	g_assert_cmpuint(wrong, ==, 0);
+}
+
+/*
+ * and the tree itself has no dead end (0.97): what a node wants as samples
+ * can be made with what it requires; and of what it unlocks something can be
+ * made at once.  (Not all: a musket wants a barrel from another branch, and the
+ * recipe book says so.)  Archery taught a bow strung with rubber
+ */
+static void
+test_tree(void)
+{
+	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);
+	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
+	g_autoptr(CraftResearchTable) table = craft_research_table_load(NULL, items, NULL);
+	g_autoptr(GHashTable) none = g_hash_table_new(g_str_hash, g_str_equal);
+	guint wrong = 0;
+	guint pass;
+	guint i;
+	guint k;
+	guint m;
+
+	g_assert_nonnull(table);
+	g_assert_true(craft_recipe_index_load_dir(index, NULL, TRUE, NULL));
+	craft_recipe_index_finish(index);
+	for (i = 0; i < craft_research_table_get_count(table); i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(table, i);
+		g_autofree gboolean *known = g_new0(gboolean, craft_research_table_get_count(table));
+
+		for (k = 0; k < n->requires->len; k++)
+			learn(table, craft_research_table_get(table, g_array_index(n->requires, guint, k)), known);
+		for (pass = 0; pass < 2; pass++)
+		{
+			g_autoptr(GHashTable) locked = g_hash_table_new(g_str_hash, g_str_equal);
+			g_autoptr(GHashTable) open = g_hash_table_new(g_str_hash, g_str_equal);
+			g_autoptr(GHashTable) can = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+			g_autofree gchar *first = NULL;
+			guint fine = 0;
+
+			known[i] = pass == 1;
+			for (k = 0; k < craft_research_table_get_count(table); k++)
+				for (m = 0; !known[k] && m < craft_research_table_get(table, k)->unlocks->len; m++)
+					g_hash_table_add(locked, (gpointer)craft_item_registry_get(items, g_array_index(craft_research_table_get(table, k)->unlocks, guint16, m))->name);
+			for (k = 0; k < (pass == 0 ? n->n_samples : n->unlocks->len); k++)
+			{
+				const gchar *item = craft_item_registry_get(items, pass == 0 ? n->samples[k].item : g_array_index(n->unlocks, guint16, k))->name;
+				const gchar *no = in_the_way(index, item, locked, none, open, can);
+
+				if (no == NULL)
+					fine++;
+				else if (first == NULL)
+					first = g_strdup_printf("%s, which wants %s", item, no);
+			}
+			if (first == NULL || (pass == 1 && fine > 0))
+				continue;
+			g_printerr("%s %s %s: not among what it requires\n", n->id, pass == 0 ? "is researched with" : "unlocks only things like", first);
+			wrong++;
+		}
+	}
+	g_assert_cmpuint(wrong, ==, 0);
+}
+
 /* a first meal counts whatever it is: canned soup did not, and "Eat something"
  * came back for ever (0.97) */
 static void
@@ -904,6 +1147,8 @@ main(
 	g_test_add_func("/guide/help", test_help);
 	g_test_add_func("/guide/shipped", test_shipped);
 	g_test_add_func("/guide/every-meal", test_every_meal);
+	g_test_add_func("/guide/order", test_order);
+	g_test_add_func("/guide/tree", test_tree);
 	g_test_add_func("/guide/modes", test_modes_have_guides);
 	g_test_add_func("/guide/reader", test_reader);
 	g_test_add("/guide/goals", World, NULL, setup, test_goals, teardown);

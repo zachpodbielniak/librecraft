@@ -16,7 +16,7 @@
 
 | Block | Does | Power | Recipe |
 |-+-+-+-|
-| Conveyor belt | carries items 1.5 blocks a second | (its drive) | rubber over iron → 6 |
+| Conveyor belt | carries items 1.5 blocks a second | (its drive) | rubber or leather (0.97) over iron → 6 |
 | Fast conveyor | 3 blocks a second | (its drive) | belts and a circuit board → 2 |
 | Express conveyor | 6 blocks a second | (its drive) | fast belts, a circuit board, steel → 2 |
 | Conveyor drive | runs the belts it touches, up to 64 in a chain | 750 W, 200-250 V AC | iron, a motor, a belt |

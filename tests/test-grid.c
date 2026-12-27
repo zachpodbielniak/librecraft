@@ -690,6 +690,58 @@ test_better_weapon(
 	g_assert_cmpuint(bot_count(b, ITEM("crowbar")), ==, 1);
 }
 
+/*
+ * without a backpack a pickaxe fits nowhere but where the pocket knife is
+ * (0.97): the knife goes into a pocket; with no room for the knife either
+ * the pickaxe falls, as before
+ */
+static void
+test_pickaxe_without_bag(
+	World         *w,
+	gconstpointer  data
+){
+	static const gchar *const small[] = { "dirt", "cobblestone", "stick", "coal" };
+	Bot *b = w->bot;
+	guint i;
+
+	(void)data;
+	on_cursor(w, "pocket_knife", 1);
+	put(b, AT_WEAPON, 3, 0, 0, FALSE);
+	BOT_WAIT(b, b->inv[3].item == ITEM("pocket_knife"));
+	command(w, "/give Hero stone_pickaxe 1");
+	BOT_WAIT(b, b->inv[3].item == ITEM("stone_pickaxe"));
+	g_assert_cmpuint(bot_count(b, ITEM("pocket_knife")), ==, 1);
+	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
+	/* a second one is no smaller than the first: it falls */
+	command(w, "/give Hero iron_pickaxe 1");
+	BOT_WAIT(b, bot_count_kind(b, "item") == 1);
+	g_assert_cmpuint(b->inv[3].item, ==, ITEM("stone_pickaxe"));
+	g_assert_cmpuint(bot_count(b, ITEM("pocket_knife")), ==, 1);
+	/* the knife back in its slot, the pockets full: neither has room (away from
+	 * what lies about, which would go into the empty slot) */
+	command(w, "/tp Hero ~40 ~ ~");
+	bot_pump(b, 1500);
+	take(b, 3, 0);
+	put(b, PUT_DROP, 0, 0, 0, FALSE);
+	command(w, "/tp Hero ~40 ~ ~");
+	bot_pump(b, 1500);
+	take(b, (guint)slot_with(b, ITEM("pocket_knife")), 0);
+	put(b, AT_WEAPON, 3, 0, 0, FALSE);
+	BOT_WAIT(b, b->inv[3].item == ITEM("pocket_knife"));
+	for (i = 0; i < G_N_ELEMENTS(small); i++)
+	{
+		g_autofree gchar *give = g_strdup_printf("/give Hero %s 1", small[i]);
+
+		command(w, give);
+		BOT_WAIT(b, bot_count(b, ITEM(small[i])) == 1);
+	}
+	command(w, "/give Hero wooden_pickaxe 1");
+	BOT_WAIT(b, bot_chat_contains(b, "it fell at your feet"));
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->inv[3].item, ==, ITEM("pocket_knife"));
+	g_assert_cmpuint(bot_count(b, ITEM("wooden_pickaxe")), ==, 0);
+}
+
 /* what one throws away at one's feet stays there (0.97): beside a wall it
  * came back into the pockets half a second later */
 static void
@@ -884,6 +936,7 @@ main(
 	g_test_add("/grid/body", World, NULL, world_setup, test_body, world_teardown);
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
+	g_test_add("/grid/pickaxe-without-bag", World, NULL, world_setup, test_pickaxe_without_bag, world_teardown);
 	g_test_add("/grid/thrown-stays", World, NULL, world_setup, test_thrown_stays, world_teardown);
 	g_test_add("/grid/tidy", World, NULL, world_setup, test_tidy, world_teardown);
 	g_test_add("/grid/body-laid-out", World, NULL, world_setup, test_body_laid_out, world_teardown);

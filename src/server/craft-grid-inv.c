@@ -643,6 +643,53 @@ craft_grid_inv_place_hand(
 	return FALSE;
 }
 
+/*
+ * into_the_hand:
+ *
+ * What has no room in the grids but would do in the melee slot goes there,
+ * when something smaller is in it that has room (0.97): a pickaxe is two by
+ * three and fits no rig, and whoever had no backpack could make one after the
+ * other and saw each fall at their feet, for a pocket knife.
+ *
+ * Returns: whether the two changed places
+ */
+static gboolean
+into_the_hand(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         i
+){
+	CraftItemStack big = *craft_inventory_get(s->inventory, i);
+	CraftItemStack small = *craft_inventory_get(s->inventory, CRAFT_GRID_WEAPON_MELEE);
+	const CraftItemDef *a = craft_item_registry_get(self->items, big.item);
+	const CraftItemDef *b = craft_item_stack_is_empty(&small) ? NULL : craft_item_registry_get(self->items, small.item);
+	CraftGridSize as = craft_gear_table_size_of(self->gear, big.item);
+	CraftGridSize bs;
+	g_autofree gchar *an = NULL;
+	g_autofree gchar *bn = NULL;
+	g_autofree gchar *line = NULL;
+
+	if (a == NULL || b == NULL || big.count != 1 || !suits_weapon_slot(self, big.item, CRAFT_GRID_WEAPON_MELEE) || suits_weapon_slot(self, big.item, 0))
+		return FALSE;
+	bs = craft_gear_table_size_of(self->gear, small.item);
+	if ((guint)bs.w * bs.h >= (guint)as.w * as.h)
+		return FALSE;
+	craft_inventory_set(s->inventory, CRAFT_GRID_WEAPON_MELEE, &big);
+	craft_inventory_set(s->inventory, i, &small);
+	if (!find_room(self, s, i) && !repack(self, s, (gint)i, NULL))
+	{
+		craft_inventory_set(s->inventory, CRAFT_GRID_WEAPON_MELEE, &small);
+		craft_inventory_set(s->inventory, i, &big);
+		return FALSE;
+	}
+	s->place[CRAFT_GRID_WEAPON_MELEE].where = CRAFT_GRID_AT_WEAPON;
+	an = craft_recipe_humanize(a->name);
+	bn = craft_recipe_humanize(b->name);
+	line = g_strdup_printf("%s: it fits only where the %s was, which is put away.", an, bn);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	return TRUE;
+}
+
 /**
  * craft_grid_inv_reconcile: (skip)
  * @self: the server
@@ -749,7 +796,7 @@ craft_grid_inv_reconcile(
 		if (craft_item_stack_is_empty(st) || s->place[i].where != CRAFT_GRID_AT_NONE)
 			continue;
 		moved = TRUE;
-		if (find_room(self, s, i) || repack(self, s, (gint)i, NULL))
+		if (find_room(self, s, i) || repack(self, s, (gint)i, NULL) || into_the_hand(self, s, i))
 			continue;
 		if (region != NULL)
 		{

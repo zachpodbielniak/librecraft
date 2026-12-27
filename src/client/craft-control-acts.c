@@ -3155,6 +3155,7 @@ on_smelt(
 	CraftClient *c = self->client;
 	const gchar *item = lrg_command_call_get_string(call, "item");
 	GPtrArray *ways;
+	guint gives = 1;
 	guint16 from = CRAFT_ITEM_NONE;
 	CraftJob *job;
 	gint cell[3];
@@ -3171,6 +3172,8 @@ on_smelt(
 
 		if (e->kind != CRAFT_RECIPE_KIND_SMELT || part == NULL)
 			continue;
+		/* (one piece of hematite is two ingots) */
+		gives = (e->outputs->len > 0) ? MAX(((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->count, 1u) : 1;
 		for (k = 0; k < CRAFT_CLIENT_INV_SLOTS; k++)
 		{
 			const gchar *name = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_item_registry_get(c->items, c->inv[k].item)->name;
@@ -3203,7 +3206,7 @@ on_smelt(
 		const CraftItemDef *in = craft_item_registry_get(c->items, from);
 
 		if (in != NULL)
-			i = MIN(i, (guint)MAX(craft_control_count(self, in->name), 1));
+			i = MIN(i, (guint)MAX(craft_control_count(self, in->name), 1) * gives);
 	}
 	job = craft_control_begin(self, "smelt", call, step_use, 60.0 + 12.0 * i);
 	memcpy(job->cell, cell, sizeof(cell));

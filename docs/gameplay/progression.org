@@ -151,11 +151,15 @@ It has 800 health and a boss bar at the top of the screen for everyone within 96
 
 | Health | Phase |
 |--------+-------|
-| above two thirds | *ember rain*: burning embers fall round the players near it |
+| above two thirds | *ember rain*: every five seconds three embers fall for each player near it, one where they stand. A glowing ring shows where, a second and a half before (0.97): step out of it. One that lands on you burns for 6 |
 | one to two thirds | *lava surges*: lava wells up beside a player (the fluid simulation spreads it) |
 | below a third | *crawlers*: it calls cinder crawlers to its side |
 
 It is armoured: cast lead bounces off it. Bring AP or HEI rounds, explosives, or a war hammer. It drops an ember heart, eight ember crystals and four obsidian.
+
+*If it kills you* the effigy is not lost (0.97). The Colossus goes back into the rock when nobody is near, and its altar glows on: use the altar again, with anything in your hand, and it rises anew, at full health. Once it has fallen the altar is cold and wants another effigy.
+
+While it is awake no other creatures come up within 64 blocks (0.97), but those already there join in: see to them first, and wall in a level place about thirty blocks across. It walks slowly. Keep ten blocks away, keep moving, and have armour, healing and a hundred rounds on you.
 
 It stands off at its own reach (3.5 blocks) and swings from there rather than walking into you.
 

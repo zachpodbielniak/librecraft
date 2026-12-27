@@ -574,12 +574,27 @@ test_wear(
 		g_assert_cmpuint(i, <, 9);
 		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
 		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
-		/* the first on the head, the second stays in the hand */
+		/* the first on the head, the second changes places with it */
 		BOT_WAIT(w->bot, bot_count(w->bot, helmet) == 1);
 		bot_pump(w->bot, 200);
 	}
 	g_assert_cmpuint(bot_count(w->bot, helmet), ==, 1);
-	g_assert_true(bot_chat_contains(w->bot, "You wear something there already."));
+	/* another kind: the two change places, and there is one of each still */
+	{
+		guint16 steel = craft_item_registry_lookup(w->server->items, "steel_helmet");
+		guint i;
+
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/give Hero steel_helmet 1"));
+		BOT_WAIT(w->bot, bot_count(w->bot, steel) == 1);
+		for (i = 0; i < 9 && w->bot->inv[i].item != steel; i++)
+			;
+		g_assert_cmpuint(i, <, 9);
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		BOT_WAIT(w->bot, bot_count(w->bot, steel) == 0 && bot_count(w->bot, helmet) == 2);
+		g_assert_cmpuint(w->bot->inv[i].item, ==, helmet);
+		BOT_WAIT(w->bot, w->bot->armour[CRAFT_ARMOUR_HEAD].item == steel);
+	}
 }
 
 int

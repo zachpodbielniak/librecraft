@@ -2351,6 +2351,7 @@ apply_sky(
 	gfloat   *out_day
 ){
 	gfloat dust = 0.0f;
+	gfloat fog;
 	gfloat hours = (gfloat)craft_client_photo_hour(self, fmod(self->world_time / 1000.0 + 6.0, 24.0));
 	GrlVector3 sun;
 	GrlColor sun_color;
@@ -2439,7 +2440,12 @@ apply_sky(
 	}
 	/* (indoors one sees across the room, whatever blows outside: the fog
 	 * goes by distance) */
-	lrg_light_set_set_fog(self->lights, LRG_FOG_TYPE_EXPONENTIAL, &horizon, 0.045f * dust * dust, 0.0f, 0.0f);
+	fog = 0.045f * dust * dust;
+	/* (0.97) the Deep: rock fades into the haze before the loaded world ends.
+	 * It stood there cut off against a flat blue, like a sky with holes */
+	if (craft_dimension_at(self->pos[0], self->pos[2]) == CRAFT_DIMENSION_DEEP)
+		fog = 2.2f / (CRAFT_CHUNK_SIZE * (gfloat)CLAMP(craft_config_get_int(self->config, "client.graphics.view_distance"), 3, 12));
+	lrg_light_set_set_fog(self->lights, LRG_FOG_TYPE_EXPONENTIAL, &horizon, fog, 0.0f, 0.0f);
 	lrg_light_set_set_ambient(self->lights, &amb);
 	if (day > 0.01f)
 	{
@@ -2451,12 +2457,12 @@ apply_sky(
 		lit.b = (guint8)(sun_color.b * day);
 		lit.a = 255;
 		lrg_light_set_set_directional(self->lights, &dir, &lit);
-		craft_client_trace_set_light(self, &sun, &lit, &amb, &horizon, 0.045f * dust * dust);
+		craft_client_trace_set_light(self, &sun, &lit, &amb, &horizon, fog);
 	}
 	else
 	{
 		lrg_light_set_set_directional(self->lights, NULL, NULL);
-		craft_client_trace_set_light(self, &sun, NULL, &amb, &horizon, 0.045f * dust * dust);
+		craft_client_trace_set_light(self, &sun, NULL, &amb, &horizon, fog);
 	}
 	*out_day = day;
 	self->daylight = day;

@@ -178,7 +178,8 @@ craft_client_palette_ambient(
  *
  * The Deep has no sun and no sky: a haze and a light everywhere (lava,
  * vents and embers do the rest).  classic: a smouldering red; vivid: an
- * indigo haze in a cool, bright light.
+ * indigo haze in a cool, bright light.  (0.97) dark enough to be rock in the
+ * distance: the fog has its colour.
  */
 void
 craft_client_palette_deep(
@@ -189,14 +190,14 @@ craft_client_palette_deep(
 ){
 	if (!self->vivid)
 	{
-		*zenith = (GrlColor){ 70, 18, 10, 255 };
-		*horizon = (GrlColor){ 120, 36, 16, 255 };
+		*zenith = (GrlColor){ 44, 12, 8, 255 };
+		*horizon = (GrlColor){ 82, 26, 13, 255 };
 		*ambient = (GrlColor){ 125, 72, 52, 255 };
 	}
 	else
 	{
-		*zenith = (GrlColor){ 26, 30, 82, 255 };
-		*horizon = (GrlColor){ 58, 64, 146, 255 };
+		*zenith = (GrlColor){ 18, 18, 46, 255 };
+		*horizon = (GrlColor){ 36, 35, 80, 255 };
 		*ambient = (GrlColor){ 150, 156, 212, 255 };
 	}
 }

@@ -4269,6 +4269,67 @@ test_colossus(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", X, 100, Z));
 	BOT_WAIT(b, bot_chat_contains(b, "The Colossus is already awake."));
 	g_assert_cmpuint(bot_count(b, ITEM("cinder_effigy")), ==, 1);
+
+	/* 4. (0.97) away, as after a death, until it is no longer there: its altar
+	 * glows and wakes it again for nothing; once it has fallen it wants an
+	 * effigy again */
+	command(w, "/gamemode creative Hero");
+	n = b->teleports;
+	command(w, "/tp 0 90 0");
+	BOT_WAIT(b, b->teleports > n);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", 0.5, 90.0, 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_count_kind(b, "cinder_colossus") == 0);
+	bot_pump(b, 4000);
+	n = b->teleports;
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/tp %d 101 %d", X, Z - 2);
+	command(w, line);
+	BOT_WAIT(b, b->teleports > n);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 1.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, bot_block(b, X, 100, Z) == (gint)ITEM("colossus_altar"));
+	bot_pump(b, 1000);
+	if (bot_count_kind(b, "cinder_colossus") == 0)
+	{
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", X, 100, Z));
+		BOT_WAIT(b, bot_chat_contains(b, "it rises again."));
+		BOT_WAIT(b, bot_count_kind(b, "cinder_colossus") == 1);
+	}
+	g_assert_cmpuint(bot_count(b, ITEM("cinder_effigy")), ==, 1);
+	g_assert_cmpint(bot_state(b, X, 100, Z), ==, 1);
+	bot_pump(b, 5000);
+	/* its embers are things that fall, and say where: nobody is burned out of
+	 * the blue any more */
+	/* (from twenty blocks away: it would be at a player's throat before) */
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 100 %d %d 104 %d air", X - 2, Z - 28, X + 2, Z - 4);
+	command(w, line);
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/fill %d 99 %d %d 99 %d stone", X - 2, Z - 28, X + 2, Z - 4);
+	command(w, line);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", X + 0.5, 100.0, Z - 6.5, 0.0, 0.0, TRUE));
+	n = b->teleports;
+	g_clear_pointer(&line, g_free);
+	line = g_strdup_printf("/tp %d 100 %d", X, Z - 25);
+	command(w, line);
+	BOT_WAIT(b, b->teleports > n);
+	command(w, "/gamemode survival Hero");
+	BOT_WAIT(b, bot_count_kind(b, "projectile") >= 3);
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+		guint told = 0;
+
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+			if (g_strcmp0(v, "projectile") == 0 && bot_entity_has(b, GPOINTER_TO_UINT(k), "lands"))
+				told++;
+		g_assert_cmpuint(told, >=, 3);
+	}
+	command(w, "/gamemode creative Hero");
+	command(w, "/kill mobs 60");
+	BOT_WAIT(b, bot_chat_contains(b, "The Cinder Colossus has fallen."));
+	BOT_WAIT(b, bot_state(b, X, 100, Z) == 0);
 }
 
 /*

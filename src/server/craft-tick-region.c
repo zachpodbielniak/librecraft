@@ -1776,6 +1776,16 @@ spawn_mobs(
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
 				    count_mobs(region, TRUE) >= 8 * players || region_rand(region) % 2 != 0)
 					continue;
+				/* (0.97) a claim keeps them out here as well, and so do the quiet
+				 * after somebody's return and a Colossus that is awake: that is a
+				 * fight of its own, with crawlers of its own */
+				{
+					gdouble at[3] = { x + 0.5, y, z + 0.5 };
+
+					if (!craft_claims_flag(self, x, z, CRAFT_CLAIM_FLAG_MONSTERS) || craft_player_quiet_near(region, at) ||
+					    craft_endgame_colossus_near(region, at))
+						continue;
+				}
 				{
 					guint roll = region_rand(region) % 6;
 					/* 0.41: cinder crawlers too */

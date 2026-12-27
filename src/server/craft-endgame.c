@@ -1225,6 +1225,122 @@ craft_rocket_new(
 	return CRAFT_ENTITY(self);
 }
 
+/* ── the embers it calls down (0.97) ─────────────────────────────────── */
+
+/*
+ * An ember falls on a place that was chosen when it was called.  Clients draw
+ * it as a glowing streak and, from its data's `lands`, a ring on the ground
+ * there, so one can step out of the way.  Who is within EMBER_WIDE when it
+ * lands is burned.
+ */
+#define EMBER_SECONDS (1.5)
+#define EMBER_FROM    (16.0)   /* blocks above the ground */
+#define EMBER_WIDE    (2.2)
+#define EMBER_HURTS   (6.0)
+
+#define CRAFT_TYPE_EMBER (craft_ember_get_type())
+G_DECLARE_FINAL_TYPE(CraftEmber, craft_ember, CRAFT, EMBER, CraftEntity)
+
+struct _CraftEmber
+{
+	CraftEntity parent_instance;
+
+	gdouble  lands[3];
+	gdouble  left;      /* seconds */
+	guint    by;        /* the Colossus */
+};
+
+G_DEFINE_FINAL_TYPE(CraftEmber, craft_ember, CRAFT_TYPE_ENTITY)
+
+static void
+craft_ember_tick(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx
+){
+	CraftEmber *self = CRAFT_EMBER(entity);
+	guint i;
+
+	self->left -= ctx->dt;
+	if (self->left > 0.0)
+	{
+		craft_entity_set_position(entity, self->lands[0], self->lands[1] + EMBER_FROM * self->left / EMBER_SECONDS, self->lands[2]);
+		return;
+	}
+	for (i = 0; i < ctx->region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
+
+		if (!s->dead && s->mode == CRAFT_GAME_MODE_SURVIVAL && hypot(s->pos[0] - self->lands[0], s->pos[2] - self->lands[2]) < EMBER_WIDE &&
+		    fabs(s->pos[1] - self->lands[1]) < 3.0)
+			craft_entity_tick_hurt_player_typed(ctx, s->id, EMBER_HURTS, CRAFT_DAMAGE_FIRE, self->by, self->lands);
+	}
+	craft_region_sound(ctx->server, ctx->region, "arc", self->lands[0], self->lands[1], self->lands[2]);
+	craft_entity_remove(entity);
+}
+
+/* nothing stops it */
+static void
+craft_ember_hurt(
+	CraftEntity     *entity,
+	CraftEntityTick *ctx,
+	gdouble          amount,
+	guint            attacker
+){
+	(void)entity;
+	(void)ctx;
+	(void)amount;
+	(void)attacker;
+}
+
+static void
+craft_ember_describe(
+	CraftEntity     *entity,
+	GVariantBuilder *extra
+){
+	CraftEmber *self = CRAFT_EMBER(entity);
+
+	g_variant_builder_add(extra, "{sv}", "tracer", g_variant_new_boolean(TRUE));
+	g_variant_builder_add(extra, "{sv}", "velocity", g_variant_new("(ddd)", 0.0, -EMBER_FROM / EMBER_SECONDS, 0.0));
+	g_variant_builder_add(extra, "{sv}", "lands", g_variant_new("(dddd)", self->lands[0], self->lands[1], self->lands[2], EMBER_WIDE));
+}
+
+static void
+craft_ember_class_init(
+	CraftEmberClass *klass
+){
+	CRAFT_ENTITY_CLASS(klass)->kind = "projectile";
+	CRAFT_ENTITY_CLASS(klass)->tick = craft_ember_tick;
+	CRAFT_ENTITY_CLASS(klass)->hurt = craft_ember_hurt;
+	CRAFT_ENTITY_CLASS(klass)->describe = craft_ember_describe;
+}
+
+static void
+craft_ember_init(
+	CraftEmber *self
+){
+	self->left = EMBER_SECONDS;
+	craft_entity_set_size(CRAFT_ENTITY(self), 0.2, 0.2);
+}
+
+static void
+call_ember(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	guint            by,
+	gdouble          x,
+	gdouble          y,
+	gdouble          z
+){
+	g_autoptr(CraftEntity) ember = g_object_new(CRAFT_TYPE_EMBER, NULL);
+
+	CRAFT_EMBER(ember)->by = by;
+	CRAFT_EMBER(ember)->lands[0] = x;
+	CRAFT_EMBER(ember)->lands[1] = y;
+	CRAFT_EMBER(ember)->lands[2] = z;
+	craft_entity_set_position(ember, x, y + EMBER_FROM, z);
+	craft_region_spawn(self, region, ember);
+}
+
 /* ── the Cinder Colossus ─────────────────────────────────────────────── */
 
 /*
@@ -1233,8 +1349,10 @@ craft_rocket_new(
  * cast lead barely scratches (data/combat.yaml), and fights in three
  * phases by its health:
  *
- *   above 2/3  ember rain: every five seconds the players within 32
- *              blocks are scorched (fire, 3) where they stand;
+ *   above 2/3  ember rain: every five seconds three embers fall for each
+ *              player within 32 blocks, one where they stand and two beside
+ *              (CraftEmber): a ring on the ground shows where, a second and a
+ *              half before (0.97; they were scorched wherever they went);
  *   above 1/3  lava surges: every eight seconds lava wells up beside a
  *              player within 32 blocks;
  *   below      it calls cinder crawlers, two every ten seconds, at most
@@ -1257,9 +1375,35 @@ struct _CraftCinderColossus
 	guint    ticks;
 	gdouble  shown;   /* the health last sent */
 	gdouble  waking;  /* seconds until it has risen; 0: awake (0.89, not saved) */
+	gboolean called;  /* at an altar (0.97), and which */
+	gint     altar[3];
 };
 
 G_DEFINE_FINAL_TYPE(CraftCinderColossus, craft_cinder_colossus, CRAFT_TYPE_MOB)
+
+/*
+ * the altar's embers (0.97): the altar that woke a Colossus glows (its block's
+ * state) until that one has fallen.  Creatures are not kept where nobody is:
+ * whoever died and came back found it gone, and the effigy with it.  A glowing
+ * altar wakes it again for nothing.
+ *
+ * It cannot be milked: a Colossus whose altar is not loaded goes back into the
+ * rock, so where one falls its altar is there to be put out.
+ */
+static void
+set_embers(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	const gint      *at,
+	gboolean         glow
+){
+	guint16 altar = lrg_voxel_block_registry_lookup(self->registry, "colossus_altar");
+
+	if (lrg_voxel_world_get_voxel(region->world, at[0], at[1], at[2]) != altar)
+		return;
+	lrg_voxel_world_set_state(region->world, at[0], at[1], at[2], glow ? 1 : 0);
+	craft_region_broadcast_block_state(region, at[0], at[1], at[2], altar, glow ? 1 : 0);
+}
 
 static guint
 colossus_phase(
@@ -1281,6 +1425,13 @@ craft_cinder_colossus_tick(
 	gdouble pos[3];
 	guint i;
 
+	if (self->called && !craft_entity_is_removed(entity) &&
+	    lrg_voxel_world_get_chunk(ctx->region->world, self->altar[0] >> CRAFT_CHUNK_SHIFT, self->altar[1] >> CRAFT_CHUNK_SHIFT,
+	                              self->altar[2] >> CRAFT_CHUNK_SHIFT) == NULL)
+	{
+		craft_entity_remove(entity);
+		return;
+	}
 	if (self->waking > 0.0)
 	{
 		craft_entity_get_position(entity, pos);
@@ -1313,7 +1464,16 @@ craft_cinder_colossus_tick(
 
 			if (s->dead || s->mode != CRAFT_GAME_MODE_SURVIVAL || d2 > COLOSSUS_REACH * COLOSSUS_REACH)
 				continue;
-			craft_entity_tick_hurt_player_typed(ctx, s->id, 3.0, CRAFT_DAMAGE_FIRE, craft_entity_get_id(entity), pos);
+			{
+				/* one on them, two to either side of where they stand */
+				gdouble turn = self->ticks * 0.0247;
+				gint k;
+
+				call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0], s->pos[1], s->pos[2]);
+				for (k = -1; k <= 1; k += 2)
+					call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0] + k * 5.0 * cos(turn), s->pos[1],
+					           s->pos[2] + k * 5.0 * sin(turn));
+			}
 		}
 		craft_region_sound(server, ctx->region, "colossus", pos[0], pos[1] + 3.0, pos[2]);
 	}
@@ -1408,6 +1568,8 @@ craft_cinder_colossus_die(
 	CraftEntity     *entity,
 	CraftEntityTick *ctx
 ){
+	if (CRAFT_CINDER_COLOSSUS(entity)->called)
+		set_embers(ctx->server, ctx->region, CRAFT_CINDER_COLOSSUS(entity)->altar, FALSE);
 	colossus_drop(entity, ctx, "ember_heart", 1);
 	colossus_drop(entity, ctx, "ember_crystal", 8);
 	colossus_drop(entity, ctx, "obsidian", 4);
@@ -1450,6 +1612,37 @@ craft_cinder_colossus_init(
 	self->shown = COLOSSUS_HEALTH;
 }
 
+#define COLOSSUS_QUIET (64.0)
+
+/**
+ * craft_endgame_colossus_near: (skip)
+ * @region: a region
+ * @pos: (array fixed-size=3): where another creature would appear
+ *
+ * Returns: whether a Cinder Colossus is awake within 64 blocks: nothing else
+ *   comes up there then (0.97)
+ */
+gboolean
+craft_endgame_colossus_near(
+	CraftTickRegion *region,
+	const gdouble   *pos
+){
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble at[3];
+
+		if (!CRAFT_IS_CINDER_COLOSSUS(e) || craft_entity_is_removed(e))
+			continue;
+		craft_entity_get_position(e, at);
+		if (hypot(at[0] - pos[0], at[2] - pos[2]) < COLOSSUS_QUIET)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /**
  * craft_endgame_use_altar: (skip)
  * @self: the server
@@ -1460,7 +1653,8 @@ craft_cinder_colossus_init(
  * @z: block Z
  *
  * A cinder effigy used on a colossus altar in the Deep calls the Cinder
- * Colossus (one at a time near it).
+ * Colossus (one at a time near it).  One that has woken it already does so
+ * again without, until it has fallen (0.97).
  *
  * Returns: whether the use was the altar's
  */
@@ -1475,11 +1669,13 @@ craft_endgame_use_altar(
 ){
 	const CraftItemStack *held = craft_inventory_get(s->inventory, s->selected);
 	const CraftItemDef *def = craft_item_stack_is_empty(held) ? NULL : craft_item_registry_get(self->items, held->item);
+	gboolean glows;
 	guint i;
 
 	if (lrg_voxel_world_get_voxel(region->world, x, y, z) != lrg_voxel_block_registry_lookup(self->registry, "colossus_altar"))
 		return FALSE;
-	if (def == NULL || g_strcmp0(def->name, "cinder_effigy") != 0)
+	glows = lrg_voxel_world_get_state(region->world, x, y, z) != 0 && craft_dimension_at(x, z) == CRAFT_DIMENSION_DEEP;
+	if (!glows && (def == NULL || g_strcmp0(def->name, "cinder_effigy") != 0))
 	{
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "The altar wants a cinder effigy."));
 		return TRUE;
@@ -1498,17 +1694,23 @@ craft_endgame_use_altar(
 		}
 	{
 		g_autoptr(CraftEntity) boss = craft_mob_new(CRAFT_TYPE_CINDER_COLOSSUS);
-		CraftItemStack less = *held;
-
 		gdouble at[3] = { x + 0.5, y + 1.0, z + 3.5 };
+		gint here[3] = { x, y, z };
 
 		craft_entity_set_position(boss, at[0], at[1], at[2]);
 		/* (0.89) it rises, looking at who called it */
 		craft_entity_set_yaw(boss, atan2(-(s->pos[0] - at[0]), -(s->pos[2] - at[2])) * 180.0 / G_PI);
 		CRAFT_CINDER_COLOSSUS(boss)->waking = COLOSSUS_WAKES;
+		CRAFT_CINDER_COLOSSUS(boss)->called = TRUE;
+		memcpy(CRAFT_CINDER_COLOSSUS(boss)->altar, here, sizeof(here));
 		craft_region_spawn(self, region, boss);
-		if (s->mode == CRAFT_GAME_MODE_SURVIVAL)
+		if (glows)
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "The embers in the altar still glow: it rises again."));
+		set_embers(self, region, here, TRUE);
+		if (!glows && s->mode == CRAFT_GAME_MODE_SURVIVAL)
 		{
+			CraftItemStack less = *held;
+
 			less.count--;
 			craft_inventory_set(s->inventory, s->selected, less.count > 0 ? &less : NULL);
 			s->inv_dirty = TRUE;

@@ -607,6 +607,7 @@ struct _CraftClient
 	gdouble                 rv_dig_progress;
 	gint                    rv_dig[3];
 	gdouble                 shake;        /* seconds of explosion flash left */
+	gint64                 ember_at;      /* (0.97) when an ember was last seen falling on where the player stands */
 
 	/* digging in survival */
 	gboolean                digging;

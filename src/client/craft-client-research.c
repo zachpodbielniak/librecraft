@@ -406,6 +406,19 @@ craft_client_boss_bar(
 	GHashTableIter iter;
 	gpointer v;
 
+	/* (0.97) an ember is coming down on the player: the ring lies at their own
+	 * feet, where nobody looks in a fight */
+	if (self->ember_at > 0 && g_get_monotonic_time() - self->ember_at < 200000)
+	{
+		static const gchar *const words = "An ember falls on you: step aside!";
+		gint fs = 12 * scale;
+		gint x = (self->width - MeasureText(words, fs)) / 2;
+		gint y = self->height / 2 + 24 * scale;
+
+		DrawText(words, x + scale, y + scale, fs, (Color){ 0, 0, 0, 190 });
+		DrawText(words, x, y, fs, (Color){ 255, 130, 50, 255 });
+	}
+
 	g_hash_table_iter_init(&iter, self->entities);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{

@@ -2675,8 +2675,10 @@ equip(
 	return TRUE;
 }
 
-/* the use key with something to wear in the hand (0.97): on it goes, if its
- * place is free.  Returns whether it was something to wear */
+/* the use key with something to wear in the hand (0.97): on it goes; what was
+ * worn there comes into the hand for it.  Not in a grid inventory, where the
+ * other piece may need more room than the hand's has.  Returns whether it was
+ * something to wear */
 static gboolean
 put_on_held(
 	CraftServer  *self,
@@ -2688,7 +2690,19 @@ put_on_held(
 	    armour_slot_of(self, held) == CRAFT_ARMOUR_OFFHAND)
 		return FALSE;
 	if (!equip(self, s, s->selected))
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You wear something there already."));
+	{
+		guint where = (guint)armour_slot_of(self, held);
+		CraftItemStack on = *held;
+		CraftItemStack off = *craft_inventory_get(s->armour, where);
+
+		if (s->grid_on || on.count != 1)
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You wear something there already."));
+		else
+		{
+			craft_inventory_set(s->armour, where, &on);
+			craft_inventory_set(s->inventory, s->selected, craft_item_stack_is_empty(&off) ? NULL : &off);
+		}
+	}
 	s->inv_dirty = TRUE;
 	return TRUE;
 }

@@ -259,7 +259,8 @@ craft_client_combat_hud(
  * @at: (array fixed-size=3): where it is drawn this frame
  *
  * An arrow as a short brown shaft, a bullet as a thin grey streak, a
- * tracer as a bright orange one, each along its flight.
+ * tracer as a bright orange one, each along its flight.  One that says where
+ * it lands (0.97, the Colossus's embers) has a glowing ring drawn there.
  */
 void
 craft_client_draw_projectile(
@@ -280,6 +281,32 @@ craft_client_draw_projectile(
 		g_variant_lookup(e->extra, "tracer", "b", &tracer);
 		g_variant_lookup(e->extra, "arrow", "b", &arrow);
 		g_variant_lookup(e->extra, "velocity", "(ddd)", &v[0], &v[1], &v[2]);
+	}
+	{
+		gdouble l[4];
+
+		if (e->extra != NULL && g_variant_lookup(e->extra, "lands", "(dddd)", &l[0], &l[1], &l[2], &l[3]) && isfinite(l[0] + l[1] + l[2]) &&
+		    l[3] > 0.0 && l[3] < 16.0)
+		{
+			/* it fills as the ember comes nearer */
+			gfloat full = (gfloat)CLAMP(1.0 - (at[1] - l[1]) / 16.0, 0.0, 1.0);
+			Vector3 c = { (gfloat)(l[0] - self->origin[0]), (gfloat)(l[1] - self->origin[1]) + 0.03f, (gfloat)(l[2] - self->origin[2]) };
+			guint k;
+
+			/* one's own feet are out of sight: the screen says it (craft_client_boss_bar()) */
+			if (hypot(self->pos[0] - l[0], self->pos[2] - l[2]) < l[3] + 0.3 && fabs(self->pos[1] - l[1]) < 3.0)
+				self->ember_at = g_get_monotonic_time();
+			for (k = 0; k < 32; k++)
+			{
+				gfloat a0 = (gfloat)k * (gfloat)G_PI / 16.0f;
+				gfloat a1 = (gfloat)(k + 1) * (gfloat)G_PI / 16.0f;
+				Vector3 p = { c.x + cosf(a0) * (gfloat)l[3], c.y, c.z + sinf(a0) * (gfloat)l[3] };
+				Vector3 q = { c.x + cosf(a1) * (gfloat)l[3], c.y, c.z + sinf(a1) * (gfloat)l[3] };
+
+				DrawCylinderEx(p, q, 0.07f, 0.07f, 5, (Color){ 255, 120, 30, 255 });
+			}
+			DrawCylinder(c, (gfloat)l[3] * full, (gfloat)l[3] * full, 0.02f, 24, (Color){ 255, 90, 20, 110 });
+		}
 	}
 	speed = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 	if (speed < 0.01)

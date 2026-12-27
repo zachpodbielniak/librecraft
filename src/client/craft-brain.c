@@ -2864,8 +2864,16 @@ follow(
 			act(b, rule, NULL, "use", with_string("block", t));
 			return;
 		}
+		/* (three stand there and one was asked for: it means something else, and
+		 * a ninth rack does not help) */
+		if (t != NULL && whole(progress) <= 1 && b->uses >= 3)
+		{
+			rest(b, "step", RESTS);
+			break;
+		}
 		if (t != NULL && craft_control_count(b->control, t) > 0)
 		{
+			b->uses++;
 			act(b, rule, "step", "place", with_string("with", t));
 			return;
 		}

@@ -357,7 +357,7 @@ chapters:
         goal: { use: [rack_wall, rack_half, rack_full, rack_open, rack_tall, rack_liquid] }
       - id: server
         title: Make a server
-        text: "A CPU server works on projects, a GPU server on AI and on mining librecoin. With one in hand aim at a free space in the rack: a ghost shows where it goes."
+        text: "A salvaged server works on projects, a salvaged GPU server on AI and on mining librecoin. With one in hand aim at a free space in the rack: a ghost shows where it goes."
         goal: { have: [server_cpu_1, server_gpu_1, server_cpu_2, server_gpu_2] }
       - id: cooling
         title: Keep it cool

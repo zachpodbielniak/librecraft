@@ -31,7 +31,7 @@ The Deep is a second world reached through portals: an enclosed cavern world of 
 1. Craft *portal frame* blocks: eight basalt round one obsidian makes four (basalt comes from volcanic fields and the cave layer; obsidian from water meeting lava). A frame takes ten (fourteen with its corners).
 2. Craft a *portal igniter*: a lamp over a steel ingot, beside a circuit board.
 3. Build the frame upright, 4 wide and 5 tall, round a hole 2 wide and 3 tall, along X or along Z. The four corners may be anything (or nothing).
-4. Use the igniter on any frame block. The hole fills with portal and the igniter is used up. A frame with a block in its hole, or one the wrong size, does not light.
+4. Use the igniter on any frame block. The hole fills with portal; the igniter stays yours, for the next one or when this one breaks. A frame with a block in its hole, or one the wrong size, does not light.
 
 #+begin_example
     F F        F: portal frame

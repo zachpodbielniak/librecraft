@@ -500,6 +500,10 @@ pixellab:
       geothermal generator, scorched volcanic rock with ember veins
     sources: assets/src/blocks/power_d/tile_{0..15}.png
     shipped: data/textures/blocks.png tiles 176-191 (0.28 uses 176-184)
+    changed: >-
+      tile_12 (the portal frame, atlas 188) is drawn by
+      tools/craft-derive-textures.py since 0.97: the generated one was a
+      picture of an arch with grey chequers for "transparent" painted round it
 
   - name: item-icons-power-and-industry
     tool: create_1_direction_object (32 px, sidescroller view, 64-candidate pack)

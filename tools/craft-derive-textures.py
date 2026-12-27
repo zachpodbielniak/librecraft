@@ -2024,6 +2024,46 @@ def job_board(s: Sources, rng: random.Random, notes: bool) -> Image.Image:
     return wood
 
 
+def portal_frame(s: "Sources", rng: random.Random) -> Image.Image:
+    """The portal frame's block (0.97): four dark stones of the generated
+    arch, a glowing rune in each, embers in the joints.  The arch itself was
+    the tile until then, with the grey chequers that stand for "transparent"
+    painted round it, on every face of every block."""
+    img: Image.Image = Image.new("RGBA", (TILE, TILE), (26, 16, 20, 255))
+    px = img.load()
+    stones: list[tuple[int, int, int]] = [(54, 40, 46), (47, 34, 41), (60, 44, 48), (50, 37, 44)]
+    glow: list[tuple[int, int, int]] = [(255, 176, 74), (235, 112, 36), (150, 60, 26)]
+    runes: list[list[str]] = [
+        ["#..#", "#.##", "##.#", "#..#", "#..#"],
+        [".#..", "###.", "#.#.", ".#.#", ".###"],
+        ["#.#.", "#.#.", ".#..", ".#..", "###."],
+        ["#...", "##..", "#.#.", "##.#", "#..."]]
+    for k in range(4):
+        left: int = (k % 2) * 16
+        top: int = (k // 2) * 16
+        base: tuple[int, int, int] = stones[k]
+        for y in range(1, 15):
+            for x in range(1, 15):
+                f: float = 1.0 + rng.uniform(-0.1, 0.1)
+                f *= 1.28 if y == 1 or x == 1 else 0.7 if y == 14 or x == 14 else 1.0
+                px[left + x, top + y] = (int(base[0] * f), int(base[1] * f), int(base[2] * f), 255)
+        for y, row in enumerate(runes[k]):
+            for x, c in enumerate(row):
+                if c != "#":
+                    continue
+                for dot in range(4):
+                    bright: tuple[int, int, int] = glow[0] if dot < 2 else glow[1]
+                    px[left + 4 + x * 2 + dot % 2, top + 3 + y * 2 + dot // 2] = (*bright, 255)
+    # embers in the joints, the same on opposite edges so that blocks join
+    for n in range(TILE):
+        if rng.random() < 0.3:
+            c = glow[1] if rng.random() < 0.15 else (92, 40, 24)
+            for q in (0, 15, 16, 31):
+                px[n, q] = (*c, 255)
+                px[q, n] = (*c, 255)
+    return img
+
+
 def main() -> int:
     here: str = os.path.dirname(os.path.abspath(__file__))
     p: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -2083,6 +2123,7 @@ def main() -> int:
     os.makedirs(folder, exist_ok=True)
     for tile in range(16):
         job_board(src, rng_for("job_board"), tile == 0).save(os.path.join(folder, f"tile_{tile}.png"))
+    portal_frame(src, rng_for("portal_frame")).save(os.path.join(args.root, "assets", "src", "blocks", "power_d", "tile_12.png"))
     for index, sheet, tile, name, make in CROPS:
         img = make(src, rng_for(name))
         check_cross(name, img)

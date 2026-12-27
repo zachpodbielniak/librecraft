@@ -920,6 +920,7 @@ gboolean craft_client_rv_hides            (CraftClient     *self,
                                            const gdouble   *dir,
                                            gdouble          distance);
 gboolean craft_client_rv_indoors          (CraftClient     *self);
+guint    craft_client_move_steps          (gdouble          dt);
 gboolean craft_client_rv_car              (CraftClient     *self,
                                            guint            id,
                                            guint           *train,

@@ -438,6 +438,23 @@ open_view(
 	return best * 360.0 / G_N_ELEMENTS(far);
 }
 
+/**
+ * craft_client_move_steps: (skip)
+ * @dt: the time a picture took, seconds
+ *
+ * A jump is worked out in steps of a sixtieth of a second at most (0.97):
+ * in one step a picture it was 1.2 blocks high at sixty pictures a second
+ * and 0.8 at ten, and on a slow machine nobody got up a single block.
+ *
+ * Returns: in how many steps to move for it, 1 or more
+ */
+guint
+craft_client_move_steps(
+	gdouble dt
+){
+	return (guint)CLAMP(ceil(dt * 60.0 - 1e-6), 1.0, 12.0);
+}
+
 /*
  * move_player:
  *
@@ -452,7 +469,8 @@ open_view(
 static void
 move_player(
 	CraftClient *self,
-	gdouble   dt
+	gdouble   dt,
+	gboolean  first
 ){
 	gdouble yaw = self->yaw * G_PI / 180.0;
 	gdouble fx = -sin(yaw);
@@ -488,7 +506,7 @@ move_player(
 		}
 
 		/* creative: double tap jump to start or stop flying */
-		if (craft_client_key_pressed(self, CRAFT_KEY_JUMP) && self->mode == CRAFT_GAME_MODE_CREATIVE)
+		if (first && craft_client_key_pressed(self, CRAFT_KEY_JUMP) && self->mode == CRAFT_GAME_MODE_CREATIVE)
 		{
 			gdouble now = GetTime();
 
@@ -1646,7 +1664,13 @@ craft_client_update_player(
 		/* 0.60: campers move to this frame's place, and whoever stands in one with them */
 		craft_client_rv_frame(self, !riding);
 		if (!riding && !self->dead && (ground_ready(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR))
-			move_player(self, dt);
+		{
+			guint n = craft_client_move_steps(dt);
+			guint i;
+
+			for (i = 0; i < n; i++)
+				move_player(self, dt / n, i == 0);
+		}
 	}
 	if (self->look_about > 0.0)
 	{

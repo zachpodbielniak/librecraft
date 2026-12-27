@@ -137,12 +137,46 @@ test_aimed(void)
 	}
 }
 
+/* a jump clears a block however slow the picture (0.97): the client's
+ * gravity and jump, stepped as it steps them */
+static void
+test_jump_height(
+	void
+){
+	static const gdouble rates[] = { 10.0, 12.0, 15.0, 24.0, 30.0, 60.0, 144.0, 500.0 };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(rates); i++)
+	{
+		gdouble dt = 1.0 / rates[i];
+		guint n = craft_client_move_steps(dt);
+		gdouble v = 9.0;
+		gdouble y = 0.0;
+		gdouble top = 0.0;
+
+		g_assert_cmpuint(n, >=, 1);
+		g_assert_cmpfloat(dt / n, <=, 1.0 / 60.0 + 1e-6);
+		while (v > -9.0)
+		{
+			v -= 32.0 * dt / n;
+			y += v * dt / n;
+			top = MAX(top, y);
+		}
+		g_test_message("%.0f a second: %u steps, %.2f high", rates[i], n, top);
+		g_assert_cmpfloat(top, >, 1.12);
+		g_assert_cmpfloat(top, <, 1.3);
+	}
+	g_assert_cmpuint(craft_client_move_steps(0.0), ==, 1);
+	g_assert_cmpuint(craft_client_move_steps(5.0), ==, 12);
+}
+
 int
 main(
 	int   argc,
 	char *argv[]
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/hands/jump-height", test_jump_height);
 	g_test_add_func("/client/hands/whose-turn", test_whose_turn);
 	g_test_add_func("/client/hands/light", test_light);
 	g_test_add_func("/client/hands/keys", test_keys);

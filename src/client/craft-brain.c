@@ -68,6 +68,7 @@ struct _CraftBrain
 	gboolean         led;         /* the guide leads somewhere */
 	gboolean         dark;        /* the desk it works at has no power */
 	gint             desk[3];     /* where that desk stands */
+	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
 	guint            wire_side;   /* which side of it is being wired */
 	guint            bad_sides;   /* bits: where that did not go */
 	gboolean         stoking;     /* it opened a generator to put coal in */
@@ -423,6 +424,15 @@ on_completed(
 		b->lost = ok ? 0 : b->lost + 1;
 	if (ok && b->key != NULL && strcmp(b->key, "mine") == 0)
 		b->mine_failed = 0;
+	/* the generator is open: coal goes in next, and what is in the desk is
+	 * studied then (no second set of samples) */
+	if (ok && b->key != NULL && strcmp(b->key, "stoke") == 0)
+	{
+		b->stoking = TRUE;
+		b->dark = FALSE;
+		rest(b, "stoke", 5 * 60 * G_USEC_PER_SEC);
+		rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
+	}
 	if (ok)
 		b->done++;
 	else
@@ -1806,21 +1816,65 @@ stoke(
 	JsonObject *o;
 
 	if (craft_control_count(b->control, "coal") == 0)
+	{
+		b->lacks = "coal";
 		return dig_for(b, rule, "firing", "coal", 4) || mine_towards(b, rule, "coal");
+	}
+	b->lacks = NULL;
 	if (resting(b, "stoke"))
 		return FALSE;
-	rest(b, "stoke", 5 * 60 * G_USEC_PER_SEC);
-	/* (what is in the desk is studied now: no second set of samples) */
-	rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
-	b->stoking = TRUE;
-	b->dark = FALSE;
 	/* (with wire in hand one lays it, and no window opens) */
 	o = with_string("with", "coal");
 	json_object_set_double_member(o, "x", at[0]);
 	json_object_set_double_member(o, "y", at[1]);
 	json_object_set_double_member(o, "z", at[2]);
-	act(b, rule, "wire up", "use", o);
+	act(b, rule, "stoke", "use", o);
 	return TRUE;
+}
+
+/*
+ * along_the_wire:
+ *
+ * Follows the wire from a machine at @at, cell by cell, to a generator.
+ *
+ * Returns: whether it leads to one; @out is where
+ */
+static gboolean
+along_the_wire(
+	CraftClient *c,
+	const gint  *at,
+	guint16      wire,
+	guint16      engine,
+	gint        *out
+){
+	static const gint next[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	gint seen[96][3];
+	guint n = 1;
+	guint i;
+	guint k;
+	guint m;
+
+	memcpy(seen[0], at, sizeof(seen[0]));
+	for (i = 0; i < n; i++)
+		for (k = 0; k < 6; k++)
+		{
+			gint p[3] = { seen[i][0] + next[k][0], seen[i][1] + next[k][1], seen[i][2] + next[k][2] };
+			guint16 id = lrg_voxel_world_get_voxel(c->world, p[0], p[1], p[2]);
+
+			/* (not one that only stands beside the machine) */
+			if (id == engine && i > 0)
+			{
+				memcpy(out, p, sizeof(p));
+				return TRUE;
+			}
+			if (id != wire || n >= G_N_ELEMENTS(seen))
+				continue;
+			for (m = 0; m < n && memcmp(seen[m], p, sizeof(p)) != 0; m++)
+				;
+			if (m == n)
+				memcpy(seen[n++], p, sizeof(p));
+		}
+	return FALSE;
 }
 
 /*
@@ -1850,6 +1904,7 @@ wire_up(
 	guint k;
 	gboolean wired = FALSE;
 	gboolean half = FALSE;
+	gboolean housed = FALSE;
 
 	if (resting(b, "wire up") || !craft_control_nearest(b->control, what, 32, TRUE, at))
 		return FALSE;
@@ -1864,29 +1919,11 @@ wire_up(
 	}
 	if (wired && !half)
 	{
-		/* (the one nearest to the desk, not to whoever looks for it) */
-		JsonArray *a = craft_control_find(b->control, "combustion_generator", 48, 12);
-		gdouble nearest = 24.0;
-
-		for (k = 0; k < json_array_get_length(a); k++)
-		{
-			JsonObject *found = json_array_get_object_element(a, k);
-			JsonArray *p = json_object_has_member(found, "cell") ? json_object_get_array_member(found, "cell") : NULL;
-			gdouble d;
-
-			if (p == NULL || json_array_get_length(p) < 3)
-				continue;
-			d = hypot(json_array_get_double_element(p, 0) - at[0], json_array_get_double_element(p, 2) - at[2]);
-			if (d >= nearest)
-				continue;
-			nearest = d;
-			for (i = 0; i < 3; i++)
-				far[i] = (gint)json_array_get_double_element(p, (guint)i);
-		}
-		json_array_unref(a);
-		if (nearest < 24.0)
+		if (along_the_wire(c, at, wire, engine, far))
 			return stoke(b, rule, far);
 	}
+	for (i = 1; i < 12 && !housed; i++)
+		housed = blocked(c, at[0], at[1] + i, at[2]);
 	/* the side where most of it is there, or there is room for it */
 	for (i = 0; i < 4; i++)
 	{
@@ -1908,7 +1945,14 @@ wire_up(
 		if ((one != wire && one != LRG_VOXEL_AIR && !of_the_land(c, one)) || (two != engine && two != LRG_VOXEL_AIR && !of_the_land(c, two)) ||
 		    (!blocked(c, at[0] + side[i][0] * 2, at[1] - 1, at[2] + side[i][1] * 2) && !blocked(c, at[0] + side[i][0], at[1] - 1, at[2] + side[i][1])))
 			continue;
-		score -= (one != wire && one != LRG_VOXEL_AIR) + (two != engine && two != LRG_VOXEL_AIR);
+		if ((one != wire && one != LRG_VOXEL_AIR) || (two != engine && two != LRG_VOXEL_AIR))
+		{
+			/* (a house is built of stone and marble as well: beside a desk under
+			 * a roof nothing is dug, and elsewhere only when it has to be) */
+			if (housed)
+				continue;
+			score -= 4;
+		}
 		if (score > best_score)
 		{
 			best = i;
@@ -1946,7 +1990,10 @@ wire_up(
 			return TRUE;
 		}
 		if (craft_control_count(b->control, part) == 0)
+		{
+			b->lacks = part;
 			return obtain(b, rule, part, 1);
+		}
 		o = with_string("with", part);
 		json_object_set_double_member(o, "x", at[0] + side[best][0] * part_at);
 		json_object_set_double_member(o, "y", at[1]);
@@ -1993,15 +2040,13 @@ study(
 	/* the desk has what it wants and stands still for want of power */
 	if (b->dark)
 	{
-		static const gchar *const parts[] = { "combustion_generator", "cable", "coal" };
-
 		/* (away from it what it takes is gathered where one is, and then it is
 		 * back to the desk: it was forgotten once it was out of sight) */
-		if (hypot(b->desk[0] - c->pos[0], b->desk[2] - c->pos[2]) > 28.0)
+		if (hypot(hypot(b->desk[0] - c->pos[0], b->desk[2] - c->pos[2]), b->desk[1] - c->pos[1]) > 28.0)
 		{
-			for (i = 0; i < G_N_ELEMENTS(parts); i++)
-				if (craft_control_count(b->control, parts[i]) == 0 && obtain(b, rule, parts[i], (i == 2) ? 4 : 1))
-					return TRUE;
+			if (b->lacks != NULL && craft_control_count(b->control, b->lacks) == 0 &&
+			    obtain(b, rule, b->lacks, (strcmp(b->lacks, "coal") == 0) ? 4 : 1))
+				return TRUE;
 			if (!resting(b, "to the desk"))
 			{
 				JsonObject *o = json_object_new();
@@ -2014,6 +2059,9 @@ study(
 				return TRUE;
 			}
 		}
+		/* (somebody took it away: another one, then) */
+		else if (!craft_control_nearest(b->control, "research_desk", 32, FALSE, cell))
+			b->dark = FALSE;
 		else if (wire_up(b, rule, "research_desk"))
 			return TRUE;
 	}

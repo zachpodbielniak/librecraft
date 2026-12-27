@@ -410,7 +410,7 @@ craft_client_boss_bar(
 	 * feet, where nobody looks in a fight */
 	if (self->ember_at > 0 && g_get_monotonic_time() - self->ember_at < 200000)
 	{
-		static const gchar *const words = "An ember falls on you: step aside!";
+		const gchar *words = self->ember_surge ? "Lava rises under you: get away!" : "An ember falls on you: step aside!";
 		gint fs = 12 * scale;
 		gint x = (self->width - MeasureText(words, fs)) / 2;
 		gint y = self->height / 2 + 24 * scale;

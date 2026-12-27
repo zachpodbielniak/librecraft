@@ -152,8 +152,8 @@ It has 800 health and a boss bar at the top of the screen for everyone within 96
 | Health | Phase |
 |--------+-------|
 | above two thirds | *ember rain*: every five seconds three embers fall for each player near it, one where they stand. A glowing ring shows where, a second and a half before (0.97): step out of it. One that lands on you burns for 6 |
-| one to two thirds | *lava surges*: lava wells up beside a player (the fluid simulation spreads it) |
-| below a third | *crawlers*: it calls cinder crawlers to its side |
+| one to two thirds | *lava surges*: every eight seconds lava wells up where a player stood a second and a half before, and spreads. A ring shows it first (0.97) |
+| below a third | *crawlers*: it calls cinder crawlers to its side, two every ten seconds. They crumble when it falls (0.97) |
 
 It is armoured: cast lead bounces off it. Bring AP or HEI rounds, explosives, or a war hammer. It drops an ember heart, eight ember crystals and four obsidian.
 

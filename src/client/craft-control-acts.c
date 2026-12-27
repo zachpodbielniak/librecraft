@@ -1631,6 +1631,151 @@ step_place(
 	}
 }
 
+/*
+ * step_aside:
+ *
+ * What a player's feet do in a fight (0.97): out of a ring where something is
+ * about to land (the Colossus's embers and lava say where: `lands`), away from
+ * lava, and with a gun in hand backwards from what comes too near.  It strafes,
+ * so the eyes and the gun stay on the foe.
+ */
+static gdouble
+open_way(
+	CraftClient *c,
+	gdouble      x0,
+	gdouble      z0,
+	gdouble      dx,
+	gdouble      dz,
+	gdouble      most
+){
+	gdouble step;
+
+	/* walls, pits and lava end it */
+	for (step = 0.7; step < most; step += 0.7)
+	{
+		gint x = (gint)floor(x0 + dx * step);
+		gint y = (gint)floor(c->pos[1] + 0.1);
+		gint z = (gint)floor(z0 + dz * step);
+		guint16 here = lrg_voxel_world_get_voxel(c->world, x, y, z);
+
+		if (solid(c, x, y, z) || solid(c, x, y + 1, z) || !(solid(c, x, y - 1, z) || solid(c, x, y - 2, z)) ||
+		    (here != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, here), "lava") == 0))
+			break;
+	}
+	return step - 0.7;
+}
+
+static void
+step_aside(
+	CraftClient   *c,
+	CraftJob      *job,
+	gdouble        dt,
+	const gdouble *foe,
+	gboolean       keep_off
+){
+	static const struct { CraftKey key; gdouble ahead; gdouble right; } ways[] = {
+		{ CRAFT_KEY_LEFT, 0.0, -1.0 }, { CRAFT_KEY_RIGHT, 0.0, 1.0 }, { CRAFT_KEY_BACK, -1.0, 0.0 }, { CRAFT_KEY_FORWARD, 1.0, 0.0 } };
+	gdouble yaw = c->yaw * G_PI / 180.0;
+	gdouble rings[12][3];
+	gdouble best = -100.0;
+	gdouble far = away(foe, c->pos);
+	GHashTableIter iter;
+	gpointer v;
+	gboolean danger = FALSE;
+	guint n = 0;
+	guint k;
+	guint pick = 0;
+
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v) && n < G_N_ELEMENTS(rings))
+	{
+		const CraftClientEntity *e = v;
+		gdouble l[4];
+
+		if (e->extra == NULL || !g_variant_lookup(e->extra, "lands", "(dddd)", &l[0], &l[1], &l[2], &l[3]) ||
+		    !isfinite(l[0] + l[1] + l[2] + l[3]))
+			continue;
+		rings[n][0] = l[0];
+		rings[n][1] = l[2];
+		rings[n][2] = CLAMP(l[3], 0.0, 16.0) + 0.6;
+		danger = danger || hypot(l[0] - c->pos[0], l[2] - c->pos[2]) < rings[n][2];
+		n++;
+	}
+	for (k = 0; k < 9 && !danger; k++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]) + (gint)(k % 3) - 1, (gint)floor(c->pos[1] + 0.1),
+		                                       (gint)floor(c->pos[2]) + (gint)(k / 3) - 1);
+
+		danger = id != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, id), "lava") == 0;
+	}
+	/* (a way once taken is kept for a moment: no dithering in a corner) */
+	job->number[1] = MAX(0.0, job->number[1] - dt);
+	if (!danger && !(keep_off && (far < 11.0 || job->number[1] > 0.0)))
+		return;
+	for (k = 0; k < G_N_ELEMENTS(ways); k++)
+	{
+		gdouble dx = -sin(yaw) * ways[k].ahead + cos(yaw) * ways[k].right;
+		gdouble dz = -cos(yaw) * ways[k].ahead - sin(yaw) * ways[k].right;
+		gdouble score = 20.0;
+		gdouble step;
+		guint r;
+
+		/* as far as one gets in a second and a half */
+		step = open_way(c, c->pos[0], c->pos[2], dx, dz, 6.4);
+		for (r = 0; r < n; r++)
+			score = MIN(score, hypot(rings[r][0] - c->pos[0] - dx * step, rings[r][1] - c->pos[2] - dz * step) - rings[r][2]);
+		/* never through the foe's arms, and further from it before all else */
+		{
+			gdouble t;
+			gdouble near = 99.0;
+
+			for (t = 0.7; t <= step + 0.01; t += 0.7)
+				near = MIN(near, hypot(foe[0] - c->pos[0] - dx * t, foe[2] - c->pos[2] - dz * t));
+			if (near < MIN(far, 5.0) - 0.3)
+				score = -8.0;
+		}
+		score = MIN(score, 3.0) + step * 0.4 + 1.2 * MIN(hypot(foe[0] - c->pos[0] - dx * step, foe[2] - c->pos[2] - dz * step), 14.0);
+		/* open ground is worth more than a corner, however far that is */
+		score += 0.35 * (open_way(c, c->pos[0] + dx * step, c->pos[2] + dz * step, dx, dz, 6.4) +
+		                 open_way(c, c->pos[0] + dx * step, c->pos[2] + dz * step, dz, -dx, 6.4) +
+		                 open_way(c, c->pos[0] + dx * step, c->pos[2] + dz * step, -dz, dx, 6.4));
+		if (job->number[1] > 0.0 && job->phase == k + 1)
+			score += 2.5;
+		if (step >= 0.7 && score > best)
+		{
+			best = score;
+			pick = k;
+		}
+	}
+	if (best > -100.0)
+	{
+		if (job->phase != pick + 1 || job->number[1] <= 0.0)
+			job->number[1] = 1.2;
+		job->phase = pick + 1;
+		craft_control_action(c, ways[pick].key, 0.12);
+	}
+}
+
+/* whether the gun in the hand has a round in it, or one carried fits it */
+static gboolean
+can_shoot(
+	CraftClient        *c,
+	const CraftGunSpec *gun
+){
+	guint i;
+
+	if (gun->magazine > 0 && craft_gun_data_count(c->inv[c->selected].data) > 0)
+		return TRUE;
+	for (i = 0; i < G_N_ELEMENTS(c->inv); i++)
+	{
+		const CraftAmmoSpec *a = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_combat_table_ammo(c->combat, c->inv[i].item);
+
+		if (a != NULL && g_strcmp0(a->calibre, gun->calibre) == 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* until it is dead: after it, facing it, a blow whenever the arm is ready, or shots */
 static CraftJobState
 step_fight(
@@ -1658,7 +1803,11 @@ step_fight(
 	}
 	middle_of(e, at);
 	d = away(e->pos, c->pos);
-	if (gun != NULL && d > 3.0)
+	if (c->on_ground)
+		step_aside(c, job, dt, e->pos, gun != NULL && can_shoot(c, gun));
+	/* (0.97: at arm's length too, while there are rounds: it clubbed a boss with
+	 * a loaded rifle) */
+	if (gun != NULL && (d > 3.0 || can_shoot(c, gun)))
 	{
 		gboolean seen = shows(c, e, at);
 

@@ -295,7 +295,11 @@ craft_client_draw_projectile(
 
 			/* one's own feet are out of sight: the screen says it (craft_client_boss_bar()) */
 			if (hypot(self->pos[0] - l[0], self->pos[2] - l[2]) < l[3] + 0.3 && fabs(self->pos[1] - l[1]) < 3.0)
+			{
+				self->ember_surge = FALSE;
+				g_variant_lookup(e->extra, "surge", "b", &self->ember_surge);
 				self->ember_at = g_get_monotonic_time();
+			}
 			for (k = 0; k < 32; k++)
 			{
 				gfloat a0 = (gfloat)k * (gfloat)G_PI / 16.0f;

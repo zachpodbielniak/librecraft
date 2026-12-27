@@ -1231,11 +1231,12 @@ craft_rocket_new(
  * An ember falls on a place that was chosen when it was called.  Clients draw
  * it as a glowing streak and, from its data's `lands`, a ring on the ground
  * there, so one can step out of the way.  Who is within EMBER_WIDE when it
- * lands is burned.
+ * lands is burned.  A surge of lava announces itself in the same way.
  */
 #define EMBER_SECONDS (1.5)
 #define EMBER_FROM    (16.0)   /* blocks above the ground */
 #define EMBER_WIDE    (2.2)
+#define SURGE_WIDE    (3.6)    /* as far as a block of lava spreads on level ground */
 #define EMBER_HURTS   (6.0)
 
 #define CRAFT_TYPE_EMBER (craft_ember_get_type())
@@ -1248,6 +1249,7 @@ struct _CraftEmber
 	gdouble  lands[3];
 	gdouble  left;      /* seconds */
 	guint    by;        /* the Colossus */
+	gboolean surge;     /* no ember: lava that comes up there */
 };
 
 G_DEFINE_FINAL_TYPE(CraftEmber, craft_ember, CRAFT_TYPE_ENTITY)
@@ -1263,7 +1265,19 @@ craft_ember_tick(
 	self->left -= ctx->dt;
 	if (self->left > 0.0)
 	{
-		craft_entity_set_position(entity, self->lands[0], self->lands[1] + EMBER_FROM * self->left / EMBER_SECONDS, self->lands[2]);
+		craft_entity_set_position(entity, self->lands[0], self->lands[1] + (self->surge ? 0.0 : EMBER_FROM * self->left / EMBER_SECONDS),
+		                          self->lands[2]);
+		return;
+	}
+	if (self->surge)
+	{
+		gint at[3] = { (gint)floor(self->lands[0]), (gint)floor(self->lands[1]), (gint)floor(self->lands[2]) };
+
+		if (ctx->server->fluid.lava != LRG_VOXEL_AIR &&
+		    lrg_voxel_world_has_chunk(ctx->region->world, at[0] >> CRAFT_CHUNK_SHIFT, at[1] >> CRAFT_CHUNK_SHIFT, at[2] >> CRAFT_CHUNK_SHIFT) &&
+		    lrg_voxel_world_get_voxel(ctx->region->world, at[0], at[1], at[2]) == LRG_VOXEL_AIR)
+			craft_fluids_pour(ctx->server, ctx->region, at[0], at[1], at[2], ctx->server->fluid.lava, LRG_VOXEL_FLUID_FULL);
+		craft_entity_remove(entity);
 		return;
 	}
 	for (i = 0; i < ctx->region->sessions->len; i++)
@@ -1299,9 +1313,12 @@ craft_ember_describe(
 ){
 	CraftEmber *self = CRAFT_EMBER(entity);
 
+	if (self->surge)
+		g_variant_builder_add(extra, "{sv}", "surge", g_variant_new_boolean(TRUE));
 	g_variant_builder_add(extra, "{sv}", "tracer", g_variant_new_boolean(TRUE));
-	g_variant_builder_add(extra, "{sv}", "velocity", g_variant_new("(ddd)", 0.0, -EMBER_FROM / EMBER_SECONDS, 0.0));
-	g_variant_builder_add(extra, "{sv}", "lands", g_variant_new("(dddd)", self->lands[0], self->lands[1], self->lands[2], EMBER_WIDE));
+	g_variant_builder_add(extra, "{sv}", "velocity", g_variant_new("(ddd)", 0.0, self->surge ? 0.0 : -EMBER_FROM / EMBER_SECONDS, 0.0));
+	g_variant_builder_add(extra, "{sv}", "lands", g_variant_new("(dddd)", self->lands[0], self->lands[1], self->lands[2],
+	                                                             self->surge ? SURGE_WIDE : EMBER_WIDE));
 }
 
 static void
@@ -1335,8 +1352,38 @@ craft_endgame_is_ember(
 	return CRAFT_IS_EMBER(entity);
 }
 
-/* one ember on the ground at (@x, @z), looked for a few blocks up and down
- * from @y; none where there is no ground (over a pit, inside a hill) */
+/* the height of the ground at a column, looked for a few blocks up and down
+ * from @y; %FALSE where there is none (over a pit, inside a hill) */
+static gboolean
+ground_near(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gdouble          x,
+	gdouble          y,
+	gdouble          z,
+	gdouble         *out
+){
+	gint bx = (gint)floor(x);
+	gint bz = (gint)floor(z);
+	gint top = (gint)floor(y) + 3;
+	gint k;
+
+	for (k = 0; k < 8; k++)
+	{
+		guint16 here = lrg_voxel_world_get_voxel(region->world, bx, top - k, bz);
+		guint16 under = lrg_voxel_world_get_voxel(region->world, bx, top - k - 1, bz);
+
+		if (!lrg_voxel_block_registry_is_collidable(self->registry, here) && lrg_voxel_block_registry_is_collidable(self->registry, under))
+		{
+			*out = top - k;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/* one ember on the ground at (@x, @z); none where there is no ground.  Who
+ * stands with their middle over an edge stands on what is beside it */
 static void
 call_ember(
 	CraftServer     *self,
@@ -1344,31 +1391,24 @@ call_ember(
 	guint            by,
 	gdouble          x,
 	gdouble          y,
-	gdouble          z
+	gdouble          z,
+	gboolean         surge
 ){
+	static const gdouble feet[5][2] = { { 0.0, 0.0 }, { 0.3, 0.3 }, { -0.3, 0.3 }, { 0.3, -0.3 }, { -0.3, -0.3 } };
 	g_autoptr(CraftEntity) ember = NULL;
-	gint bx = (gint)floor(x);
-	gint bz = (gint)floor(z);
-	gint by_top = (gint)floor(y) + 3;
-	gint k;
+	guint k;
 
-	for (k = 0; k < 8; k++)
-	{
-		guint16 here = lrg_voxel_world_get_voxel(region->world, bx, by_top - k, bz);
-		guint16 under = lrg_voxel_world_get_voxel(region->world, bx, by_top - k - 1, bz);
-
-		if (!lrg_voxel_block_registry_is_collidable(self->registry, here) && lrg_voxel_block_registry_is_collidable(self->registry, under))
-			break;
-	}
-	if (k == 8)
+	for (k = 0; k < 5 && !ground_near(self, region, x + feet[k][0], y, z + feet[k][1], &y); k++)
+		;
+	if (k == 5)
 		return;
-	y = by_top - k;
 	ember = g_object_new(CRAFT_TYPE_EMBER, NULL);
 	CRAFT_EMBER(ember)->by = by;
+	CRAFT_EMBER(ember)->surge = surge;
 	CRAFT_EMBER(ember)->lands[0] = x;
 	CRAFT_EMBER(ember)->lands[1] = y;
 	CRAFT_EMBER(ember)->lands[2] = z;
-	craft_entity_set_position(ember, x, y + EMBER_FROM, z);
+	craft_entity_set_position(ember, x, y + (surge ? 0.0 : EMBER_FROM), z);
 	craft_region_spawn(self, region, ember);
 }
 
@@ -1384,8 +1424,8 @@ call_ember(
  *              player within 32 blocks, one where they stand and two beside
  *              (CraftEmber): a ring on the ground shows where, a second and a
  *              half before (0.97; they were scorched wherever they went);
- *   above 1/3  lava surges: every eight seconds lava wells up beside a
- *              player within 32 blocks;
+ *   above 1/3  lava surges: every eight seconds lava wells up where a player
+ *              within 32 blocks stood a second and a half before (a ring too);
  *   below      it calls cinder crawlers, two every ten seconds, at most
  *              six near it.
  *
@@ -1406,6 +1446,8 @@ struct _CraftCinderColossus
 	guint    ticks;
 	gdouble  shown;   /* the health last sent */
 	gdouble  waking;  /* seconds until it has risen; 0: awake (0.89, not saved) */
+	guint    crawlers[16]; /* (0.97) the last it called: they fall with it */
+	guint    n_crawlers;
 	gboolean called;  /* at an altar (0.97), and which */
 	gint     altar[3];
 };
@@ -1508,10 +1550,10 @@ craft_cinder_colossus_tick(
 				gdouble turn = self->ticks * 0.0247;
 				gint k;
 
-				call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0], s->pos[1], s->pos[2]);
+				call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0], s->pos[1], s->pos[2], FALSE);
 				for (k = -1; k <= 1; k += 2)
 					call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0] + k * 5.0 * cos(turn), s->pos[1],
-					           s->pos[2] + k * 5.0 * sin(turn));
+					           s->pos[2] + k * 5.0 * sin(turn), FALSE);
 			}
 		}
 		craft_region_sound(server, ctx->region, "colossus", pos[0], pos[1] + 3.0, pos[2]);
@@ -1524,13 +1566,7 @@ craft_cinder_colossus_tick(
 
 		if (!s->dead && d2 <= COLOSSUS_REACH * COLOSSUS_REACH)
 		{
-			gint px = (gint)floor(s->pos[0]) + ((self->ticks / 160) % 2 == 0 ? 2 : -2);
-			gint py = (gint)floor(s->pos[1]);
-			gint pz = (gint)floor(s->pos[2]);
-
-			if (lrg_voxel_world_has_chunk(ctx->region->world, px >> CRAFT_CHUNK_SHIFT, py >> CRAFT_CHUNK_SHIFT, pz >> CRAFT_CHUNK_SHIFT) &&
-			    lrg_voxel_world_get_voxel(ctx->region->world, px, py, pz) == LRG_VOXEL_AIR)
-				craft_fluids_pour(server, ctx->region, px, py, pz, server->fluid.lava, LRG_VOXEL_FLUID_FULL);
+			call_ember(server, ctx->region, craft_entity_get_id(entity), s->pos[0], s->pos[1], s->pos[2], TRUE);
 			craft_region_sound(server, ctx->region, "colossus", pos[0], pos[1] + 3.0, pos[2]);
 		}
 	}
@@ -1556,6 +1592,7 @@ craft_cinder_colossus_tick(
 
 			craft_entity_set_position(crawler, pos[0] + (i == 0 ? 2.0 : -2.0), pos[1], pos[2] + 1.0);
 			craft_region_spawn(server, ctx->region, crawler);
+			self->crawlers[self->n_crawlers++ % G_N_ELEMENTS(self->crawlers)] = craft_entity_get_id(crawler);
 		}
 		craft_region_sound(server, ctx->region, "colossus", pos[0], pos[1] + 3.0, pos[2]);
 	}
@@ -1609,8 +1646,25 @@ craft_cinder_colossus_die(
 	CraftEntity     *entity,
 	CraftEntityTick *ctx
 ){
+	guint i;
+
 	if (CRAFT_CINDER_COLOSSUS(entity)->called)
 		set_embers(ctx->server, ctx->region, CRAFT_CINDER_COLOSSUS(entity)->altar, FALSE);
+	/* what it called crumbles with it: who has won is not eaten by what is left */
+	for (i = 0; i < ctx->region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(ctx->region->entities, i);
+		guint k;
+
+		if (!CRAFT_IS_CINDER_CRAWLER(e) || craft_entity_is_removed(e))
+			continue;
+		for (k = 0; k < G_N_ELEMENTS(CRAFT_CINDER_COLOSSUS(entity)->crawlers); k++)
+			if (CRAFT_CINDER_COLOSSUS(entity)->crawlers[k] == craft_entity_get_id(e))
+			{
+				craft_entity_remove(e);
+				break;
+			}
+	}
 	colossus_drop(entity, ctx, "ember_heart", 1);
 	colossus_drop(entity, ctx, "ember_crystal", 8);
 	colossus_drop(entity, ctx, "obsidian", 4);

@@ -608,6 +608,7 @@ struct _CraftClient
 	gint                    rv_dig[3];
 	gdouble                 shake;        /* seconds of explosion flash left */
 	gint64                 ember_at;      /* (0.97) when an ember was last seen falling on where the player stands */
+	gboolean               ember_surge;   /* it is lava that rises there */
 
 	/* digging in survival */
 	gboolean                digging;

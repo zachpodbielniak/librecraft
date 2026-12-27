@@ -3721,7 +3721,10 @@ run_command(
 				left += craft_inventory_add(target->inventory, &part);
 			}
 			target->inv_dirty = TRUE;
-			reply(self, from, "gave %s %u %s", target->name, (guint)st.count - left, argv[2]);
+			if (left >= st.count)
+				reply(self, from, "%s has no room for %s.", target->name, argv[2]);
+			else
+				reply(self, from, "gave %s %u %s", target->name, (guint)st.count - left, argv[2]);
 		}
 	}
 	else if (g_strcmp0(cmd, "pollution") == 0 && from != NULL)

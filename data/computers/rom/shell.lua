@@ -140,7 +140,7 @@ function commands.lua()
   while true do
     write("lua> ")
     local line = read()
-    if line == "exit" then return end
+    if line:match("^%s*exit%s*%(?%s*%)?%s*$") then return end
     local f, err = loadstring("return " .. line, "=lua")
     if not f then f, err = loadstring(line, "=lua") end
     if not f then print(err) else

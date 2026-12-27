@@ -3737,8 +3737,7 @@ test_farming(
 	/* 1. corn on farmland: three growths ripen it; broken, it gives corn */
 	hold(b, ITEM("corn"));
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 64, z));
-	BOT_WAIT(b, bot_block(b, x, 65, z) == corn_crop);
-	g_assert_cmpuint(bot_count(b, ITEM("corn")), ==, 3);
+	BOT_WAIT(b, bot_block(b, x, 65, z) == corn_crop && bot_count(b, ITEM("corn")) == 3);
 	g_clear_pointer(&line, g_free);
 	line = g_strdup_printf("/grow %d 65 %d", x, z);
 	for (i = 0; i < 3; i++)

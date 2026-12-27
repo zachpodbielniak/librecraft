@@ -3033,6 +3033,39 @@ auth_command(
 	}
 }
 
+/* up to six items whose names have a word of @name in them, those with most of
+ * its words first; NULL when there is none */
+static gchar *
+items_like(
+	CraftServer *self,
+	const gchar *name
+){
+	g_auto(GStrv) words = NULL;
+	g_autofree gchar *lower = g_ascii_strdown(name, MIN((gssize)strlen(name), 48));
+	g_autoptr(GString) out = g_string_new(NULL);
+	guint found = 0;
+	guint most;
+
+	words = g_strsplit(lower, "_", 6);
+	for (most = g_strv_length(words); most > 0 && found == 0; most--)
+	{
+		guint i;
+
+		for (i = 1; i < craft_item_registry_get_count(self->items) && found < 6; i++)
+		{
+			const CraftItemDef *def = craft_item_registry_get(self->items, (guint16)i);
+			guint n = 0;
+			guint k;
+
+			for (k = 0; def != NULL && def->name != NULL && words[k] != NULL; k++)
+				n += (strlen(words[k]) > 2 && strstr(def->name, words[k]) != NULL) ? 1 : 0;
+			if (n >= most)
+				g_string_append_printf(out, "%s%s", found++ > 0 ? ", " : "", def->name);
+		}
+	}
+	return (found > 0) ? g_string_free(g_steal_pointer(&out), FALSE) : NULL;
+}
+
 /*
  * run_command:
  *
@@ -3657,8 +3690,21 @@ run_command(
 		st.item = craft_item_registry_lookup(self->items, argv[2]);
 		st.count = (guint16)CLAMP(argc >= 4 ? g_ascii_strtoll(argv[3], NULL, 10) : 1, 1, 64 * 36);
 		st.damage = 0;
-		if (target == NULL || st.item == CRAFT_ITEM_NONE)
-			reply(self, from, "usage: give <player> <item> [count]");
+		/* (0.97) which of the two is wrong, and what they may have meant */
+		if (target == NULL)
+		{
+			g_autofree gchar *who = g_utf8_make_valid(argv[1], (gssize)MIN(strlen(argv[1]), (gsize)32));
+
+			reply(self, from, "Nobody called %s is here. (give <player> <item> [count])", who);
+		}
+		else if (st.item == CRAFT_ITEM_NONE)
+		{
+			/* Fix: CWE-176 - cut in the middle of a character it was no text */
+			g_autofree gchar *said = g_utf8_make_valid(argv[2], (gssize)MIN(strlen(argv[2]), (gsize)48));
+			g_autofree gchar *like = items_like(self, argv[2]);
+
+			reply(self, from, "No item is called %s.%s%s", said, like != NULL ? " Like it: " : "", like != NULL ? like : "");
+		}
 		else
 		{
 			guint total = st.count;

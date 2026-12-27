@@ -2125,6 +2125,7 @@ container_click(
 #define PROSPECT_RANGE (96)
 #define PROSPECT_NEAR  (56)      /* blocks around in which it finds what lies in the ground of other worlds */
 #define PROSPECT_DEEP  (40)      /* and downwards */
+#define PROSPECT_MOON  (20)      /* the same on the Moon, where it all lies in the ground's top layers */
 
 /* which way (@dx, @dz) is, in words */
 static gchar *
@@ -2143,9 +2144,9 @@ compass_words(
  *
  * Where oil never was (0.97) the prospector looks for what one needs there:
  * the nearest block of one of @names in the ground around, among the loaded
- * chunks of this region.  Every second block is looked at, which no pocket
- * worth digging for slips through; chunks are asked nearest first and the
- * rest is skipped once none can be nearer.  @name is what players read.
+ * chunks of this region, down to @deep.  With a @step of two every second block
+ * is looked at, which no pocket of many blocks slips through; what lies in one
+ * layer or alone (the Moon's) needs one.  @name is what players read.
  */
 static void
 prospect_ground(
@@ -2153,7 +2154,9 @@ prospect_ground(
 	CraftTickRegion    *region,
 	CraftSession       *s,
 	const gchar        *name,
-	const gchar *const *names
+	const gchar *const *names,
+	gint                deep,
+	gint                step
 ){
 	guint16 ids[4] = { 0 };
 	gint at[3] = { (gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]) };
@@ -2177,7 +2180,7 @@ prospect_ground(
 	}
 	low[0] = at[0] - PROSPECT_NEAR;
 	high[0] = at[0] + PROSPECT_NEAR;
-	low[1] = MAX(at[1] - PROSPECT_DEEP, self->level->min_y);
+	low[1] = MAX(at[1] - deep, self->level->min_y);
 	high[1] = at[1] + 2;
 	low[2] = at[2] - PROSPECT_NEAR;
 	high[2] = at[2] + PROSPECT_NEAR;
@@ -2192,9 +2195,9 @@ prospect_ground(
 
 				if (chunk == NULL)
 					continue;
-				for (z = 0; z < CRAFT_CHUNK_SIZE; z += 2)
-					for (y = 0; y < CRAFT_CHUNK_SIZE; y += 2)
-						for (x = 0; x < CRAFT_CHUNK_SIZE; x += 2)
+				for (z = 0; z < CRAFT_CHUNK_SIZE; z += step)
+					for (y = 0; y < CRAFT_CHUNK_SIZE; y += step)
+						for (x = 0; x < CRAFT_CHUNK_SIZE; x += step)
 						{
 							gint dx = cx * CRAFT_CHUNK_SIZE + x - at[0];
 							gint dy = cy * CRAFT_CHUNK_SIZE + y - at[1];
@@ -2202,7 +2205,7 @@ prospect_ground(
 							gint d = dx * dx + dy * dy + dz * dz;
 							guint16 id;
 
-							if (d >= nearest || dy > 2 || dy < -PROSPECT_DEEP)
+							if (d >= nearest || dy > 2 || dy < -deep)
 								continue;
 							id = lrg_voxel_chunk_get(chunk, (guint)x, (guint)y, (guint)z);
 							for (i = 0; i < n; i++)
@@ -2221,12 +2224,12 @@ prospect_ground(
 	{
 		gint away = (gint)sqrt((gdouble)best[0] * best[0] + (gdouble)best[2] * best[2]);
 		g_autofree gchar *way = compass_words(best[0], best[2]);
-		g_autofree gchar *deep = (best[1] < -1) ? g_strdup_printf("%d blocks down", -best[1]) : g_strdup("at your level");
+		g_autofree gchar *down = (best[1] < -1) ? g_strdup_printf("%d blocks down", -best[1]) : g_strdup("at your level");
 		g_autofree gchar *side = (away < 2) ? g_strdup("right below you") : g_strdup_printf("%d blocks %s", away, way);
 		g_autofree gchar *what = g_strdup(name);
 
 		what[0] = g_ascii_toupper(what[0]);
-		line = g_strdup_printf("%s %s, %s.", what, side, deep);
+		line = g_strdup_printf("%s %s, %s.", what, side, down);
 	}
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 }
@@ -2244,11 +2247,11 @@ prospect_elsewhere(
 	static const gchar *const helium[] = { "helium3_regolith", NULL };
 
 	if (where == CRAFT_DIMENSION_MARS)
-		prospect_ground(self, region, s, "ice", mars_ice);
+		prospect_ground(self, region, s, "ice", mars_ice, PROSPECT_DEEP, 2);
 	else if (where == CRAFT_DIMENSION_MOON)
 	{
-		prospect_ground(self, region, s, "ice", moon_ice);
-		prospect_ground(self, region, s, "helium-3", helium);
+		prospect_ground(self, region, s, "ice", moon_ice, PROSPECT_MOON, 1);
+		prospect_ground(self, region, s, "helium-3", helium, PROSPECT_MOON, 1);
 	}
 	else
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "There is no oil in this world."));
@@ -2282,7 +2285,7 @@ use_prospector(
 		return FALSE;
 	if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 	{
-		/* Fix: CWE-400 - a look through the ground costs a few thousand blocks:
+		/* Fix: CWE-400 - a look through the ground is some hundred thousand blocks:
 		 * once a second for each player, however fast they click */
 		if (region->ticks >= s->prospect_tick || s->prospect_tick > region->ticks + self->tick_rate)
 		{

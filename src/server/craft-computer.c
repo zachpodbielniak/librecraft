@@ -721,6 +721,8 @@ craft_computer_tick(
 				term_line(self, "No power.");
 				term_line(self, "Join this computer by AC wire to a generator");
 				term_line(self, "that runs (120 W): it starts by itself.");
+				term_line(self, "Power does not go through machines: lead the");
+				term_line(self, "wire around a rack or a desk, not into it.");
 			}
 			self->screen_dirty = TRUE;
 		}
@@ -1553,6 +1555,10 @@ craft_computer_input(
 		craft_computer_turn_on(self);
 		return;
 	}
+	/* (0.97) nobody is there to read it: what was typed at a dead screen was
+	 * all done at once when the power came */
+	if (self->unpowered)
+		return;
 	if (g_strcmp0(kind, "terminate") == 0)
 		craft_computer_queue_event(self, g_variant_new_parsed("('terminate', @av [])"));
 	else if ((g_strcmp0(kind, "char") == 0 || g_strcmp0(kind, "key") == 0 || g_strcmp0(kind, "paste") == 0) &&

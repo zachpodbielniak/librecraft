@@ -719,7 +719,17 @@ refresh_wanted(
 	guint i;
 	/* whoever lands a lander must know its height, however little they have
 	 * chosen to see: the warning to fire comes at seventy blocks (0.97) */
-	gint down = craft_vehicles_flies_lander(region, s) ? LANDER_DOWN : 0;
+	gint down = 0;
+
+	/* (and a while after: one that hops would have them sent each time) */
+	if (s->view_v < LANDER_DOWN)
+	{
+		if (craft_vehicles_flies_lander(region, s))
+			s->view_down_for = self->tick_rate * 5;
+		else if (s->view_down_for > 0)
+			s->view_down_for--;
+		down = (s->view_down_for > 0) ? LANDER_DOWN : 0;
+	}
 
 	craft_chunk_pos_from_block((gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]), &c);
 	/* the point ahead: where its speed takes it, no further than half the view */

@@ -300,6 +300,33 @@ to_moon(
 	return y;
 }
 
+/* (0.97) the prospector on the Moon: a single block at odd places is found (ice
+ * lies there in one layer, helium-3 in single blocks), and nearest means
+ * nearest.  And /give says what is wrong with a name */
+static void
+test_prospector(
+	World         *w,
+	gconstpointer  data
+){
+	gint y;
+	gint x = CRAFT_MOON_ORIGIN_X + 4;
+
+	(void)data;
+	y = to_moon(w, 4, 4);
+	command(w, "/fill %d %d %d %d %d %d lunar_ice", x + 3, y - 1, 5, x + 3, y - 1, 5);
+	command(w, "/fill %d %d %d %d %d %d helium3_regolith", x, y - 2, 4, x, y - 2, 4);
+	command(w, "/give Hero prospector 1");
+	BOT_WAIT(w->bot, slot_with(w->bot, ITEM("prospector")) >= 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_with(w->bot, ITEM("prospector"))));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Ice 3 blocks east, at your level."));
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Helium-3 right below you, 2 blocks down."));
+	command(w, "/give Hero half_rack 1");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "No item is called half_rack. Like it: rack_half"));
+	command(w, "/give Nobody stick 1");
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "Nobody called Nobody is here."));
+}
+
 /* ── the map of rooms, on a world of its own ─────────────────────────── */
 
 /* 32 x 32 x 32: '#' keeps air in, '.' does not */
@@ -825,6 +852,7 @@ main(
 	g_test_add_func("/moon/rooms-edges", test_rooms_edges);
 	g_test_add_func("/moon/rooms-parted", test_rooms_parted);
 	g_test_add_func("/moon/saved-air", test_saved_air);
+	g_test_add("/moon/prospector", World, NULL, world_setup, test_prospector, world_teardown);
 	g_test_add("/moon/air", World, NULL, world_setup, test_air, world_teardown);
 	return g_test_run();
 }

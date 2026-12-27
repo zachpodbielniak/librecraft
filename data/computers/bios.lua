@@ -57,12 +57,13 @@ function write(text)
   return lines
 end
 
+-- print: a line; returns nothing, as in Lua (0.97: the prompt answered
+-- print(1 + 1) with "2" and then a 1, the lines it took)
 function print(...)
   local parts = {}
   for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
-  local n = write(table.concat(parts, "\t"))
+  write(table.concat(parts, "\t"))
   newline()
-  return n + 1
 end
 
 function printError(...) print(...) end

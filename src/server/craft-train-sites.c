@@ -493,10 +493,12 @@ craft_train_sites_rolling(
 	gint          x,
 	gint          z
 ){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
 	CraftLineLock lock;
 	SiteState *st;
 
-	if (!craft_world_generator_line_lock(self->generator, x, z, &lock))
+	/* (where cars are built nothing moves the door: then it is in the way) */
+	if (ms == NULL || ms->craft_stock || !craft_world_generator_line_lock(self->generator, x, z, &lock))
 		return FALSE;
 	st = site_of(rail, &lock, FALSE);
 	return st != NULL && st->solved && !st->gone;
@@ -714,7 +716,7 @@ craft_train_sites_use(
 			{
 				if (st->lever[n] != G_MAXINT64)
 					st->lever[n] = now;
-				craft_rail_tell(s, "The lever comes down, and creeps up again. There is another across the way: run, or weigh this one down with a stone block.");
+				craft_rail_tell(s, "The lever comes down, and creeps up again. There is another across the way: run, or weigh this one down with cobblestone or sandbags.");
 			}
 			craft_region_sound(self, region, "breaker", x + 0.5, y + 0.5, z + 0.5);
 			if (st->lever[0] != 0 && st->lever[1] != 0 && (st->lever[0] == G_MAXINT64 || now - st->lever[0] < LEVER_US) &&

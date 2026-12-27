@@ -227,6 +227,33 @@ test_shell(
 	g_assert_nonnull(strstr(screen, "> =1+41"));
 	g_assert_nonnull(strstr(screen, "\n42 "));
 
+	/* what the guide has everyone type first (0.97): two, and nothing after it;
+	 * and out of the prompt by either way of writing it */
+	{
+		static const gchar *const lines[] = { "lua", "print(1 + 1)", "exit()", "nosuch", NULL };
+		const gchar *at;
+		guint k;
+
+		for (k = 0; lines[k] != NULL; k++)
+		{
+			craft_computer_input(f->computer, "paste", lines[k]);
+			craft_computer_input(f->computer, "key", "enter");
+			for (i = 0; i < 5; i++)
+				craft_block_entity_tick(CRAFT_BLOCK_ENTITY(f->computer), NULL);
+		}
+		g_clear_pointer(&screen, g_free);
+		screen = craft_computer_get_screen(f->computer);
+		at = strstr(screen, "lua> print(1 + 1)");
+		g_assert_nonnull(at);
+		at = strchr(at, '\n');
+		g_assert_nonnull(at);
+		g_assert_true(g_str_has_prefix(at, "\n2 "));
+		at = strchr(at + 1, '\n');
+		g_assert_nonnull(at);
+		g_assert_true(g_str_has_prefix(at, "\nlua> exit()"));
+		g_assert_nonnull(strstr(at, "No such program: nosuch"));
+	}
+
 	/* state survives save and load: id and power */
 	{
 		g_autoptr(GVariant) saved = g_variant_ref_sink(craft_block_entity_save(CRAFT_BLOCK_ENTITY(f->computer)));

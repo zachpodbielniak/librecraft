@@ -697,6 +697,8 @@ tool_for(
 
 static gboolean obtain (CraftBrain *b, CraftBrainRule rule, const gchar *item, guint count);
 static gboolean box_near (CraftBrain *b, gint *cell);
+static gboolean deep_down (CraftClient *c);
+static gboolean under_ground (CraftClient *c);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
 static gboolean
@@ -887,9 +889,17 @@ mine_towards(
 
 			if (f->kind != CRAFT_RECIPE_KIND_FOUND || sscanf(f->note, "overworld: y %d to %d", &low, &high) != 2)
 				continue;
-			/* (not without what breaks it) */
-			if (with == NULL || id == LRG_VOXEL_AIR || !craft_material_table_harvests(c->materials, id, with))
+			if (id == LRG_VOXEL_AIR)
 				return FALSE;
+			/* not without what breaks it: that is made first */
+			if (!craft_material_table_harvests(c->materials, id, with))
+			{
+				const CraftItemDef *least = craft_material_table_needs(c->materials, id, c->items);
+				g_autofree gchar *made = (least != NULL) ? g_strdup_printf("make %s", least->name) : NULL;
+
+				return least != NULL && g_strcmp0(least->name, item) != 0 && !resting(b, made) && craft_control_count(b->control, least->name) == 0 &&
+				       obtain(b, rule, least->name, 1);
+			}
 			/* some way into its layer, where there is more of it than at its rim */
 			aim = high - MIN(24, (high - low) / 3);
 			way = side[b->mined / 6u % 4u];
@@ -1146,8 +1156,17 @@ obtain(
 	{
 		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
 
-		if (r->need > r->have && mine_towards(b, rule, r->name))
+		if (r->need <= r->have)
+			continue;
+		if (mine_towards(b, rule, r->name))
 			return TRUE;
+		/* (no tree grows in a mine: up for it) */
+		if (g_str_has_suffix(r->name, "_log") && !resting(b, "up for wood") && (deep_down(c) || under_ground(c)))
+		{
+			rest(b, "up for wood", RESTS);
+			act(b, rule, "surface", "surface", NULL);
+			return TRUE;
+		}
 	}
 	return FALSE;
 }

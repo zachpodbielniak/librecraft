@@ -826,7 +826,10 @@ tunnel(
 	{
 		guint16 id = lrg_voxel_world_get_voxel(c->world, todo[i][0], todo[i][1], todo[i][2]);
 
-		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id) &&
+		    /* (up and out one goes through water as well, 0.97: a trickle from
+		     * above kept a miner in the hole for good) */
+		    !(g_strcmp0(job->name, "surface") == 0 && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, id), "water") == 0))
 		{
 			job->why = g_strdup_printf("%s is in the way at %d %d %d", lrg_voxel_block_registry_get_name(c->registry, id), todo[i][0], todo[i][1], todo[i][2]);
 			return CRAFT_JOB_FAILED;

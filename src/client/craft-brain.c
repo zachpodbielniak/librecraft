@@ -76,6 +76,9 @@ struct _CraftBrain
 	gboolean         emptying;    /* it opened the desk to take that back */
 	guint            taken;       /* clicks spent on that */
 	guint            dark_for;    /* the node the desk stood still for */
+	gint             gate[3];     /* the lowest corner of the portal frame it raises */
+	gboolean         gate_set;
+	guint            gate_tries;
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
@@ -1380,6 +1383,41 @@ on_judged(
 	g_free(a);
 }
 
+/* @text with things called as the files call them: "wall cabinet" is a
+ * rack_wall, and a gun rack was made for it (0.97) */
+static gchar *
+by_file(
+	const gchar         *text,
+	const gchar * const *names
+){
+	gchar *out = g_strdup(text);
+	guint i;
+
+	for (i = 0; names[i] != NULL; i++)
+	{
+		g_autofree gchar *label = craft_recipe_humanize(names[i]);
+		g_autofree gchar *said = plain_words(label);
+		g_autofree gchar *filed = plain_words(names[i]);
+		g_autofree gchar *quoted = NULL;
+		g_autofree gchar *pattern = NULL;
+		g_autoptr(GRegex) regex = NULL;
+		gchar *next;
+
+		if (names[i][0] == '#' || strcmp(said, filed) == 0)
+			continue;
+		quoted = g_regex_escape_string(label, -1);
+		pattern = g_strdup_printf("\\b%s", quoted);
+		regex = g_regex_new(pattern, G_REGEX_CASELESS, 0, NULL);
+		next = (regex != NULL) ? g_regex_replace_literal(regex, out, -1, 0, names[i], 0, NULL) : NULL;
+		if (next != NULL)
+		{
+			g_free(out);
+			out = next;
+		}
+	}
+	return out;
+}
+
 /* finds out what the step asks for: from the model, or from its words */
 static void
 think(
@@ -1389,10 +1427,9 @@ think(
 ){
 	CraftClient *c = b->control->client;
 	g_autofree gchar *written = g_strdup_printf("%s. %s", title, text);
-	/* (what the files call by another name than people do) */
-	g_auto(GStrv) parts = g_strsplit(written, "AC wire", -1);
-	g_autofree gchar *both = g_strjoinv("cable", parts);
 	g_auto(GStrv) names = all_names(c);
+	/* (what the files call by another name than people do) */
+	g_autofree gchar *both = by_file(written, (const gchar * const *)names);
 	GPtrArray *said = craft_brain_named_in(both, (const gchar * const *)names, MOST_NAMES);
 
 	/* "make a pickaxe" names none of them: all that end so may be meant */
@@ -2424,6 +2461,259 @@ cook_named(
 	return FALSE;
 }
 
+/*
+ * gate_site:
+ *
+ * Somewhere level near the player for a portal frame along X: ground under
+ * four blocks in a row, room for five in height, and floor before it for
+ * the steps one builds the upper half from.
+ */
+static gboolean
+gate_site(
+	CraftClient *c,
+	gint         site[3]
+){
+	gint px = (gint)floor(c->pos[0]);
+	gint py = (gint)floor(c->pos[1] + 0.01);
+	gint pz = (gint)floor(c->pos[2]);
+	gint best = G_MAXINT;
+	gint dx;
+	gint dz;
+	gint dy;
+
+	for (dz = -10; dz <= 10; dz++)
+		for (dx = -12; dx <= 9; dx++)
+			for (dy = 3; dy >= -4; dy--)
+			{
+				gint away = ABS(dx + 1) + ABS(dz) + 3 * ABS(dy);
+				gboolean ok = TRUE;
+				gint u;
+				gint v;
+				gint w;
+
+				/* (not on top of oneself) */
+				if (away >= best || (dz >= -1 && dz <= 1 && dx >= -4 && dx <= 1))
+					continue;
+				for (w = 0; w <= 3 && ok; w++)
+					for (u = 0; u < 4 && ok; u++)
+					{
+						gint x = px + dx + u;
+						gint z = pz + dz + w;
+
+						ok = lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, x, py + dy - 1, z));
+						for (v = 0; v < 5 && ok; v++)
+						{
+							guint16 id = lrg_voxel_world_get_voxel(c->world, x, py + dy + v, z);
+
+							ok = id == LRG_VOXEL_AIR || craft_blocks_is_replaceable(c->registry, id);
+						}
+					}
+				if (!ok)
+					continue;
+				best = away;
+				site[0] = px + dx;
+				site[1] = py + dy;
+				site[2] = pz + dz;
+			}
+	return best != G_MAXINT;
+}
+
+/* a frame begun before, or by somebody else: its lowest corner, when three
+ * of its blocks stand where they belong */
+static gboolean
+gate_begun(
+	CraftBrain *b,
+	gint        site[3]
+){
+	CraftClient *c = b->control->client;
+	guint16 frame = lrg_voxel_block_registry_lookup(c->registry, "portal_frame");
+	guint most = 2;
+	gint cell[3];
+	gint u;
+	gint v;
+
+	if (!craft_control_nearest(b->control, "portal_frame", 32, TRUE, cell))
+		return FALSE;
+	for (v = 0; v < 5; v++)
+		for (u = 0; u < 4; u++)
+		{
+			guint n = 0;
+			gint i;
+			gint k;
+
+			for (k = 0; k < 5; k++)
+				for (i = 0; i < 4; i++)
+					n += (i == 0 || i == 3) != (k == 0 || k == 4) &&
+					     lrg_voxel_world_get_voxel(c->world, cell[0] - u + i, cell[1] - v + k, cell[2]) == frame;
+			if (n <= most)
+				continue;
+			most = n;
+			site[0] = cell[0] - u;
+			site[1] = cell[1] - v;
+			site[2] = cell[2];
+		}
+	return most > 2;
+}
+
+/*
+ * raise_gate:
+ *
+ * A portal frame stands upright: two blocks below, three on each side, two
+ * above, and corners of anything, as nothing can be set into the air.  It
+ * was laid out on the ground, one block beside the other (0.97).  From the
+ * ground nobody sees the top of a block two high, so three steps go up
+ * before it, and the upper half is built from there.
+ *
+ * Returns: %TRUE when it did something about it; %FALSE when the ring is
+ *   whole, or there is nothing to build it of or nowhere to
+ */
+static gboolean
+raise_gate(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	/* across, up, towards the player, whether it is of the frame, and
+	 * whether it is built from the steps */
+	static const gint order[20][5] = {
+		{ 1, 0, 0, 1, 0 }, { 2, 0, 0, 1, 0 }, { 0, 0, 0, 0, 0 }, { 3, 0, 0, 0, 0 },
+		{ 0, 1, 0, 1, 0 }, { 0, 2, 0, 1, 0 }, { 3, 1, 0, 1, 0 }, { 3, 2, 0, 1, 0 },
+		{ 1, 0, 1, 0, 0 }, { 1, 1, 1, 0, 0 }, { 1, 0, 2, 0, 0 }, { 1, 1, 2, 0, 0 }, { 1, 0, 3, 0, 0 }, { 1, 2, 1, 0, 1 },
+		{ 0, 3, 0, 1, 2 }, { 3, 3, 0, 1, 2 }, { 0, 4, 0, 0, 2 }, { 3, 4, 0, 0, 2 }, { 1, 4, 0, 1, 2 }, { 2, 4, 0, 1, 2 }
+	};
+	static const gchar *const any[] = { "cobblestone", "dirt", "stone", "basalt", "sand", "gravel", "cobbled_basalt", NULL };
+	CraftClient *c = b->control->client;
+	guint16 frame = lrg_voxel_block_registry_lookup(c->registry, "portal_frame");
+	const gchar *filler = NULL;
+	guint wants = 0;
+	guint i;
+
+	for (i = 0; any[i] != NULL && filler == NULL; i++)
+		if (craft_control_count(b->control, any[i]) >= 10)
+			filler = any[i];
+	for (i = 0; any[i] != NULL && filler == NULL; i++)
+		if (b->gate_set && craft_control_count(b->control, any[i]) > 0)
+			filler = any[i];
+	if (!b->gate_set)
+	{
+		if (resting(b, "gate site"))
+			return FALSE;
+		if (!gate_begun(b, b->gate) && !gate_site(c, b->gate))
+		{
+			rest(b, "gate site", RESTS / 6);
+			return FALSE;
+		}
+		b->gate_set = TRUE;
+		b->gate_tries = 0;
+	}
+	/* first whether there is enough for what is still open */
+	for (i = 0; i < G_N_ELEMENTS(order); i++)
+		if (order[i][3] && lrg_voxel_world_get_voxel(c->world, b->gate[0] + order[i][0], b->gate[1] + order[i][1], b->gate[2]) != frame)
+			wants++;
+	if (wants == 0)
+		return FALSE;
+	/* (out of reach of it, with things to fetch: it is found again) */
+	if ((guint)MAX(craft_control_count(b->control, "portal_frame"), 0) < wants)
+	{
+		b->gate_set = FALSE;
+		return obtain(b, rule, "portal_frame", wants);
+	}
+	if (filler == NULL)
+		return obtain(b, rule, "cobblestone", 10);
+	for (i = 0; i < G_N_ELEMENTS(order); i++)
+	{
+		gint cell[3];
+		guint16 id;
+		JsonObject *o;
+		gdouble stand[3];
+
+		cell[0] = b->gate[0] + order[i][0];
+		cell[1] = b->gate[1] + order[i][1];
+		cell[2] = b->gate[2] + order[i][2];
+		id = lrg_voxel_world_get_voxel(c->world, cell[0], cell[1], cell[2]);
+		if (order[i][3] ? id == frame : lrg_voxel_block_registry_is_collidable(c->registry, id))
+			continue;
+		/* (a site that does not work out: another one) */
+		if (++b->gate_tries > 50)
+		{
+			b->gate_set = FALSE;
+			rest(b, "gate site", RESTS);
+			return FALSE;
+		}
+		/* up the steps first: onto the second, then onto the third */
+		if (order[i][4] > 0)
+		{
+			stand[0] = b->gate[0] + 1.5;
+			stand[1] = b->gate[1] + 1 + order[i][4];
+			stand[2] = b->gate[2] + ((order[i][4] == 1) ? 2.5 : 1.5);
+			if (hypot(stand[0] - c->pos[0], stand[2] - c->pos[2]) > 0.6 || fabs(stand[1] - c->pos[1]) > 0.3)
+			{
+				o = json_object_new();
+				json_object_set_double_member(o, "x", stand[0]);
+				json_object_set_double_member(o, "y", stand[1]);
+				json_object_set_double_member(o, "z", stand[2]);
+				json_object_set_double_member(o, "within", 0.4);
+				json_object_set_double_member(o, "seconds", 20.0);
+				act(b, rule, NULL, "walk", o);
+				return TRUE;
+			}
+		}
+		o = with_string("with", order[i][3] ? "portal_frame" : filler);
+		json_object_set_double_member(o, "x", cell[0]);
+		json_object_set_double_member(o, "y", cell[1]);
+		json_object_set_double_member(o, "z", cell[2]);
+		act(b, rule, NULL, "place", o);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/* through a portal, down into the Deep: one that burns, or the frame that is
+ * whole and has to be lit */
+static gboolean
+go_down(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	JsonObject *o;
+	gint cell[3];
+
+	if (resting(b, "portal"))
+		return FALSE;
+	if (craft_control_nearest(b->control, "portal", 48, FALSE, cell))
+	{
+		/* (inside it two seconds pass, then it takes one) */
+		if (hypot(cell[0] + 0.5 - c->pos[0], cell[2] + 0.5 - c->pos[2]) < 0.6)
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "seconds", 4.0);
+			act(b, rule, NULL, "wait", o);
+			return TRUE;
+		}
+		o = json_object_new();
+		json_object_set_double_member(o, "x", cell[0] + 0.5);
+		json_object_set_double_member(o, "z", cell[2] + 0.5);
+		json_object_set_double_member(o, "within", 0.4);
+		json_object_set_double_member(o, "seconds", 40.0);
+		act(b, rule, "portal", "walk", o);
+		return TRUE;
+	}
+	if (craft_control_count(b->control, "portal_igniter") == 0)
+		return obtain(b, rule, "portal_igniter", 1);
+	if (raise_gate(b, rule))
+		return TRUE;
+	if (!b->gate_set)
+		return FALSE;
+	o = with_string("with", "portal_igniter");
+	/* (any block of it will do: another each time, one may be behind a tree) */
+	json_object_set_double_member(o, "x", b->gate[0] + ((b->gate_tries % 3 == 0) ? 2 : (b->gate_tries % 3 == 1) ? 3 : 0));
+	json_object_set_double_member(o, "y", b->gate[1] + ((b->gate_tries % 3 == 0) ? 0 : 1));
+	json_object_set_double_member(o, "z", b->gate[2]);
+	b->gate_tries++;
+	act(b, rule, NULL, "use", o);
+	return TRUE;
+}
+
 /* one act for the guide's step */
 static void
 follow(
@@ -2457,6 +2747,21 @@ follow(
 		b->taken = 0;
 		act(b, rule, NULL, "use", with_string("block", "research_desk"));
 		return;
+	}
+	/* a portal frame has a shape; and what is had only in the Deep is had by
+	 * going there, once a frame can be made */
+	if (craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD && b->read != NULL)
+	{
+		if (t != NULL && strcmp(t, "portal_frame") == 0)
+		{
+			if (raise_gate(b, rule))
+				return;
+			/* (no level ground here: on, not one beside the other) */
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+			return;
+		}
+		if (strstr(b->read, "portal igniter") != NULL && go_down(b, rule))
+			return;
 	}
 	/* a step about research is the desk's, whatever verb it was read as */
 	if (c->guide != NULL)

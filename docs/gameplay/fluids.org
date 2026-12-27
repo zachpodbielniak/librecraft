@@ -103,7 +103,7 @@ Since 0.36 (libregnum 0.32) fluid can share a cell with a box-shaped block: a fe
 A body in fluid is buoyed up by the fluid it displaces: a player (density 880) floats in water with the head out, sits high in lava and slowly sinks in crude oil. In fluid:
 
 - walking slows (to 70% in water, 50% in oil, 40% in lava) and the current carries you along;
-- *jump* swims up and *sneak* dives; jumping while swimming into a ledge climbs out;
+- *jump* swims up and *sneak* dives; jumping while swimming into a ledge climbs out, also onto a bank one block above the water (0.97);
 - standing in shallow fluid still jumps (less high the deeper it is);
 - a fall into fluid at least a third of a block deep does no damage (a film or a trickle does not break it).
 

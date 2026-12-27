@@ -1542,6 +1542,40 @@ craft_recipe_humanize(
 	const gchar *name
 ){
 	g_auto(GStrv) words = NULL;
+	/* what its own window calls otherwise than its file does (0.97): one name
+	 * for one thing, and the guide speaks of wall cabinets.  test-recipe-index
+	 * holds these to data/compute.yaml and data/vehicles.yaml. */
+	static const struct { const gchar *name; const gchar *label; } called[] = {
+		{ "cable", "AC wire" },
+		{ "rack_wall", "Wall cabinet" },
+		{ "rack_half", "Half rack" },
+		{ "rack_full", "Full rack" },
+		{ "rack_tall", "Tall rack" },
+		{ "rack_open", "Open frame" },
+		{ "rack_liquid", "Liquid cooled rack" },
+		{ "server_cpu_1", "Salvaged server" },
+		{ "server_cpu_2", "Standard server" },
+		{ "server_cpu_3", "Performance server" },
+		{ "server_cpu_4", "Accelerated server" },
+		{ "server_cpu_5", "Quantum server" },
+		{ "server_gpu_1", "Salvaged GPU server" },
+		{ "server_gpu_2", "Standard GPU server" },
+		{ "server_gpu_3", "Performance GPU server" },
+		{ "server_gpu_4", "Accelerator" },
+		{ "server_gpu_5", "Quantum accelerator" },
+		{ "server_storage_1", "Salvaged disk shelf" },
+		{ "server_storage_2", "Disk shelf" },
+		{ "server_storage_4", "Flash array" },
+		{ "rack_power_strip", "Power strip" },
+		{ "rack_blank", "Blank panel" },
+		{ "motorcycle", "Off-road motorcycle" },
+		{ "truck", "Pickup truck" },
+		{ "boat", "Rowing boat" },
+		{ "mars_rover", "Pressurised rover" },
+		{ "fifth_wheel", "Fifth-wheel trailer" },
+		{ "sailboat", "Sailing boat" },
+		{ "barge", "River barge" },
+	};
 	GString *s;
 	guint i;
 
@@ -1549,8 +1583,9 @@ craft_recipe_humanize(
 		return g_strdup("");
 	/* (0.97) the oldest wire kept its first name in the files; everything that
 	 * speaks of it says AC wire, and nobody found that in the recipe book */
-	if (strcmp(name, "cable") == 0)
-		return g_strdup("AC wire");
+	for (i = 0; i < G_N_ELEMENTS(called); i++)
+		if (strcmp(name, called[i].name) == 0)
+			return g_strdup(called[i].label);
 	s = g_string_new(NULL);
 	if (name[0] == '#')
 	{

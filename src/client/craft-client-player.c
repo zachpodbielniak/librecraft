@@ -338,6 +338,7 @@ craft_client_player_eye(
 #define SWIM_ACCEL     (24.0)   /* jump/sneak in fluid, blocks per second squared */
 #define SWIM_SPEED     (4.0)    /* fastest swimming up or down */
 #define CLIMB_OUT      (6.5)    /* the push out of fluid at a ledge */
+#define CLIMB_BANK     (8.7)    /* and at one a block higher than the surface: 1.18 blocks up (0.97) */
 
 /*
  * ground_ready:
@@ -631,7 +632,17 @@ move_player(
 			self->vel[1] = 0.0;
 		/* swimming into a ledge with jump held: climb out */
 		if (swimming && (mv.hit_x || mv.hit_z) && can_input && craft_client_key_down(self, CRAFT_KEY_JUMP))
-			self->vel[1] = MAX(self->vel[1], CLIMB_OUT);
+		{
+			/* (a bank a block above the water could not be got onto at all: the
+			 * push ended a hand's breadth under its edge) */
+			gint fx = (gint)floor(self->pos[0] + wx * 0.6);
+			gint fz = (gint)floor(self->pos[2] + wz * 0.6);
+			gint fy = (gint)floor(self->pos[1]) + 1;
+			gboolean bank = lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(self->world, fx, fy, fz)) &&
+			                !lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(self->world, fx, fy + 1, fz));
+
+			self->vel[1] = MAX(self->vel[1], bank ? CLIMB_BANK : CLIMB_OUT);
+		}
 		if (self->on_ground && self->flying && self->mode == CRAFT_GAME_MODE_CREATIVE &&
 		    !(can_input && craft_client_key_down(self, CRAFT_KEY_JUMP)))
 			self->flying = FALSE;

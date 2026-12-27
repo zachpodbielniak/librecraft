@@ -54,7 +54,7 @@ vehicles:
   # 0.79: the lander: "lift" is its thrust, blocks a second squared (the Earth
   # pulls 24, Mars 9, the Moon 4: it cannot leave the Earth); "burn" is mB of
   # methane a second of full thrust; its legs take 4 blocks a second
-  - { name: mars_lander, label: "Lander", mode: lander, fuel: natural_gas_canister, fluid: natural_gas,
+  - { name: mars_lander, label: "Mars lander", mode: lander, fuel: natural_gas_canister, fluid: natural_gas,
       tank: 16000, burn: 1000, max-speed: 14, accel: 5, turn: 60, lift: 18, mass: 3000,
       seats: 2, cargo: 27, health: 100, half-width: 1.45, height: 3.4, seat-height: 1.9 }
   # trailers (0.33): no engine or seats; use one to hitch it to the truck or

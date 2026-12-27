@@ -538,6 +538,50 @@ test_plan_tags_locks_tools(void)
 
 /* ── search, names and the wire ──────────────────────────────────────── */
 
+/* what a window calls a thing is what the inventory and the recipe book call
+ * it (0.97) */
+static void
+test_labels(void)
+{
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, NULL);
+	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(blocks, NULL, NULL);
+	g_autoptr(CraftComputeTable) compute = craft_compute_table_load(NULL, items, blocks, &error);
+	g_autoptr(CraftVehicleTable) vehicles = craft_vehicle_table_load(NULL, NULL);
+	guint n = 0;
+	guint i;
+
+	g_assert_no_error(error);
+	for (i = 1; i < craft_item_registry_get_count(items); i++)
+	{
+		const CraftItemDef *d = craft_item_registry_get(items, (guint16)i);
+		const CraftGearSpec *gear = craft_compute_table_get_gear(compute, (guint16)i);
+		const CraftRackSpec *rack;
+		const CraftCoolerSpec *cooler;
+		const CraftVehicleSpec *vehicle;
+		g_autofree gchar *label = NULL;
+		guint16 block;
+
+		if (d == NULL)
+			continue;
+		label = craft_recipe_humanize(d->name);
+		block = lrg_voxel_block_registry_lookup(blocks, d->name);
+		rack = (block != LRG_VOXEL_AIR) ? craft_compute_table_get_rack(compute, block) : NULL;
+		cooler = (block != LRG_VOXEL_AIR) ? craft_compute_table_get_cooler(compute, block) : NULL;
+		vehicle = craft_vehicle_table_lookup(vehicles, d->name);
+		if (gear != NULL)
+			g_assert_cmpstr(label, ==, gear->label);
+		if (rack != NULL)
+			g_assert_cmpstr(label, ==, rack->label);
+		if (cooler != NULL)
+			g_assert_cmpstr(label, ==, cooler->label);
+		if (vehicle != NULL)
+			g_assert_cmpstr(label, ==, vehicle->label);
+		n += gear != NULL || rack != NULL || cooler != NULL || vehicle != NULL;
+	}
+	g_assert_cmpuint(n, >, 40);
+}
+
 static void
 test_search(void)
 {
@@ -1054,6 +1098,7 @@ main(
 	g_test_add_func("/recipe-index/plan/unpack", test_plan_unpack);
 	g_test_add_func("/recipe-index/plan/choices", test_plan_choices);
 	g_test_add_func("/recipe-index/plan/tags-locks-tools", test_plan_tags_locks_tools);
+	g_test_add_func("/recipe-index/labels", test_labels);
 	g_test_add_func("/recipe-index/search", test_search);
 	g_test_add("/recipe-index/wire", Data, NULL, data_setup, test_wire, data_teardown);
 	g_test_add_func("/recipe-index/wire/malformed", test_wire_malformed);

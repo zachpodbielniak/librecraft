@@ -2088,7 +2088,10 @@ gboolean     craft_bodies_load               (CraftServer       *self,
 void         craft_lying_park                (CraftServer       *self,
                                               CraftItemEntity   *item);
 void         craft_lying_unpark              (CraftServer       *self);
-gboolean     craft_lying_find                (CraftServer       *self,
+guint32      craft_lying_owner               (const gchar       *name);
+GArray      *craft_lying_of_dead             (CraftServer       *self);
+gboolean     craft_lying_find                (const GArray      *of_dead,
+                                              guint32            owner,
                                               const gdouble     *fell,
                                               const gdouble     *from,
                                               gdouble           *out);

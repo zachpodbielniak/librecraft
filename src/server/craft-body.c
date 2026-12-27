@@ -632,6 +632,7 @@ craft_bodies_global_tick(
 ){
 	guint64 now = craft_server_get_level_time(self);
 	g_autoptr(GPtrArray) all = NULL;
+	g_autoptr(GArray) of_dead = NULL;   /* gathered once, when somebody needs it */
 	gboolean told = TRUE;       /* nobody's way has just ended */
 	GHashTableIter iter;
 	gpointer v;
@@ -659,7 +660,9 @@ craft_bodies_global_tick(
 
 		if (s->fell_until == 0 || s->dead)
 			continue;
-		if (now >= s->fell_until || !craft_lying_find(self, s->fell_at, s->pos, at))
+		if (of_dead == NULL)
+			of_dead = craft_lying_of_dead(self);
+		if (now >= s->fell_until || !craft_lying_find(of_dead, craft_lying_owner(s->name), s->fell_at, s->pos, at))
 		{
 			s->fell_until = 0;
 			told = FALSE;
@@ -686,7 +689,9 @@ craft_bodies_global_tick(
 		{
 			gdouble at[3] = { s->fell_at[0], s->fell_at[1], s->fell_at[2] };
 
-			(void)craft_lying_find(self, s->fell_at, s->pos, at);
+			if (of_dead == NULL)
+				of_dead = craft_lying_of_dead(self);
+			(void)craft_lying_find(of_dead, craft_lying_owner(s->name), s->fell_at, s->pos, at);
 			g_variant_builder_add(&b, "(ddd)", at[0], at[1], at[2]);
 		}
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_BODIES, "(@a(ddd))", g_variant_builder_end(&b)));

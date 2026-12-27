@@ -808,6 +808,7 @@ static void
 drop_of_dead(
 	CraftServer          *self,
 	CraftTickRegion      *region,
+	const CraftSession   *s,
 	const gdouble        *pos,
 	const CraftItemStack *stack,
 	gdouble               spread,
@@ -818,7 +819,7 @@ drop_of_dead(
 	if (craft_item_stack_is_empty(stack))
 		return;
 	e = craft_item_entity_new(stack);
-	craft_item_entity_set_of_dead(CRAFT_ITEM_ENTITY(e), TRUE);
+	craft_item_entity_set_of_dead(CRAFT_ITEM_ENTITY(e), craft_lying_owner(s->name));
 	craft_entity_set_position(e, pos[0], pos[1], pos[2]);
 	craft_entity_set_velocity(e, g_random_double_range(-spread, spread), up, g_random_double_range(-spread, spread));
 	craft_region_spawn(self, region, e);
@@ -891,13 +892,13 @@ die(
 
 			craft_grid_inv_die(self, region, s, lost);
 			for (k = 0; k < lost->len; k++)
-				drop_of_dead(self, region, pos, &g_array_index(lost, CraftItemStack, k), 1.0, 2.5);
+				drop_of_dead(self, region, s, pos, &g_array_index(lost, CraftItemStack, k), 1.0, 2.5);
 		}
 		for (i = 0; !s->grid_on && i < craft_inventory_get_size(s->inventory); i++)
 		{
 			const CraftItemStack *st = craft_inventory_get(s->inventory, i);
 
-			drop_of_dead(self, region, pos, st, 2.0, 4.0);
+			drop_of_dead(self, region, s, pos, st, 2.0, 4.0);
 		}
 		if (!s->grid_on)
 			craft_inventory_clear(s->inventory);
@@ -906,7 +907,7 @@ die(
 		{
 			const CraftItemStack *st = craft_inventory_get(s->armour, i);
 
-			drop_of_dead(self, region, pos, st, 1.0, 2.5);
+			drop_of_dead(self, region, s, pos, st, 1.0, 2.5);
 		}
 		if (s->armour != NULL)
 			craft_inventory_clear(s->armour);

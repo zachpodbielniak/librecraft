@@ -22,14 +22,14 @@
 
 #define MAX_LYING (4096)
 #define KEEP_DAYS CRAFT_LYING_DAYS
-#define FELL_WITHIN (24.0) /* blocks from where somebody died that their things roll */
+#define FELL_WITHIN (96.0) /* blocks from where somebody died that their things roll, or a river carries them */
 
 typedef struct
 {
 	gdouble        pos[3];
 	guint          age;       /* ticks of its five minutes that are over */
 	guint64        expires;   /* world time (ticks) it is forgotten at */
-	gboolean       of_dead;   /* somebody dropped it by dying */
+	guint32        of_dead;   /* who dropped it by dying (craft_lying_owner()), 0: nobody */
 	CraftItemStack stack;
 } Lying;
 
@@ -133,28 +133,44 @@ craft_lying_unpark(
 		g_array_set_size(self->lying, left);
 }
 
+/* a thing somebody lost by dying */
+typedef struct
+{
+	gdouble pos[3];
+	guint32 owner;
+} OfDead;
+
 /**
- * craft_lying_find: (skip)
- * @self: the server
- * @fell: (array fixed-size=3): where somebody died
- * @from: (array fixed-size=3): where they are now
- * @out: (out caller-allocates) (array fixed-size=3): the nearest to @from of what fell there
+ * craft_lying_owner: (skip)
+ * @name: a player's name
  *
- * What a death left on the ground, near a player or parked: the way back
- * leads to the things themselves.  They hang on a ledge or roll down a shaft,
- * and the arrow to the place of the death went out with nothing found (0.97).
- * Only the global tick calls it, with the regions idle.
+ * The number that stands for a player on what they lost by dying, in
+ * lying.yaml too: 0 is nobody and 1 somebody not known (files from before).
  *
- * Returns: whether anything of it is left
+ * Returns: 2 or more
  */
-gboolean
-craft_lying_find(
-	CraftServer   *self,
-	const gdouble *fell,
-	const gdouble *from,
-	gdouble       *out
+guint32
+craft_lying_owner(
+	const gchar *name
 ){
-	gdouble best = G_MAXDOUBLE;
+	return MAX(g_str_hash(name), 2u);
+}
+
+/**
+ * craft_lying_of_dead: (skip)
+ * @self: the server
+ *
+ * All that was lost by dying and still lies somewhere, near a player or
+ * parked: gone through once, however many look for theirs in it.  Only the
+ * global tick calls it, with the regions idle.
+ *
+ * Returns: (transfer full): for craft_lying_find()
+ */
+GArray *
+craft_lying_of_dead(
+	CraftServer *self
+){
+	GArray *out = g_array_new(FALSE, FALSE, sizeof(OfDead));
 	guint i;
 	guint j;
 
@@ -165,29 +181,70 @@ craft_lying_find(
 		for (j = 0; j < r->entities->len; j++)
 		{
 			CraftEntity *e = g_ptr_array_index(r->entities, j);
-			gdouble p[3];
-			gdouble d;
+			OfDead d;
 
-			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e) || !craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e)))
+			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e))
 				continue;
-			craft_entity_get_position(e, p);
-			d = hypot(hypot(p[0] - from[0], p[2] - from[2]), p[1] - from[1]);
-			if (hypot(p[0] - fell[0], p[2] - fell[2]) < FELL_WITHIN && d < best)
-			{
-				best = d;
-				memcpy(out, p, sizeof(p));
-			}
+			d.owner = craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e));
+			if (d.owner == 0)
+				continue;
+			craft_entity_get_position(e, d.pos);
+			g_array_append_val(out, d);
 		}
 	}
 	for (i = 0; self->lying != NULL && i < self->lying->len; i++)
 	{
 		const Lying *l = &g_array_index(self->lying, Lying, i);
-		gdouble d = hypot(hypot(l->pos[0] - from[0], l->pos[2] - from[2]), l->pos[1] - from[1]);
+		OfDead d;
 
-		if (l->of_dead && hypot(l->pos[0] - fell[0], l->pos[2] - fell[2]) < FELL_WITHIN && d < best)
+		if (l->of_dead == 0)
+			continue;
+		d.owner = l->of_dead;
+		memcpy(d.pos, l->pos, sizeof(d.pos));
+		g_array_append_val(out, d);
+	}
+	return out;
+}
+
+/**
+ * craft_lying_find: (skip)
+ * @of_dead: what craft_lying_of_dead() found
+ * @owner: whose things (craft_lying_owner())
+ * @fell: (array fixed-size=3): where they died
+ * @from: (array fixed-size=3): where they are now
+ * @out: (out caller-allocates) (array fixed-size=3): the nearest to @from
+ *
+ * The way back leads to the things themselves.  They hang on a ledge or roll
+ * down a shaft, and the arrow to the place of the death went out with nothing
+ * found (0.97).
+ *
+ * Returns: whether anything of it is left
+ */
+gboolean
+craft_lying_find(
+	const GArray  *of_dead,
+	guint32        owner,
+	const gdouble *fell,
+	const gdouble *from,
+	gdouble       *out
+){
+	gdouble best = G_MAXDOUBLE;
+	guint i;
+
+	for (i = 0; i < of_dead->len; i++)
+	{
+		const OfDead *d = &g_array_index(of_dead, OfDead, i);
+		gdouble away;
+
+		/* Fix: CWE-200 - another's things are not shown: they gave away where
+		 * somebody else had died */
+		if ((d->owner != owner && d->owner != 1) || fabs(d->pos[0] - fell[0]) > FELL_WITHIN || fabs(d->pos[2] - fell[2]) > FELL_WITHIN)
+			continue;
+		away = hypot(hypot(d->pos[0] - from[0], d->pos[2] - from[2]), d->pos[1] - from[1]);
+		if (away < best)
 		{
-			best = d;
-			memcpy(out, l->pos, sizeof(l->pos));
+			best = away;
+			memcpy(out, d->pos, sizeof(d->pos));
 		}
 	}
 	return best < G_MAXDOUBLE;
@@ -205,7 +262,7 @@ lying_write(
 	if (def != NULL && l->stack.count > 0)
 		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u, %u]\n",
 		                       l->pos[0], l->pos[1], l->pos[2], l->age, l->expires, def->name,
-		                       l->stack.count, l->stack.damage, l->stack.data, l->of_dead ? 1u : 0u);
+		                       l->stack.count, l->stack.damage, l->stack.data, l->of_dead);
 }
 
 /**
@@ -230,7 +287,7 @@ craft_lying_save(
 	if (self->world_dir == NULL)
 		return;
 	path = g_build_filename(self->world_dir, "lying.yaml", NULL);
-	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data, lost by dying]\nlying:\n");
+	out = g_string_new("# What lies on the ground (0.97), written by the server: [x, y, z, age, forgotten at, item, count, wear, data, who lost it by dying]\nlying:\n");
 	empty = out->len;
 	/* what somebody lost by dying first, near a player or not: when there is
 	 * more than fits, it is the litter that is left out */
@@ -240,7 +297,7 @@ craft_lying_save(
 		{
 			const Lying *l = &g_array_index(self->lying, Lying, i);
 
-			if (l->of_dead != (pass == 0))
+			if ((l->of_dead != 0) != (pass == 0))
 				continue;
 			lying_write(self, out, l);
 			n++;
@@ -255,7 +312,7 @@ craft_lying_save(
 				Lying l;
 
 				if (!CRAFT_IS_ITEM_ENTITY(e) || craft_entity_is_removed(e) ||
-				    craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e)) != (pass == 0))
+				    (craft_item_entity_get_of_dead(CRAFT_ITEM_ENTITY(e)) != 0) != (pass == 0))
 					continue;
 				lying_record(self, CRAFT_ITEM_ENTITY(e), &l);
 				lying_write(self, out, &l);
@@ -306,7 +363,7 @@ craft_lying_load(
 		YamlSequence *row = yaml_sequence_get_sequence_element(list, i);
 		const CraftItemDef *def;
 		const gchar *name;
-		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, FALSE, { 0, 0, 0, 0 } };
+		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, 0, { 0, 0, 0, 0 } };
 		guint k;
 
 		if (row == NULL || yaml_sequence_get_length(row) != 10)
@@ -327,7 +384,7 @@ craft_lying_load(
 		l.stack.count = (guint16)CLAMP(yaml_sequence_get_int_element(row, 6), 1, MAX(1, (gint)def->max_stack));
 		l.stack.damage = (guint16)CLAMP(yaml_sequence_get_int_element(row, 7), 0, G_MAXUINT16);
 		l.stack.data = (guint32)CLAMP(yaml_sequence_get_int_element(row, 8), 0, (gint64)G_MAXUINT32);
-		l.of_dead = yaml_sequence_get_int_element(row, 9) != 0;
+		l.of_dead = (guint32)CLAMP(yaml_sequence_get_int_element(row, 9), 0, (gint64)G_MAXUINT32);
 		g_array_append_val(self->lying, l);
 	}
 	return TRUE;

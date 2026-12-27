@@ -459,6 +459,46 @@ test_way_to_ledge(
 	BOT_WAIT(b, b->body_marks == 0);
 }
 
+/* Fix: CWE-200 - the way back is to one's own things: another's, lying nearer,
+ * neither lead there nor keep it going when one's own are taken up (0.97) */
+static void
+test_not_the_others(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	Bot *other = bot_join(w->server, "Rival");
+
+	(void)data;
+	commandf(w, "/tp Hero %d 64 %d", w->x, w->z);
+	commandf(w, "/tp Rival %d 64 %d", w->x + 14, w->z);
+	commandf(w, "/give Hero coal 5");
+	commandf(w, "/give Rival stone 7");
+	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
+	BOT_WAIT(other, bot_count(other, ITEM("stone")) == 7);
+	bot_pump(b, 300);
+	commandf(w, "/kill Hero");
+	BOT_WAIT(b, b->dead);
+	commandf(w, "/kill Rival");
+	BOT_WAIT(other, other->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead && b->body_marks == 1);
+	/* beside the other's: the mark stays at one's own */
+	commandf(w, "/tp Hero %d 64 %d", w->x + 20, w->z);
+	{
+		guint n = b->bodies_packets;
+
+		BOT_WAIT(b, b->bodies_packets >= n + 2);
+	}
+	g_assert_cmpuint(b->body_marks, ==, 1);
+	g_assert_cmpfloat(fabs(b->body_mark[0] - w->x), <, 7.0);
+	commandf(w, "/tp Hero %.1f 64 %.1f", b->body_mark[0], b->body_mark[2]);
+	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
+	BOT_WAIT(b, b->body_marks == 0);
+	g_assert_cmpuint(bot_count(b, ITEM("stone")), ==, 0);
+	bot_free(other);
+}
+
 static void
 test_not_from_falls(
 	World         *w,
@@ -489,6 +529,7 @@ main(
 	g_test_add("/respawn/killer-stays", World, NULL, world_setup, test_killer_stays, world_teardown);
 	g_test_add("/respawn/far", World, NULL, world_setup, test_far, world_teardown);
 	g_test_add("/respawn/way-to-ledge", World, NULL, world_setup, test_way_to_ledge, world_teardown);
+	g_test_add("/respawn/not-the-others", World, NULL, world_setup, test_not_the_others, world_teardown);
 	g_test_add("/respawn/ailments", World, NULL, world_setup, test_ailments, world_teardown);
 	g_test_add("/respawn/protected", World, NULL, world_setup, test_protected, world_teardown);
 	g_test_add("/respawn/runs-out", World, NULL, world_setup, test_runs_out, world_teardown);

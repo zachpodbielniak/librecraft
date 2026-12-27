@@ -775,6 +775,32 @@ dig_for(
 	return TRUE;
 }
 
+/* how long a thing takes in a furnace (data/smelting.yaml) */
+#define SMELT_SECONDS (10.0)
+
+/* for how many seconds what is carried would burn; what the smelt tool takes */
+static gdouble
+burns_for(
+	CraftControl *control
+){
+	static const struct { const gchar *what; gdouble seconds; } fuels[] = {
+		{ "coal", 80.0 }, { "charcoal", 80.0 }, { "*_planks", 15.0 }, { "*_log", 15.0 }, { "stick", 5.0 },
+	};
+	CraftClient *c = control->client;
+	gdouble all = 0.0;
+	guint i;
+	guint k;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		for (k = 0; !craft_item_stack_is_empty(&c->inv[i]) && k < G_N_ELEMENTS(fuels); k++)
+			if (g_pattern_match_simple(fuels[k].what, craft_item_registry_get(c->items, c->inv[i].item)->name))
+			{
+				all += fuels[k].seconds * c->inv[i].count;
+				break;
+			}
+	return all;
+}
+
 /*
  * obtain:
  *
@@ -917,6 +943,20 @@ obtain(
 					return TRUE;
 				}
 				return g_strcmp0(item, "furnace") != 0 && obtain(b, rule, "furnace", 1);
+			}
+			/* (0.97) something to burn first: it stood at the furnace with eight
+			 * pieces of ore and nothing to light, time and again */
+			if (burns_for(b->control) < CLAMP(s->makes, 1u, 8u) * SMELT_SECONDS && !resting(b, "firing"))
+			{
+				guint k2;
+
+				for (k2 = 0; k2 < 2; k2++)
+					if (dig_for(b, rule, "firing", (k2 == 0) ? "coal" : "#logs", (k2 == 0) ? 2 : 6))
+					{
+						json_object_unref(o);
+						return TRUE;
+					}
+				rest(b, "firing", RESTS);
 			}
 			json_object_set_int_member(o, "count", CLAMP(s->makes, 1u, 8u));
 			act(b, rule, k, "smelt", o);
@@ -1282,7 +1322,7 @@ static gboolean
 under_ground(
 	CraftClient *c
 ){
-	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", NULL };
+	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", NULL };
 	gint y;
 
 	for (y = (gint)floor(c->pos[1]) + 2; y < (gint)c->pos[1] + 24 && y < c->max_y; y++)
@@ -1291,7 +1331,7 @@ under_ground(
 		const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
 
 		if (lrg_voxel_block_registry_is_collidable(c->registry, id))
-			return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass"));
+			return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "_ore") || g_str_has_suffix(name, "grass"));
 	}
 	return FALSE;
 }
@@ -1345,8 +1385,8 @@ dig_in(
 	CraftBrain *b
 ){
 	/* (what falls comes last: it stays up only until the block beside it goes) */
-	static const gchar *const lids[] = { "cobblestone", "dirt", "stone", "granite", "limestone", "sandstone", "marble", "basalt", "deepslate", "terracotta",
-	                                     "oak_planks", "birch_planks", "spruce_planks", "clay", "snow_block", "sand", "red_sand", "gravel", NULL };
+	static const gchar *const lids[] = { "cobblestone", "dirt", "stone", "granite", "sandstone", "marble", "basalt", "deepslate", "white_terracotta",
+	                                     "oak_planks", "birch_planks", "spruce_planks", "clay", "snow", "sand", "red_sand", "gravel", NULL };
 	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 	CraftClient *c = b->control->client;
 	gint x = (gint)floor(c->pos[0]);
@@ -1392,7 +1432,7 @@ dig_in(
 			}
 	}
 	/* (not into a cave, nor into water) */
-	else if (rock && blocked(c, x, y - 1, z) && blocked(c, x, y - 2, z) && b->hole - y < HOLE_DEPTH)
+	else if (rock && !lrg_voxel_block_registry_is_fluid(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z)) && blocked(c, x, y - 1, z) && blocked(c, x, y - 2, z) && b->hole - y < HOLE_DEPTH)
 	{
 		json_object_set_double_member(o, "y", y - 1);
 		json_object_set_double_member(o, "seconds", 25.0);
@@ -2296,6 +2336,7 @@ craft_brain_frame(
 			rest(b, "night", 5 * G_USEC_PER_SEC);
 			b->hole = G_MININT;
 			b->hid = FALSE;
+			b->night_since = 0;
 			roam(b, CRAFT_BRAIN_RULE_NIGHT);
 		}
 		break;

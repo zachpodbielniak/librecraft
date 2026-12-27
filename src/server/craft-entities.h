@@ -38,7 +38,7 @@ craft_item_entity_set_count(
 void
 craft_item_entity_set_of_dead(
 	CraftItemEntity *self,
-	gboolean         of_dead
+	guint32          of_dead
 );
 
 void
@@ -52,7 +52,7 @@ craft_item_entity_get_thrown_by(
 	CraftItemEntity *self
 );
 
-gboolean
+guint32
 craft_item_entity_get_of_dead(
 	CraftItemEntity *self
 );

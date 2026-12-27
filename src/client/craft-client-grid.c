@@ -578,6 +578,7 @@ craft_client_bodies_hud(
 	gdouble best = G_MAXDOUBLE;
 	gdouble dx = 0.0;
 	gdouble dz = 0.0;
+	gdouble dy = 0.0;
 	guint i;
 	gdouble yaw;
 	gdouble ang;
@@ -601,6 +602,7 @@ craft_client_bodies_hud(
 			best = d;
 			dx = ddx;
 			dz = ddz;
+			dy = p[1] - self->pos[1];
 		}
 	}
 	if (best == G_MAXDOUBLE)
@@ -617,7 +619,11 @@ craft_client_bodies_hud(
 	while (ang < -G_PI)
 		ang += 2.0 * G_PI;
 	dir = (fabs(ang) < G_PI / 8) ? "ahead" : (fabs(ang) > 7 * G_PI / 8) ? "behind" : (ang > 0) ? "to your left" : "to your right";
-	line = TextFormat("What you lost: %.0f m %s", best, dir);
+	/* (0.97) "1 m ahead", at the foot of a cliff with the pack on top of it */
+	if (fabs(dy) > 3.5)
+		line = TextFormat("What you lost: %.0f m %s, %.0f m %s", best, dir, fabs(dy), (dy > 0.0) ? "up" : "down");
+	else
+		line = TextFormat("What you lost: %.0f m %s", best, dir);
 	draw_text_shadow(line, (self->width - MeasureText(line, 9 * scale)) / 2, (self->boss_bar ? 34 : 26) * scale, 9 * scale, (Color){ 255, 200, 150, 255 });
 }
 

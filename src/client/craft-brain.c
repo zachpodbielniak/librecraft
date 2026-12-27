@@ -79,6 +79,7 @@ struct _CraftBrain
 	gint             gate[3];     /* the lowest corner of the portal frame it raises */
 	gboolean         gate_set;
 	guint            gate_tries;
+	gint             gate_theirs[3]; /* a whole one that did not count */
 	guint            gate_lit;    /* how often it held the igniter to it */
 	guint            foe;         /* whom it went for last */
 	guint            uses;        /* how often what the step names was used, and it still waits */
@@ -2597,7 +2598,7 @@ gate_begun(
 			site[1] = cell[1] - v;
 			site[2] = cell[2];
 		}
-	return most > 2;
+	return most > 2 && memcmp(site, b->gate_theirs, sizeof(b->gate_theirs)) != 0;
 }
 
 /*
@@ -2657,8 +2658,14 @@ raise_gate(
 			wants++;
 	if (wants == 0)
 	{
-		/* (whole, and more is asked for: that one was somebody else's) */
-		rest(b, "gate site", RESTS);
+		/* (whole, and more is asked for: that one was somebody else's, and
+		 * another is built elsewhere) */
+		if (b->target != NULL && strcmp(b->target, "portal_frame") == 0)
+		{
+			memcpy(b->gate_theirs, b->gate, sizeof(b->gate_theirs));
+			b->gate_set = FALSE;
+			rest(b, "gate site", RESTS);
+		}
 		return FALSE;
 	}
 	/* (out of reach of it, with things to fetch: it is found again) */

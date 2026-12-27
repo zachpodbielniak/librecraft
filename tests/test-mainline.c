@@ -863,7 +863,8 @@ test_opened(
 		command(w, "/fill %d %d %d %d %d %d air", x0, st.y + 1, st.z + 8, x1, st.y + 7, st.z + 12);
 	}
 	WAIT_FOR(w, 30, track(w, key) == 1);
-	g_assert_true(bot_chat_contains(w->bot, "The siding is clear"));
+	/* (the track is seen in the server itself, the word is still under way) */
+	WAIT_FOR(w, 10, bot_chat_contains(w->bot, "The siding is clear"));
 	/* a restart keeps it, blocked again or not */
 	world_stop(w);
 	world_start(w);

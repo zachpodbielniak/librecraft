@@ -184,10 +184,22 @@ sated(
 	return TRUE;
 }
 
+/* not now: a night to live through while it is day, a meal on a full stomach */
+static gboolean
+put_off(
+	CraftServer          *self,
+	const CraftSession   *s,
+	const CraftGuideStep *step,
+	guint64               t
+){
+	return (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING) || sated(self, s, step);
+}
+
 /* current: the step @s is at: the first not done of the chapter they asked
  * for, else of the guide; NULL when all are.  A night to live through is
- * passed over while it is far off, a meal while there is no room for it (0.97): "see the morning" at midday had one
- * stand about for most of a day */
+ * passed over while it is far off, a meal while there is no room for it
+ * (0.97): "see the morning" at midday had one stand about for most of a
+ * day */
 static const CraftGuideStep *
 current(
 	CraftServer        *self,
@@ -211,7 +223,7 @@ current(
 		/* (one rack opened early does not make them somebody at the end) */
 		if (progress_of(s, step) == DONE)
 			far = i;
-		else if (applies(self, step))
+		else if (applies(self, step) && !put_off(self, s, step, t))
 			break;
 	}
 	for (i = 0; i < self->guide->steps->len; i++)
@@ -222,7 +234,7 @@ current(
 			continue;
 		/* (nobody who builds a crew capsule is sent back to build a truck; who is
 		 * at the truck stays there, whatever else they get done meanwhile) */
-		if (((step->aside && i < far && (s->guide_shown == NULL || g_strcmp0(s->guide_shown->chapter, step->chapter) != 0)) || (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING) || sated(self, s, step)) &&
+		if (((step->aside && i < far && (s->guide_shown == NULL || g_strcmp0(s->guide_shown->chapter, step->chapter) != 0)) || put_off(self, s, step, t)) &&
 		    g_strcmp0(step->chapter, s->guide_chapter) != 0)
 		{
 			if (later == NULL)

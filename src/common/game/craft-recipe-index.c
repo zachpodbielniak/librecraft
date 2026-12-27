@@ -861,7 +861,9 @@ load_tags(
 			g_hash_table_insert(self->tags, g_strdup(yaml_mapping_get_key(map, i)), members);
 		}
 		for (k = 0; seq != NULL && k < yaml_sequence_get_length(seq); k++)
-			if (str_element(seq, k) != NULL)
+			/* (0.97) once each: a mod may list the game's again, and two planks
+			 * counted as four */
+			if (str_element(seq, k) != NULL && !g_ptr_array_find_with_equal_func(members, str_element(seq, k), g_str_equal, NULL))
 				g_ptr_array_add(members, g_strdup(str_element(seq, k)));
 	}
 	return TRUE;

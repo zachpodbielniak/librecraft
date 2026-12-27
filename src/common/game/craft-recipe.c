@@ -800,6 +800,35 @@ craft_recipe_book_load(
 	tags = craft_item_tags_load(items, data_dir, error);
 	if (tags == NULL)
 		return NULL;
+	/* (0.97) a mod's recipes know the game's tags as well, with what the mod
+	 * adds to them: `#planks` was unknown there, and the mod was refused */
+	if (data_dir != NULL)
+	{
+		GHashTable *ours = craft_item_tags_load(items, NULL, error);
+		GHashTableIter iter;
+		gpointer key;
+		gpointer v;
+
+		if (ours == NULL)
+			return NULL;
+		g_hash_table_iter_init(&iter, tags);
+		while (g_hash_table_iter_next(&iter, &key, &v))
+		{
+			GPtrArray *members = g_hash_table_lookup(ours, key);
+			guint k;
+
+			if (members == NULL)
+			{
+				members = g_ptr_array_new_with_free_func(g_free);
+				g_hash_table_insert(ours, g_strdup(key), members);
+			}
+			for (k = 0; k < ((GPtrArray *)v)->len; k++)
+				if (!g_ptr_array_find_with_equal_func(members, g_ptr_array_index((GPtrArray *)v, k), g_str_equal, NULL))
+					g_ptr_array_add(members, g_strdup(g_ptr_array_index((GPtrArray *)v, k)));
+		}
+		g_hash_table_unref(tags);
+		tags = ours;
+	}
 
 	dir = g_dir_open(dir_path, 0, NULL);
 	if (dir == NULL)

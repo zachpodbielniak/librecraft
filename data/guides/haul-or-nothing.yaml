@@ -34,7 +34,8 @@ chapters:
         goal: { have: [car_battery] }
       - id: core
         title: Place a base core
-        text: "Take a quiet building at the edge of town. Within twelve blocks of the core nobody attacks you, nothing appears, and only you can break the walls."
+        text: "Five steel, two iron, a copper wire and the battery: warehouses and garages have them. Put it in a quiet building: within twelve blocks nobody attacks you, nothing appears, and only you can break the walls."
+        near: [warehouse, factory, storage_units, auto_repair, parking_garage]
         goal: { place: [base_core] }
       - id: stash
         title: Build a stash

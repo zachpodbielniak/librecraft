@@ -1,3 +1,6 @@
 # Added by the example_recipes mod.
 recipes:
   - { type: shapeless, ingredients: [gravel, gravel, gravel], result: flint }
+  # any planks, mixed or not: the game's tags are known here (data/tags.yaml);
+  # a tags.yaml of your own adds tags, or members to these
+  - { type: shaped, pattern: ["P P", " P ", "P P"], key: { P: "#planks" }, result: barrel }

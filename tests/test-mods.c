@@ -205,7 +205,8 @@ test_data_mod(void)
 	grid[2] = grid[0];
 	g_assert_null(craft_recipe_book_find(book, grid, 2));
 	craft_recipe_book_merge(book, extra);
-	g_assert_cmpuint(craft_recipe_book_get_count(book), ==, before + 1);
+	/* (one of gravel, and one for each kind of planks) */
+	g_assert_cmpuint(craft_recipe_book_get_count(book), ==, before + 6);
 	r = craft_recipe_book_find(book, grid, 2);
 	g_assert_nonnull(r);
 	{
@@ -213,6 +214,25 @@ test_data_mod(void)
 
 		craft_recipe_get_result(r, &out);
 		g_assert_cmpuint(out.item, ==, craft_item_registry_lookup(items, "flint"));
+	}
+	/* (0.97) a mod may name the game's tags, and what they stand for mixes */
+	{
+		static const gchar *const cells[9] = { "oak_planks", NULL, "birch_planks", NULL, "oak_planks", NULL, "spruce_planks", NULL, "oak_planks" };
+		CraftItemStack nine[9];
+		CraftItemStack out = { 0, 0, 0, 0 };
+		guint i;
+
+		memset(nine, 0, sizeof(nine));
+		for (i = 0; i < 9; i++)
+			if (cells[i] != NULL)
+			{
+				nine[i].item = craft_item_registry_lookup(items, cells[i]);
+				nine[i].count = 1;
+			}
+		r = craft_recipe_book_find(book, nine, 3);
+		g_assert_nonnull(r);
+		craft_recipe_get_result(r, &out);
+		g_assert_cmpuint(out.item, ==, craft_item_registry_lookup(items, "barrel"));
 	}
 }
 

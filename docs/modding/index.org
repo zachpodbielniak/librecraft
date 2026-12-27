@@ -66,7 +66,7 @@ source: example_command.c   # optional: a .c file inside the mod
 | =buildings/NAME.yaml= | [[file:buildings.org][buildings]] of towns and cities | drawn, or as =data/worldgen/city.yaml='s | in worlds made afterwards |
 | =sites/NAME.yaml= | [[file:buildings.org::#sites][places along the endless line]], with hidden cars and their locks | =data/worldgen/mainline.yaml='s =sites:= | in worlds made afterwards |
 
-An ingredient may be a tag, =#planks=: any of its items, and several kinds of them mixed where they all make the same thing (0.97). Only one tag of a recipe may lie mixed at a time; with two mixed at once the grid makes nothing.
+An ingredient may be a tag, =#planks= (the game's are in =data/tags.yaml=; a =tags.yaml= in your mod adds tags, or members to these for your own recipes): any of its items, and several kinds of them mixed where they all make the same thing (0.97). Only one tag of a recipe may lie mixed at a time; with two mixed at once the grid makes nothing.
 
 The mods in =mods/= are examples, and the tests load every one:
 

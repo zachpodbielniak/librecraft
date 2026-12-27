@@ -470,8 +470,9 @@ test_not_the_others(
 	Bot *other = bot_join(w->server, "Rival");
 
 	(void)data;
-	commandf(w, "/tp Hero %d 64 %d", w->x, w->z);
-	commandf(w, "/tp Rival %d 64 %d", w->x + 14, w->z);
+	/* (away from where they come back: they stood in it again at once) */
+	commandf(w, "/tp Hero %d 64 %d", w->x + 40, w->z);
+	commandf(w, "/tp Rival %d 64 %d", w->x + 54, w->z);
 	commandf(w, "/give Hero coal 5");
 	commandf(w, "/give Rival stone 7");
 	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
@@ -484,14 +485,14 @@ test_not_the_others(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
 	BOT_WAIT(b, !b->dead && b->body_marks == 1);
 	/* beside the other's: the mark stays at one's own */
-	commandf(w, "/tp Hero %d 64 %d", w->x + 20, w->z);
+	commandf(w, "/tp Hero %d 64 %d", w->x + 60, w->z);
 	{
 		guint n = b->bodies_packets;
 
 		BOT_WAIT(b, b->bodies_packets >= n + 2);
 	}
 	g_assert_cmpuint(b->body_marks, ==, 1);
-	g_assert_cmpfloat(fabs(b->body_mark[0] - w->x), <, 7.0);
+	g_assert_cmpfloat(fabs(b->body_mark[0] - (w->x + 40)), <, 7.0);
 	commandf(w, "/tp Hero %.1f 64 %.1f", b->body_mark[0], b->body_mark[2]);
 	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 5);
 	BOT_WAIT(b, b->body_marks == 0);

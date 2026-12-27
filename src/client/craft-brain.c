@@ -1591,6 +1591,7 @@ cook_named(
 ){
 	CraftClient *c = b->control->client;
 	g_autofree gchar *text = NULL;
+	g_auto(GStrv) spoken = NULL;
 	guint n = craft_item_registry_get_count(c->items);
 	guint pass;
 	guint i;
@@ -1598,6 +1599,8 @@ cook_named(
 	if (b->read == NULL || c->recipe_index == NULL)
 		return FALSE;
 	text = g_ascii_strdown(b->read, -1);
+	/* (whole words: there is no sand in a thousand) */
+	spoken = g_strsplit_set(g_strcanon(text, "abcdefghijklmnopqrstuvwxyz0123456789", ' '), " ", -1);
 	/* what is carried first; then what is still to be had, by two words of its name */
 	for (pass = 0; pass < 2; pass++)
 		for (i = 1; i < n; i++)
@@ -1614,7 +1617,7 @@ cook_named(
 				continue;
 			words = g_strsplit(name, "_", 6);
 			for (k = 0; words[k] != NULL; k++)
-				said += (strlen(words[k]) > 2 && strstr(text, words[k]) != NULL) ? 1 : 0;
+				said += (strlen(words[k]) > 2 && g_strv_contains((const gchar *const *)spoken, words[k])) ? 1 : 0;
 			if (said < (pass == 0 ? MIN(2u, k) : 2u))
 				continue;
 			for (k = 0; k < uses->len; k++)

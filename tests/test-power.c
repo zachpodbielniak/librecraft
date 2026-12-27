@@ -590,6 +590,25 @@ test_generator_fuel_and_charging(
 		g_assert_cmpuint(craft_inventory_get(craft_block_entity_get_inventory(coal_gen), 0)->count, ==, 1);
 	}
 
+	/* the fusion reactor takes helium-3 cells, burns them, and nothing else
+	 * (0.97: for a day it was refused its only fuel) */
+	{
+		g_autoptr(CraftBlockEntity) sun = unit(f, "fusion_reactor");
+		g_autoptr(CraftBlockEntity) load = unit(f, "arc_furnace");
+		const CraftPowerSpec *spec = craft_power_table_get_spec(craft_power_table_get_default(), "fusion_reactor");
+
+		g_assert_nonnull(spec);
+		/* as much in a cell as when it burned by the smelting table */
+		g_assert_cmpfloat_with_epsilon(spec->fuel_heat, 12e9, 1.0);
+		give(f, sun, 0, "helium3_cell", 2);
+		g_assert_true(craft_block_entity_accepts(sun, 0, craft_item_registry_lookup(f->items, "helium3_cell")));
+		g_assert_false(craft_block_entity_accepts(sun, 0, craft_item_registry_lookup(f->items, "coal")));
+		solve(wire(f, "industrial_cable"), 1, CRAFT_POWER_FAILURES_DAMAGE, flows, &r, sun, 0u, load, 0u, NULL);
+		g_assert_cmpfloat(flows[1].given, >, 30000.0);
+		g_assert_cmpuint(craft_inventory_get(craft_block_entity_get_inventory(sun), 0)->count, ==, 1);
+		g_assert_cmpfloat(craft_power_device_offer(CRAFT_POWER_DEVICE(sun), 0, 0.05), >, 1e6);
+	}
+
 	/* a canister in slot 0 empties into the tank, the can to slot 1 */
 	{
 		g_autoptr(CraftBlockEntity) can_gen = unit(f, "small_generator");

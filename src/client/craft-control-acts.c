@@ -1639,6 +1639,19 @@ step_place(
  * lava, and with a gun in hand backwards from what comes too near.  It strafes,
  * so the eyes and the gun stay on the foe.
  */
+static gboolean
+is_lava(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
+
+	return id != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, id), "lava") == 0;
+}
+
+/* how far one gets from a place in a direction, at most @most */
 static gdouble
 open_way(
 	CraftClient *c,
@@ -1656,10 +1669,9 @@ open_way(
 		gint x = (gint)floor(x0 + dx * step);
 		gint y = (gint)floor(c->pos[1] + 0.1);
 		gint z = (gint)floor(z0 + dz * step);
-		guint16 here = lrg_voxel_world_get_voxel(c->world, x, y, z);
 
 		if (solid(c, x, y, z) || solid(c, x, y + 1, z) || !(solid(c, x, y - 1, z) || solid(c, x, y - 2, z)) ||
-		    (here != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, here), "lava") == 0))
+		    is_lava(c, x, y, z) || is_lava(c, x, y - 1, z))
 			break;
 	}
 	return step - 0.7;
@@ -1703,10 +1715,11 @@ step_aside(
 	}
 	for (k = 0; k < 9 && !danger; k++)
 	{
-		guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]) + (gint)(k % 3) - 1, (gint)floor(c->pos[1] + 0.1),
-		                                       (gint)floor(c->pos[2]) + (gint)(k / 3) - 1);
+		gint x = (gint)floor(c->pos[0]) + (gint)(k % 3) - 1;
+		gint y = (gint)floor(c->pos[1] + 0.1);
+		gint z = (gint)floor(c->pos[2]) + (gint)(k / 3) - 1;
 
-		danger = id != LRG_VOXEL_AIR && g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, id), "lava") == 0;
+		danger = is_lava(c, x, y, z) || is_lava(c, x, y - 1, z);
 	}
 	/* (a way once taken is kept for a moment: no dithering in a corner) */
 	job->number[1] = MAX(0.0, job->number[1] - dt);

@@ -533,8 +533,10 @@ test_goals(
 	command(w, "/time set 14000");
 	bot_pump(b, 1300);
 	g_assert_true(AT("A night"));
+	cheers = b->guide_cheers;
 	command(w, "/time set 24100");
 	BOT_WAIT(b, AT("Fight"));
+	g_assert_cmpuint(b->guide_cheers, ==, cheers + 1);
 
 	/* kill */
 	command(w, "/time set 14000");

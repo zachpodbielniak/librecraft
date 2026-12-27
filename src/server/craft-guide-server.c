@@ -157,7 +157,8 @@ current(
 
 		if (progress_of(s, step) == DONE || !applies(self, step))
 			continue;
-		if (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING)
+		if (step->goal == CRAFT_GUIDE_GOAL_NIGHTS && !s->guide_night && t < DUSK - EVENING &&
+		    g_strcmp0(step->chapter, s->guide_chapter) != 0)
 		{
 			if (later == NULL)
 				later = step;
@@ -482,7 +483,6 @@ craft_guide_session_tick(
 		s->guide_night = TRUE;
 	else if (s->guide_night)
 	{
-		s->guide_night = FALSE;
 		for (i = 0; i < self->guide->steps->len; i++)
 		{
 			step = g_ptr_array_index(self->guide->steps, i);
@@ -495,6 +495,8 @@ craft_guide_session_tick(
 				set_progress(s, step, n + 1);
 			s->guide_dirty = TRUE;
 		}
+		/* (last: until here the night is the step that is shown) */
+		s->guide_night = FALSE;
 	}
 	step = current(self, s);
 	/* (the evening comes, or the day: another one is next, with nothing done) */

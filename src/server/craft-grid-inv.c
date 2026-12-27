@@ -672,7 +672,9 @@ into_the_hand(
 	if (a == NULL || b == NULL || big.count != 1 || !suits_weapon_slot(self, big.item, CRAFT_GRID_WEAPON_MELEE) || suits_weapon_slot(self, big.item, 0))
 		return FALSE;
 	bs = craft_gear_table_size_of(self->gear, small.item);
-	if ((guint)bs.w * bs.h >= (guint)as.w * as.h)
+	/* (a good weapon stays: it is what one has against the next zombie, and
+	 * all that comes back with them when they die) */
+	if ((guint)bs.w * bs.h >= (guint)as.w * as.h || b->damage >= a->damage + 2)
 		return FALSE;
 	craft_inventory_set(s->inventory, CRAFT_GRID_WEAPON_MELEE, &big);
 	craft_inventory_set(s->inventory, i, &small);

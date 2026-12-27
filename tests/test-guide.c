@@ -66,7 +66,7 @@ test_shipped(void)
 {
 	static const gchar *const guides[] = { "survival", "creative-world", "wilderness", "scavenger", "zombie-survival", "zombie-train",
 	                                       "haul-or-nothing" };
-	static const gchar *const mobs[] = { "zombie", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", NULL };
+	static const gchar *const mobs[] = { "zombie", "cinder_colossus", "zombie_runner", "zombie_brute", "zombie_screamer", "zombie_crawler", NULL };
 	static const gchar *const places[] = { "metro", "town", "village", "hamlet", "compound", NULL };
 	g_autoptr(LrgVoxelBlockRegistry) reg = craft_blocks_load(NULL, NULL);
 	g_autoptr(CraftItemRegistry) items = craft_item_registry_load(reg, NULL, NULL);

@@ -90,7 +90,7 @@ nodes:
       unlocks: [gasoline_railcar, diesel_locomotive, heavy_oil_locomotive, diesel_electric_locomotive, tank_car, armoured_locomotive, turbocharger, lean_injector, long_range_tank] }
 
   # ── chemistry ──────────────────────────────────────────────────────────
-  - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { natural_gas_canister: 2, sulfur: 4 }, seconds: 120,
+  - { id: chemistry, name: "Chemistry", era: chemistry, requires: [oil, electricity], samples: { gasoline_canister: 2, sulfur: 4 }, seconds: 120,
       unlocks: [distillation_column, distillation_tray, cracker, chemical_plant, chem_reactor, plastic, rubber, still, oil_press,
                 diving_mask, scuba_tank, wetsuit, swim_fins, gas_mask] }
   - { id: smokeless, name: "Smokeless powder", era: chemistry, requires: [chemistry, machining], samples: { cotton: 8, paper: 8 }, seconds: 120,
@@ -123,7 +123,8 @@ nodes:
                 reinforced_concrete] }
 
   # ── the Deep ───────────────────────────────────────────────────────────
-  - { id: deep, name: "The Deep", era: deep, requires: [steel, powder], samples: { obsidian: 8, ember_crystal: 2 }, seconds: 120,
+  # (0.97: it took two ember crystals, which only the Deep has: nobody got in)
+  - { id: deep, name: "The Deep", era: deep, requires: [steel, powder], samples: { obsidian: 8, magma: 4 }, seconds: 120,
       unlocks: [portal_igniter, portal_frame, geothermal_generator] }
   - { id: carbide, name: "Tungsten carbide", era: deep, requires: [deep, industry], samples: { tungsten_concentrate: 4 }, seconds: 240,
       unlocks: [tungsten_carbide, ap_core, ap_bullet, anti_materiel_rifle] }

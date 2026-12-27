@@ -601,6 +601,7 @@ load_trade(
 		YamlSequence *lists[2] = { (tm != NULL) ? yaml_mapping_get_sequence_member(tm, "sells") : NULL,
 		                           (alt != NULL) ? yaml_mapping_get_sequence_member(alt, "sells") : NULL };
 		const gchar *label = str_member(tm, "label");
+		const gchar *where = (tm != NULL && yaml_mapping_has_member(tm, "where")) ? str_member(tm, "where") : NULL;
 		guint which;
 
 		/* what they sell, and (0.97) what instead of it where people scavenge */
@@ -621,8 +622,9 @@ load_trade(
 				add_part(e->inputs, "coin", (guint)num_member(m, "price", 1.0));
 				add_part(e->outputs, str_member(m, "item"), (guint)num_member(m, "count", 1.0));
 				g_free(e->note);
-				e->note = g_strdup_printf("sold by a %s at villages and outposts%s", label != NULL ? label : "trader",
-				                          (which == 1) ? ", in the scavenging modes" : (alt != NULL) ? ", but not in the scavenging modes" : "");
+				/* (0.97) the Deep dealer is in the Deep, whatever its page said */
+				e->note = g_strdup_printf("sold by a %s %s%s", label != NULL ? label : "trader",
+				                          where != NULL ? where : "at villages and outposts", (which == 1) ? ", in the scavenging modes" : (alt != NULL) ? ", but not in the scavenging modes" : "");
 				index_add(self, e);
 			}
 		}

@@ -14,6 +14,9 @@
 #   sells:  the trader gives `count` of `item` for `price` coins, `stock`
 #           lots at most; one lot comes back every `restock` ticks.
 #
+#   where:  (0.97) where one finds them, for the recipe book (at villages
+#           and outposts, unless told)
+#
 # A trader lists at most six of each.  Every item must exist.
 #
 #   scavenging:  (0.97) buys and sells of its own for the world modes that
@@ -90,6 +93,7 @@ traders:
         - { item: steel_ingot, count: 1, price: 6, stock: 8 }
   deep_dealer:
     label: "Deep dealer"
+    where: "in the camps of the Deep"
     entity: trader_deep
     buys:
       - { item: glow_crystal, count: 1, price: 12 }

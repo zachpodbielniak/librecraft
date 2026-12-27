@@ -53,6 +53,8 @@ With progression on, a world has a *tech tree*. What a node of the tree unlocks 
 | The Deep | The Deep, Tungsten carbide, The Cinder Colossus |
 | Orbit | Rocketry, Guidance, Propulsion |
 
+Every sample can be had before its node is done (0.97; =/recipe-index/data/reachable= walks the whole tree from bare hands, and takes nothing for given that a machine or another world has to give). Until then two could not: The Deep took ember crystals, which only the Deep has, and Chemistry took natural gas, which only chemistry gives. They take magma and gasoline now.
+
 An item is unlocked by one node only. A node's requirements are always nodes listed before it, so the tree has no loops, and every node can be reached from nothing (=test-game= checks both).
 
 ** The tech tree screen

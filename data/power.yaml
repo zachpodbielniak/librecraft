@@ -75,7 +75,7 @@ devices:
   - { block: geothermal_generator, label: "Geothermal generator", kind: geothermal, current: ac, voltage: 480, watts: 8000 }
   - { block: small_generator, label: "Small generator", kind: generator, current: ac, voltage: 240, watts: 2000,
       efficiency: 0.22, fuels: [gasoline, ethanol], solid-fuel: false }
-  - { block: combustion_generator, label: "Diesel generator", kind: generator, current: ac, voltage: 240, watts: 10000,
+  - { block: combustion_generator, label: "Combustion generator", kind: generator, current: ac, voltage: 240, watts: 10000,
       efficiency: 0.32, fuels: [diesel, biodiesel, kerosene, heavy_oil], solid-fuel: true }
   - { block: gas_turbine, label: "Gas turbine", kind: generator, current: ac, voltage: 480, watts: 100000,
       efficiency: 0.35, fuels: [natural_gas, kerosene, gasoline, ethanol], solid-fuel: false }

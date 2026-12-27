@@ -932,9 +932,15 @@ craft_town_life_tick(
 				return FALSE;
 			}
 			leg = find_way(self, region, at, to, (near == 3) ? 0 : (gint)near);
-			if (leg != NULL && leg->len > 0 && near < 3 &&
-			    lot_of(t, g_array_index(leg, gint, leg->len * 3 - 3), g_array_index(leg, gint, leg->len * 3 - 1)) != lot_of(t, to[0], to[2]))
-				g_clear_pointer(&leg, g_array_unref);
+			if (leg != NULL && near < 3)
+			{
+				/* (no cells: they are that near already) */
+				gint x = (leg->len > 0) ? g_array_index(leg, gint, leg->len * 3 - 3) : at[0];
+				gint z = (leg->len > 0) ? g_array_index(leg, gint, leg->len * 3 - 1) : at[2];
+
+				if (lot_of(t, x, z) != lot_of(t, to[0], to[2]))
+					g_clear_pointer(&leg, g_array_unref);
+			}
 		}
 		else
 			leg = find_way(self, region, at, to, last ? 0 : 1);

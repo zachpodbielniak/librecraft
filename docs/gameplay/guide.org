@@ -14,7 +14,7 @@ A new player sees one thing to do at a time, at the top right: what, how, and ho
 
 | Mode | Chapters |
 |------+----------|
-| survival | the first day, metal and research, power, oil, computers |
+| survival | the first day, metal and research, power, oil, computers; and since 0.97 industry, the Deep, orbit, the Moon, Mars |
 | wilderness | water; the first day; warmth; then survival's |
 | scavenger | what you carry; then wilderness's |
 | zombie-survival | scavenge, a place to hold; then survival's from metal on |

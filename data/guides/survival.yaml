@@ -1,5 +1,5 @@
 # The guide for survival (0.71; docs/gameplay/guide.org): what a new
-# player is shown, a step at a time, from the first tree to a computer.
+# player is shown, a step at a time, from the first tree to Mars.
 #
 # A step is done by its goal, whatever order things happen in:
 #   have / craft / place / break / use / consume / wear: item or block names
@@ -183,3 +183,123 @@ chapters:
         title: Join it to your computer
         text: "Network cable from one to the other. If this server has AI switched on, type ai info on the computer, then ai and a question: your own racks answer it."
         goal: { place: [network_cable] }
+  # ── (0.97) the rest of the tree: it ended at the workstation ───────────
+  - id: industry
+    title: Industry
+    steps:
+      - id: machining
+        title: Research machining
+        text: "Eight steel and eight copper ingots. The machining bench it unlocks makes the parts of engines, guns and rockets."
+        goal: { research: [machining] }
+      - id: chemistry
+        title: Research chemistry
+        text: "Two canisters of gasoline from your refinery and four sulfur, which you dig. From here on the desk needs power: 500 W."
+        goal: { research: [chemistry] }
+      - id: column
+        title: Set up a distillation column
+        text: "With trays stacked on it, it gets more out of crude than the refinery, and natural gas at the top. A cracker turns heavy oil into ethylene, and that is where plastic and rubber begin."
+        goal: { place: [distillation_column] }
+      - id: heavy-industry
+        title: Research heavy industry
+        text: "Sixteen steel ingots and eight frac sand, which is sand and gravel. It unlocks the arc furnace and the ore crusher."
+        goal: { research: [industry] }
+  - id: deep
+    title: The Deep
+    steps:
+      - id: deep-research
+        title: Research the Deep
+        text: "Eight obsidian and four magma. Water poured on still lava far down makes obsidian. Magma lies around the lava pools of volcanic country."
+        goal: { research: [deep] }
+      - id: frame
+        title: Build a portal frame
+        text: "Ten blocks: four wide and five tall, upright, around a hole two wide and three tall. The corners may stay open. Eight basalt around one obsidian make four of them."
+        goal: { place: [portal_frame], count: 10 }
+      - id: ember
+        title: Bring home ember crystals
+        text: "Press {use} on the frame with a portal igniter in hand, then stand in the portal for two seconds. Down there ember ore glows in the rock. Take a weapon and food: what lives there hits hard."
+        goal: { have: [ember_crystal], count: 8 }
+      - id: carbide
+        title: Research tungsten carbide
+        text: "Four tungsten concentrate: the ore crusher gets it out of basalt."
+        goal: { research: [carbide] }
+      - id: colossus-research
+        title: Research the Colossus
+        text: "Eight ember crystals and four magma. The altar and the effigy that call it come with this."
+        goal: { research: [colossus] }
+      - id: colossus
+        title: Defeat the Cinder Colossus
+        text: "Place the altar in the Deep and use it with an effigy. Lead bounces off it: bring steel-cored rounds, explosives or a war hammer. It leaves an ember heart, and you will want two."
+        goal: { kill: [cinder_colossus] }
+  - id: orbit
+    title: Orbit
+    steps:
+      - id: rocketry
+        title: Research rocketry
+        text: "Sixteen aluminium ingots, smelted from bauxite, and four canisters of kerosene."
+        goal: { research: [rocketry] }
+      - id: guidance
+        title: Research guidance
+        text: "Sixteen circuit boards and eight plastic. Robotics comes first."
+        goal: { research: [guidance] }
+      - id: propulsion
+        title: Research propulsion
+        text: "An ember heart and sixteen steel ingots."
+        goal: { research: [propulsion] }
+      - id: engine
+        title: Build a rocket engine
+        text: "A turbopump, three rocket hulls and two steel ingots. Pump and hulls come from the machining bench, and the pump takes the second ember heart."
+        goal: { have: [rocket_engine] }
+      - id: pad
+        title: Lay a launch pad
+        text: "Nine blocks in a square, with 2 kW to the middle one from below. It takes an engine, three hulls, a guidance unit and a satellite, then kerosene and liquid oxygen."
+        goal: { place: [launch_pad], count: 9 }
+  - id: moon
+    title: The Moon
+    steps:
+      - id: nuclear
+        title: Research nuclear power
+        text: "Four raw uranium, which lies low in the Deep, and eight lead ingots. Its hazmat suit is what a space suit is made of."
+        goal: { research: [nuclear] }
+      - id: spaceflight
+        title: Research crewed spaceflight
+        text: "Sixteen aluminium alloy from the arc furnace and eight rubber."
+        goal: { research: [spaceflight] }
+      - id: suit
+        title: Put on a space suit
+        text: "It holds ten minutes of oxygen, and takes more from canisters you carry."
+        goal: { wear: [space_suit] }
+      - id: capsule
+        title: Build a crew capsule
+        text: "It goes on the pad in the satellite's place and takes everyone in a suit within five blocks. Pack a return capsule, habitat panels, two airlock doors, life support and a generator."
+        goal: { have: [crew_capsule] }
+      - id: landing
+        title: Dig on the Moon
+        text: "First a closed room with life support in it, then the rest. Its dust is regolith, ice lies in the deep craters, and violet specks in the ground are helium-3."
+        goal: { have: [regolith], count: 16 }
+      - id: lunar-industry
+        title: Research lunar industry
+        text: "Sixteen regolith and four lunar ice. An electrolyser makes oxygen of the ice."
+        goal: { research: [lunar_industry] }
+      - id: fusion
+        title: Research fusion
+        text: "Eight helium-3 and eight reinforced concrete. Two megawatts, and the way to Mars."
+        goal: { research: [fusion] }
+  - id: mars
+    title: Mars
+    steps:
+      - id: deep-space
+        title: Research deep space flight
+        text: "Four helium-3 cells and thirty-two circuit boards."
+        goal: { research: [deep_space] }
+      - id: mission-control
+        title: Set up mission control
+        text: "In your base on the Moon. Its window lists what the ship still needs, and when the next launch window opens: one day in ten."
+        goal: { place: [mission_control] }
+      - id: mars-landing-research
+        title: Research planetary landing
+        text: "Sixty-four regolith and thirty-two aluminium alloy. It unlocks the lander, and an autopilot for whoever does not trust their hands."
+        goal: { research: [planetary_landing] }
+      - id: mars-ground
+        title: Set foot on Mars
+        text: "Ten minutes of flight: keep the ship whole, then take a lander down at the helm. Fire in short pushes from fifty blocks up. Red dust in your hand means you made it."
+        goal: { have: [mars_dust] }

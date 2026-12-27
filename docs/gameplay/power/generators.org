@@ -15,7 +15,7 @@
 | Generator | Output | Burns | Efficiency | Recipe |
 |-+-+-+-+-|
 | Small generator | 2 kW, 240 V AC | gasoline | 22 % | iron, a motor, a canister, a circuit board |
-| Diesel generator (=combustion_generator=) | 10 kW, 240 V AC | diesel, kerosene, heavy oil; coal, charcoal, wood | 32 % | iron, copper and a furnace (as before 0.25) |
+| Combustion generator (=combustion_generator=) | 10 kW, 240 V AC | diesel, kerosene, heavy oil; coal, charcoal, wood | 32 % | iron, copper and a furnace (as before 0.25) |
 | Gas turbine | 100 kW, 480 V AC | kerosene, gasoline (natural gas in a later version) | 35 % | steel, motors, a furnace, a circuit board |
 
 - *Fuel*: pipe it in from a tank (a refinery's products), or put a fuel canister in the first slot: it empties into the 4000 mB tank and the empty canister goes to the second slot. The diesel generator also burns furnace fuels from the first slot.

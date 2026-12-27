@@ -616,6 +616,27 @@ line_parts(
 	return broken(line, 10, 9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP);
 }
 
+/* the parts a line of the window is written in: a text's; and a bar's when
+ * its words do not fit into it ("Power: not connected (needs 200-500 V AC)"
+ * ran out of the window, 0.97); %NULL for a bar that is one */
+static GPtrArray *
+written_parts(
+	CraftClient *self,
+	const gchar *key
+){
+	g_autofree gchar *line = NULL;
+	GPtrArray *parts;
+
+	if (g_str_has_prefix(key, "text:"))
+		return line_parts(self, key);
+	line = window_line(self, key + strlen("bar:"));
+	parts = broken(line, 10, 9 * (WINDOW_CELL + WINDOW_GAP) - WINDOW_GAP);
+	if (parts->len > 1)
+		return parts;
+	g_ptr_array_unref(parts);
+	return NULL;
+}
+
 /* a robot's panel has its screen where the player's gear would be */
 static gboolean
 robot_layout(
@@ -705,7 +726,7 @@ machine_rows(
 	for (i = 0; i < lines->len; i++)
 	{
 		const gchar *key = g_ptr_array_index(lines, i);
-		g_autoptr(GPtrArray) parts = g_str_has_prefix(key, "text:") ? line_parts(self, key) : NULL;
+		g_autoptr(GPtrArray) parts = written_parts(self, key);
 
 		n += (parts != NULL) ? MAX(parts->len, 1u) : 1u;
 	}
@@ -834,17 +855,17 @@ draw_machine(
 		gint w = 9 * step - l->gap;
 
 		g_variant_lookup(self->container_props, key, "d", &value);
-		if (g_str_has_prefix(key, "text:"))
 		{
-			g_autoptr(GPtrArray) parts = line_parts(self, key);
+			g_autoptr(GPtrArray) parts = written_parts(self, key);
 			guint k;
 
-			for (k = 0; k < parts->len; k++)
+			for (k = 0; parts != NULL && k < parts->len; k++)
 			{
 				y += (k > 0) ? step / 2 : 0;
 				draw_text_shadow(g_ptr_array_index(parts, k), l->x0, y, 8 * scale, RAYWHITE);
 			}
-			continue;
+			if (parts != NULL)
+				continue;
 		}
 		DrawRectangle(l->x0, y, w, step / 2 - l->gap, (Color){ 70, 70, 74, 255 });
 		DrawRectangle(l->x0, y, (gint)(w * CLAMP(value, 0.0, 1.0)), step / 2 - l->gap, (Color){ 214, 156, 46, 255 });

@@ -61,8 +61,7 @@ sources:
   - { items: [coil_rifle, powered_armour, stealth_suit, overclock_module, cargo_drone, hover_bike], from: "dealers who take librecoin (/librecoin dealers)" }
   # ── other worlds ───────────────────────────────────────────────────────
   - { items: [deep_rock], from: "the Deep", world: deep }
-  # (a trader has the first ones: they open the way to the Deep)
-  - { items: [ember_crystal], from: "the Deep: its rock and its magma brutes. Until you can go there, a village's Deep dealer sells a few" }
+  - { items: [ember_crystal], from: "the Deep: its rock and its magma brutes; the dealers in its camps sell a few", world: deep }
   - { items: [ember_heart], from: "the Cinder Colossus, which an altar in the Deep calls", world: deep }
   - { items: [regolith, lunar_rock, lunar_basalt], from: "the Moon's ground", world: moon }
   - { items: [lunar_ice], from: "the floors of the Moon's deep craters", world: moon }

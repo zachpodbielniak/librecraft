@@ -871,8 +871,12 @@ close_over(
 		{
 			const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
 			gboolean ok = e->kind != CRAFT_RECIPE_KIND_TRADE &&
-			              (e->kind != CRAFT_RECIPE_KIND_FOUND || g_str_has_prefix(e->note, "overworld:") || (deep && g_str_has_prefix(e->note, "the Deep: in its rock")) || g_str_has_prefix(e->note, "pumped by") ||
-			               g_str_has_prefix(e->note, "from a fracking") || g_str_has_prefix(e->note, "any water"));
+			              (e->kind != CRAFT_RECIPE_KIND_FOUND || g_str_has_prefix(e->note, "overworld:") || (deep && g_str_has_prefix(e->note, "the Deep: in its rock")) || g_str_has_prefix(e->note, "any water") ||
+			               /* (what a machine brings up takes the machine: natural gas was
+			                * wanted for the research that unlocks all that gives it) */
+			               (g_str_has_prefix(e->note, "pumped by") && g_hash_table_contains(have, "pumpjack")) ||
+			               (g_str_has_prefix(e->note, "from a fracking") &&
+			                (g_hash_table_contains(have, "frack_rig") || g_hash_table_contains(have, "distillation_column"))));
 
 			for (k = 0; k < e->inputs->len && ok; k++)
 				ok = part_have(d, have, ((CraftRecipePart *)g_ptr_array_index(e->inputs, k))->name);

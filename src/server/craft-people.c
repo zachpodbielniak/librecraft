@@ -1281,8 +1281,12 @@ look_around(
 	gdouble eye[3] = { pos[0], pos[1] + 1.6, pos[2] };
 	gdouble best = self->sight * self->sight;
 	gboolean found = FALSE;
+	/* (0.97) with nothing to shoot, whoever is behind glass comes after
+	 * anybody in the open: farther than all of them */
+	gdouble behind = unarmed_guard(self) ? best : 0.0;
 	guint i;
 
+	best += behind;
 	for (i = 0; i < ctx->region->sessions->len; i++)
 	{
 		CraftSession *s = g_ptr_array_index(ctx->region->sessions, i);
@@ -1292,8 +1296,10 @@ look_around(
 		/* (0.91) a stealth suit: seen at half the distance */
 		if (s->hidden)
 			d *= 4.0;
-		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= best ||
+		if (s->dead || s->kick != NULL || s->mode != CRAFT_GAME_MODE_SURVIVAL || d >= MIN(best, self->sight * self->sight) ||
 		    !foe_player(self, server, s) || craft_player_untouchable(server, s) || !can_see(ctx, eye, at))
+			continue;
+		if (behind > 0.0 && walled_off(ctx, pos, s->pos, TRUE) && (d += behind) >= best)
 			continue;
 		best = d;
 		self->target = s->id;
@@ -1312,14 +1318,13 @@ look_around(
 		craft_entity_get_position(e, at);
 		at[1] += 1.2;
 		d = (at[0] - eye[0]) * (at[0] - eye[0]) + (at[1] - eye[1]) * (at[1] - eye[1]) + (at[2] - eye[2]) * (at[2] - eye[2]);
-		if (d >= best || !can_see(ctx, eye, at))
+		if (d >= MIN(best, self->sight * self->sight) || !can_see(ctx, eye, at))
 			continue;
-		/* (one behind glass is less of a matter than one in the open, 0.97) */
-		if (unarmed_guard(self))
+		if (behind > 0.0)
 		{
 			gdouble feet[3] = { at[0], at[1] - 1.2, at[2] };
 
-			if (walled_off(ctx, pos, feet, TRUE) && (d *= 4.0) >= best)
+			if (walled_off(ctx, pos, feet, TRUE) && (d += behind) >= best)
 				continue;
 		}
 		best = d;

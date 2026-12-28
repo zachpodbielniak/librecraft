@@ -374,7 +374,7 @@ chapters:
         goal: { research: [chipmaking] }
       - id: datacenters
         title: Research datacenters
-        text: "Eight microchips and sixteen network cable. The chip etcher, in a closed room, makes four microchips of a copper ingot and a silicon wafer, and the machining bench makes those."
+        text: "Eight microchips and sixteen network cable. The chip etcher makes them of copper and silicon wafers (machining bench). It wants a closed room and 30 kW at 480 V: a gas turbine on industrial cable, fed with gasoline, gives that."
         goal: { research: [datacenters] }
       - id: site
         title: Name your datacenter

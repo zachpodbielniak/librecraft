@@ -2264,7 +2264,12 @@ step_craft(
 		}
 		if (job->timer > 1.5)
 		{
-			job->why = g_strdup("the grid makes nothing (see recipe: what is missing, or not researched)");
+			const CraftResearchNode *n = (c->research != NULL && c->research_done != NULL)
+			                             ? craft_research_table_unlocked_by(c->research, craft_item_registry_lookup(c->items, job->what)) : NULL;
+
+			job->why = (n != NULL && c->research_done[n->index] == 0)
+			           ? g_strdup_printf("it takes the research %s first", n->name)
+			           : g_strdup("the grid makes nothing (see recipe: what is missing)");
 			return CRAFT_JOB_FAILED;
 		}
 		return CRAFT_JOB_GOES_ON;

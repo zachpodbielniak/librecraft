@@ -400,6 +400,16 @@ test_tree(void)
 
 		for (k = 0; k < n->requires->len; k++)
 			learn(table, craft_research_table_get(table, g_array_index(n->requires, guint, k)), known);
+		/* and what a desk works out only with power comes after the wire for it */
+		{
+			const CraftResearchNode *wire = craft_research_table_unlocked_by(table, craft_item_registry_lookup(items, "cable"));
+
+			if (!n->by_hand && wire != NULL && !known[wire->index])
+			{
+				g_printerr("%s takes a desk with power, and does not require %s\n", n->id, wire->id);
+				wrong++;
+			}
+		}
 		for (pass = 0; pass < 2; pass++)
 		{
 			g_autoptr(GHashTable) locked = g_hash_table_new(g_str_hash, g_str_equal);

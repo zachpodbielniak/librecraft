@@ -125,7 +125,9 @@ nodes:
 
   # ── the Deep ───────────────────────────────────────────────────────────
   # (0.97: it took two ember crystals, which only the Deep has: nobody got in)
-  - { id: deep, name: "The Deep", era: deep, requires: [steel, powder], samples: { obsidian: 8, magma: 4 }, seconds: 120,
+  # (0.97: electricity as well: the desk takes power for it, and who went straight
+  # there had their obsidian in it and could make no wire)
+  - { id: deep, name: "The Deep", era: deep, requires: [steel, powder, electricity], samples: { obsidian: 8, magma: 4 }, seconds: 120,
       unlocks: [portal_igniter, portal_frame, geothermal_generator] }
   - { id: carbide, name: "Tungsten carbide", era: deep, requires: [deep, industry], samples: { tungsten_concentrate: 4 }, seconds: 240,
       unlocks: [tungsten_carbide, ap_core, ap_bullet, anti_materiel_rifle] }

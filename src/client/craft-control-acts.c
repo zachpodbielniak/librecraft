@@ -581,28 +581,6 @@ craft_control_walk(
 	return CRAFT_JOB_GOES_ON;
 }
 
-static CraftJobState
-step_walk(
-	CraftControl *self,
-	CraftJob     *job,
-	gdouble       dt
-){
-	/* after somebody who moves */
-	if (job->entity != 0)
-	{
-		const CraftClientEntity *e = g_hash_table_lookup(self->client->entities, GUINT_TO_POINTER(job->entity));
-
-		if (e == NULL)
-		{
-			job->why = g_strdup("it is gone");
-			return CRAFT_JOB_FAILED;
-		}
-		if (away(e->pos, job->walk.goal) > 1.5)
-			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], job->walk.within);
-	}
-	return craft_control_walk(self, &job->walk, dt, &job->why);
-}
-
 /* ── digging ─────────────────────────────────────────────────────────── */
 
 /* near enough to a cell's middle for the arm */
@@ -877,6 +855,71 @@ tunnel(
 	return CRAFT_JOB_GOES_ON;
 }
 
+/*
+ * step_walk:
+ *
+ * phase 0 walks; where no way leads on and it may dig (0.97), 1 digs one
+ * towards the goal for a few blocks, and then it is walked again: a canyon
+ * with walls all round held one for days who only walked.
+ */
+static CraftJobState
+step_walk(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	CraftJobState s;
+
+	/* after somebody who moves */
+	if (job->entity != 0)
+	{
+		const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(job->entity));
+
+		if (e == NULL)
+		{
+			job->why = g_strdup("it is gone");
+			return CRAFT_JOB_FAILED;
+		}
+		if (away(e->pos, job->walk.goal) > 1.5)
+			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], job->walk.within);
+	}
+	if (job->phase == 0)
+	{
+		s = craft_control_walk(self, &job->walk, dt, &job->why);
+		if (s != CRAFT_JOB_FAILED || !job->any || c->dead || job->why == NULL || !g_str_has_prefix(job->why, "no way there"))
+			return s;
+		if (++job->tries > 24)
+			return s;
+		g_clear_pointer(&job->why, g_free);
+		job->phase = 1;
+		job->number[0] = c->pos[0];
+		job->number[1] = c->pos[2];
+		job->number[2] = 0.0;
+		job->number[3] = 0.0;
+		job->stepping = 0.0;
+	}
+	job->cell[0] = (gint)floor(job->walk.goal[0]);
+	job->cell[1] = (gint)floor(job->walk.goal[1]);
+	job->cell[2] = (gint)floor(job->walk.goal[2]);
+	s = tunnel(self, job, dt);
+	{
+		gdouble went = hypot(c->pos[0] - job->number[0], c->pos[2] - job->number[1]);
+
+		if (s == CRAFT_JOB_GOES_ON && (went < 6.0 || job->stepping > 0.0 || !c->on_ground))
+			return CRAFT_JOB_GOES_ON;
+		craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+		/* (it came out at a drop, or to water: from there one may walk again, but
+		 * not when it got nowhere) */
+		if (s == CRAFT_JOB_FAILED && went < 1.5)
+			return s;
+	}
+	g_clear_pointer(&job->why, g_free);
+	job->phase = 0;
+	craft_control_walk_to(&job->walk, job->walk.goal[0], job->walk.goal[1], job->walk.goal[2], job->walk.within);
+	return CRAFT_JOB_GOES_ON;
+}
+
 /* whether nothing but a tree is over a cell */
 static gboolean
 under_the_sky(
@@ -971,7 +1014,8 @@ step_surface(
 	/* how far up the last block over the head is */
 	for (y = MIN(c->max_y, feet[1] + 96); y > feet[1] + 1 && !solid(c, feet[0], y, feet[2]); y--)
 		;
-	if (y <= feet[1] + 1 && c->on_ground && leads_out(c, feet))
+	/* (a canyon walled all round is under the sky too: `rise` goes up its side) */
+	if (y <= feet[1] + 1 && c->on_ground && leads_out(c, feet) && c->pos[1] >= job->number[0])
 		return CRAFT_JOB_DONE;
 	/* a stair rises as far as it goes: along the way it began, and another way
 	 * where that ends at a cliff, or in something that does not break */
@@ -1007,7 +1051,14 @@ on_surface(
 
 	WORLD_OR_LEAVE;
 	/* (from the bottom of the world with a stone pickaxe, or a few steps by hand) */
-	(void)craft_control_begin(self, "surface", call, step_surface, 240.0);
+	{
+		CraftJob *job = craft_control_begin(self, "surface", call, step_surface, 240.0);
+
+		if (job != NULL && lrg_command_call_has_param(call, "rise"))
+			job->number[0] = self->client->pos[1] + CLAMP(lrg_command_call_get_double(call, "rise", 0.0), 0.0, 96.0);
+		else if (job != NULL)
+			job->number[0] = -G_MAXDOUBLE;
+	}
 }
 
 /* whether the server said since the job began that what lies here does not fit */
@@ -2610,6 +2661,7 @@ on_walk(
 		return;
 	job = craft_control_begin(self, "walk", call, step_walk, lrg_command_call_get_double(call, "seconds", 90.0));
 	job->entity = id;
+	job->any = lrg_command_call_get_boolean(call, "dig", FALSE);
 	e = (id != 0) ? g_hash_table_lookup(self->client->entities, GUINT_TO_POINTER(id)) : NULL;
 	if (e != NULL)
 		craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], MAX(within, 1.5));
@@ -3633,12 +3685,14 @@ craft_control_add_acts(
 	SOMEBODY(c, may);
 	lrg_command_add_param_full(c, "within", number, may, "how near is there (1)");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (90)");
+	lrg_command_add_param_full(c, "dig", LRG_COMMAND_PARAM_BOOLEAN, may, "where no way leads on, dig one");
 	c = craft_control_tool(self, "dig", "Walks to a block, breaks it with what is held and picks up what falls; with `block` and `count` one after another.", late, on_dig);
 	CELL(c);
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "how many (1)");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (120)");
 	WITH(c);
-	(void)craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.", late, on_surface);
+	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.", late, on_surface);
+	lrg_command_add_param_full(c, "rise", number, may, "and at least so many blocks higher: out of a canyon with walls all round");
 	c = craft_control_tool(self, "use", "Walks to a block or a creature and presses use on it (opens a window, a door, a body; talks, trades, gets in). Without any: uses what is held.", late, on_use);
 	CELL(c);
 	SOMEBODY(c, may);

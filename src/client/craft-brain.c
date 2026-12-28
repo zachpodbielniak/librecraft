@@ -1165,7 +1165,8 @@ quench(
 	json_object_set_double_member(o, "x", b->pool[0]);
 	json_object_set_double_member(o, "z", b->pool[1]);
 	json_object_set_double_member(o, "within", 6.0);
-	json_object_set_double_member(o, "seconds", 90.0);
+	json_object_set_double_member(o, "seconds", 180.0);
+	json_object_set_boolean_member(o, "dig", TRUE);
 	act(b, rule, "to the pool", "walk", o);
 	return TRUE;
 }
@@ -2552,7 +2553,8 @@ study(
 				json_object_set_double_member(o, "x", b->desk[0]);
 				json_object_set_double_member(o, "z", b->desk[2]);
 				json_object_set_double_member(o, "within", 4.0);
-				json_object_set_double_member(o, "seconds", 60.0);
+				json_object_set_double_member(o, "seconds", 180.0);
+				json_object_set_boolean_member(o, "dig", TRUE);
 				act(b, rule, "to the desk", "walk", o);
 				return TRUE;
 			}
@@ -2693,6 +2695,9 @@ climb(
 
 		for (i = 0; m != NULL && i < m->len; i++)
 			planks += craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
+		m = craft_recipe_index_tag_members(c->recipe_index, "logs");
+		for (i = 0; m != NULL && i < m->len; i++)
+			planks += 4 * craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
 		if (planks >= (table ? 0 : 4) + (craft_control_count(b->control, "stick") >= 2 ? 0 : 2))
 		{
 			/* (a table to make, one to put down, sticks and the pickaxe: several goes) */
@@ -2725,7 +2730,7 @@ roam(
 	/* in a hole with no way out of it, a mine or an open pit: a stair up (not
 	 * through somebody's house, which is neither) */
 	/* (and once more when half a dozen ways in a row led nowhere) */
-	if (resting(b, "roam") && (!resting(b, "surface") || b->lost % 6u == 5u) && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
+	if (resting(b, "roam") && (!resting(b, "surface") ) && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
 	{
 		climb(b, rule, "surface");
 		/* (once: if that is no way out either, another direction is) */
@@ -2749,6 +2754,9 @@ roam(
 	json_object_set_double_member(o, "z", floor(c->pos[2] - cos(a) * FAR_ENOUGH));
 	json_object_set_double_member(o, "within", 6.0);
 	json_object_set_double_member(o, "seconds", 40.0);
+	/* (three ways in a row led nowhere: walled in, and no house is dug through
+	 * for less) */
+	json_object_set_boolean_member(o, "dig", b->lost >= 3);
 	act(b, rule, "roam", "walk", o);
 }
 

@@ -306,9 +306,13 @@ Puts a stack into a part of the grid inventory (zombie and haul modes): the secu
 
 * surface
 #+begin_example
-surface
+surface [rise]
 #+end_example
 Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.
+
+| Argument | Type | Meaning |
+|----------+------+---------|
+| =rise= | number | and at least so many blocks higher: out of a canyon with walls all round |
 
 * type
 #+begin_example
@@ -359,7 +363,7 @@ Waits; with `said`, until the chat says that.
 
 * walk
 #+begin_example
-walk [x] [y] [z] [block] [entity] [within] [seconds]
+walk [x] [y] [z] [block] [entity] [within] [seconds] [dig]
 #+end_example
 Walks to a cell, a block or a creature, round what is in the way; answers on arrival, or says why not. Without y: the ground at x and z.
 
@@ -372,6 +376,7 @@ Walks to a cell, a block or a creature, round what is in the way; answers on arr
 | =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
 | =within= | number | how near is there (1) |
 | =seconds= | number | give up after (90) |
+| =dig= | boolean | where no way leads on, dig one |
 
 * world
 #+begin_example

@@ -2070,6 +2070,120 @@ can_shoot(
 	return FALSE;
 }
 
+/*
+ * step_heal:
+ *
+ * Who is badly hurt takes the best medicine of their belt in the middle of the
+ * fight, and the weapon again (0.97: only the feet went on, and a boss was
+ * fought to the death with eight first aid kits unused).  Meanwhile
+ * step_aside() keeps walking.  number[2] is the time to the next move of the
+ * hand, number[3] the belt's place to go back to plus one, `closer` whether
+ * the medicine was taken.
+ *
+ * Returns: whether the hands are busy with it
+ */
+#define FIGHT_HEALS_AT (11.0)
+
+static gboolean
+step_heal(
+	CraftClient   *c,
+	CraftJob      *job,
+	gdouble        dt,
+	const gdouble *foe
+){
+	job->number[2] = MAX(0.0, job->number[2] - dt);
+	if (job->number[3] > 0.0)
+	{
+		/* over the foe's head: a click at a creature would mean the creature */
+		gdouble up[3] = { foe[0], c->pos[1] + 60.0, foe[2] };
+
+		craft_control_look_at(c, up);
+		if (job->number[2] > 0.0)
+			return TRUE;
+		if (!job->closer)
+		{
+			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+			job->closer = TRUE;
+			job->number[2] = 0.2;
+			return TRUE;
+		}
+		craft_input_hold(KEY_ONE + (gint)job->number[3] - 1, 0.0);
+		job->number[3] = 0.0;
+		job->number[2] = 0.8;
+		job->closer = FALSE;
+		/* (the weapon is in the hand by then) */
+		job->number[0] = MAX(job->number[0], 0.2);
+		return TRUE;
+	}
+	if (c->health <= FIGHT_HEALS_AT && job->number[2] <= 0.0)
+	{
+		gdouble best = 0.0;
+		gint pick = -1;
+		gint i;
+
+		for (i = 0; i < CRAFT_HOTBAR_SIZE; i++)
+		{
+			const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+			if (def != NULL && i != (gint)c->selected && def->heal > best)
+			{
+				best = def->heal;
+				pick = i;
+			}
+		}
+		if (pick >= 0)
+		{
+			job->number[3] = (gdouble)c->selected + 1.0;
+			job->number[2] = 0.15;
+			job->closer = FALSE;
+			craft_input_hold(KEY_ONE + pick, 0.0);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/*
+ * at_ones_throat:
+ *
+ * The attacker that has come within arm's reach while another is fought, the
+ * nearest one (0.97: a boss's helpers bit a player to death who had eyes for
+ * the boss alone).  One already turned to is kept a little further.
+ */
+#define THROAT (4.5)
+
+static const CraftClientEntity *
+at_ones_throat(
+	CraftClient *c,
+	CraftJob    *job
+){
+	const CraftClientEntity *best = NULL;
+	gdouble near = THROAT;
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = away(e->pos, c->pos) - ((e->id == job->train) ? 2.0 : 0.0);
+		gdouble at[3];
+		guint i;
+
+		if (e->id == job->entity || d >= near)
+			continue;
+		for (i = 0; craft_control_foes[i] != NULL && !g_pattern_match_simple(craft_control_foes[i], e->kind); i++)
+			;
+		middle_of(e, at);
+		if (craft_control_foes[i] == NULL || !shows(c, e, at))
+			continue;
+		best = e;
+		near = d;
+	}
+	job->train = (best != NULL) ? best->id : 0;
+	return best;
+}
+
 /* until it is dead: after it, facing it, a blow whenever the arm is ready, or shots */
 static CraftJobState
 step_fight(
@@ -2095,10 +2209,20 @@ step_fight(
 		job->timer += dt;
 		return (job->timer > 0.5) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
 	}
+	/* what bites comes first, then the one meant again */
+	{
+		const CraftClientEntity *other = at_ones_throat(c, job);
+
+		if (other != NULL)
+			e = other;
+	}
 	middle_of(e, at);
 	d = away(e->pos, c->pos);
 	if (c->on_ground)
-		step_aside(c, job, dt, e->pos, gun != NULL && can_shoot(c, gun));
+		/* (with a kit in the hand too: it stood in a boss's arms to bandage itself) */
+		step_aside(c, job, dt, e->pos, job->number[3] > 0.0 || (gun != NULL && can_shoot(c, gun)));
+	if (step_heal(c, job, dt, e->pos))
+		return CRAFT_JOB_GOES_ON;
 	/* (0.97: at arm's length too, while there are rounds: it clubbed a boss with
 	 * a loaded rifle) */
 	if (gun != NULL && (d > 3.0 || can_shoot(c, gun)))

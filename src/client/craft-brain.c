@@ -161,7 +161,7 @@ static const struct { const gchar *word; const gchar *box; } places[] = {
 	{ "kitchen", "kitchen_cabinet" }, { "home", "kitchen_cabinet" },
 };
 
-static const gchar *const foes[] = {
+const gchar *const craft_control_foes[] = {
 	"zombie*", "spider", "ash_wraith", "magma_brute", "scrap_golem", "sentinel", "cinder_crawler", NULL
 };
 
@@ -2891,9 +2891,9 @@ nearest_foe(
 		g_autofree gchar *key = NULL;
 		guint i;
 
-		for (i = 0; foes[i] != NULL && !g_pattern_match_simple(foes[i], e->kind); i++)
+		for (i = 0; craft_control_foes[i] != NULL && !g_pattern_match_simple(craft_control_foes[i], e->kind); i++)
 			;
-		if (foes[i] == NULL || d >= *away)
+		if (craft_control_foes[i] == NULL || d >= *away)
 			continue;
 		key = g_strdup_printf("foe %u", e->id);
 		if (d >= 2.5 && resting(b, key))
@@ -3633,7 +3633,7 @@ follow(
 		}
 		break;
 	case CRAFT_BRAIN_STEP_FIGHT:
-		if ((id = nearest_of(c, foes, 48.0, &away)) != 0)
+		if ((id = nearest_of(c, craft_control_foes, 48.0, &away)) != 0)
 		{
 			fight(b, rule, id, "step");
 			return;
@@ -3755,8 +3755,8 @@ walks_past(
 		const CraftClientEntity *e = v;
 		guint i;
 
-		for (i = 0; foes[i] != NULL; i++)
-			if (g_pattern_match_simple(foes[i], e->kind) && hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]) < 7.0)
+		for (i = 0; craft_control_foes[i] != NULL; i++)
+			if (g_pattern_match_simple(craft_control_foes[i], e->kind) && hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]) < 7.0)
 			{
 				near++;
 				break;

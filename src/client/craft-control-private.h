@@ -114,6 +114,9 @@ struct _CraftControl
 	struct _CraftBrain *brain;     /* (owned) (nullable): plays by itself (craft-brain.c) */
 };
 
+/* the kinds of creatures that attack, as patterns; %NULL ends it (craft-brain.c) */
+extern const gchar *const craft_control_foes[];
+
 /* craft-control-sense.c */
 JsonObject *craft_control_state        (CraftControl  *self,
                                         gdouble        radius);

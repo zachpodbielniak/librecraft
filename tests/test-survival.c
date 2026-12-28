@@ -4641,7 +4641,8 @@ test_launch(
 		}
 	}
 	/* kerosene in; the empties out to make room for the oxygen */
-	open_container(b, x, 65, z, "launch_pad");
+	/* (0.97) by a corner of it: the middle one, which has the sixteen */
+	open_container(b, x + 1, 65, z + 1, "launch_pad");
 	BOT_WAIT(b, b->container[5].count == 16);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 205u, (guint)CRAFT_CLICK_SHIFT));
 	BOT_WAIT(b, craft_item_stack_is_empty(&b->container[5]));

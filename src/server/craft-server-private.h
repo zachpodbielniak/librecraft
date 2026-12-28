@@ -1436,6 +1436,11 @@ gboolean     craft_endgame_use_altar         (CraftServer       *self,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+void         craft_launch_pad_middle         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint              *x,
+                                              gint               y,
+                                              gint              *z);
 CraftProgressionMode craft_progression_get_mode (CraftServer       *self);
 gboolean     craft_progression_has           (CraftServer       *self,
                                               const gchar       *player,

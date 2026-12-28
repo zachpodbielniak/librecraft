@@ -1661,6 +1661,8 @@ handle_use_block(
 		return;
 	/* used by its top half: what it holds is in the lower one */
 	y = craft_parts_main_y(self, region, x, y, z);
+	/* and a launch pad by any of its nine */
+	craft_launch_pad_middle(self, region, &x, y, &z);
 	/* the Cinder Colossus's altar (0.44) */
 	if (craft_endgame_use_altar(self, region, s, x, y, z))
 		return;

@@ -556,6 +556,7 @@ struct _CraftLaunchPad
 	guint             countdown;  /* ticks left, 0: not counting */
 	CraftPowerFlow    power;
 	gchar            *problem;    /* (owned) (nullable) why it cannot go now */
+	gboolean          lone;       /* it is no middle of nine (0.97) */
 	gchar            *by;         /* (owned) (nullable) who pressed its button last (0.89) */
 };
 
@@ -663,27 +664,76 @@ slot_item(
 	return (d != NULL) ? d->name : NULL;
 }
 
+/* whether a cell is the middle of 3 x 3 pad blocks */
+static gboolean
+middle_at(
+	CraftServer     *server,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 pad = lrg_voxel_block_registry_lookup(server->registry, "launch_pad");
+	gint i;
+	gint k;
+
+	for (i = -1; i <= 1; i++)
+		for (k = -1; k <= 1; k++)
+			if (!lrg_voxel_world_has_chunk(region->world, (x + i) >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT,
+			                               (z + k) >> CRAFT_CHUNK_SHIFT) ||
+			    lrg_voxel_world_get_voxel(region->world, x + i, y, z + k) != pad)
+				return FALSE;
+	return TRUE;
+}
+
 /* the 3 x 3 of pad blocks round it */
 static gboolean
 pad_whole(
 	CraftLaunchPad  *self,
 	CraftEntityTick *ctx
 ){
-	guint16 pad = lrg_voxel_block_registry_lookup(ctx->server->registry, "launch_pad");
 	gint x;
 	gint y;
 	gint z;
+
+	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	return middle_at(ctx->server, ctx->region, x, y, z);
+}
+
+/**
+ * craft_launch_pad_middle: (skip)
+ * @self: the server
+ * @region: the region
+ * @x: (inout): block X of what is used
+ * @y: block Y
+ * @z: (inout): block Z
+ *
+ * Any of a pad's nine blocks is the pad (0.97): it is the middle one that is
+ * opened.  One at the side took a whole rocket and its fuel, said nothing,
+ * and could not launch it.
+ */
+void
+craft_launch_pad_middle(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint            *x,
+	gint             y,
+	gint            *z
+){
 	gint i;
 	gint k;
 
-	craft_block_entity_get_position(CRAFT_BLOCK_ENTITY(self), &x, &y, &z);
+	if (lrg_voxel_world_get_voxel(region->world, *x, y, *z) != lrg_voxel_block_registry_lookup(self->registry, "launch_pad") ||
+	    middle_at(self, region, *x, y, *z))
+		return;
 	for (i = -1; i <= 1; i++)
 		for (k = -1; k <= 1; k++)
-			if (!lrg_voxel_world_has_chunk(ctx->region->world, (x + i) >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT,
-			                               (z + k) >> CRAFT_CHUNK_SHIFT) ||
-			    lrg_voxel_world_get_voxel(ctx->region->world, x + i, y, z + k) != pad)
-				return FALSE;
-	return TRUE;
+			if (middle_at(self, region, *x + i, y, *z + k))
+			{
+				*x += i;
+				*z += k;
+				return;
+			}
 }
 
 /* what a rocket can take up */
@@ -841,6 +891,14 @@ craft_launch_pad_tick(
 
 	memset(&self->power, 0, sizeof(self->power));
 	take_canister(self, ctx->server);
+	if (ctx->region->ticks % 20 == 0)
+	{
+		gboolean lone = !pad_whole(self, ctx);
+
+		if (lone != self->lone)
+			craft_block_entity_changed(entity);
+		self->lone = lone;
+	}
 	if (self->countdown == 0)
 		return;
 	craft_block_entity_get_position(entity, &x, &y, &z);
@@ -951,6 +1009,8 @@ craft_launch_pad_describe(
 	g_variant_dict_insert(props, "title", "s", "Launch pad");
 	g_variant_dict_insert(props, "text:engine, 3 hulls, guidance, payload; fuel canisters in, empties out", "s", "");
 	g_variant_dict_insert(props, fuel, "s", "");
+	if (self->lone)
+		g_variant_dict_insert(props, "text:a pad is nine of these, three by three: it does not launch without them", "s", "");
 	if (self->countdown > 0)
 	{
 		g_autofree gchar *t = g_strdup_printf("text:T minus %u", (self->countdown + 19) / 20);

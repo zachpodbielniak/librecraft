@@ -79,6 +79,10 @@ put(
 ){
 	CraftBlockEdit e;
 
+	/* (0.97: into a chunk that is not there one would be made of this alone,
+	 * and the ground never put into it) */
+	if (!loaded(region, x, y, z))
+		return;
 	e.x = x;
 	e.y = y;
 	e.z = z;
@@ -289,6 +293,17 @@ teleport(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", x, y, z, s->yaw, s->pitch));
 }
 
+/* the height of the hole's bottom of a portal in the Deep: two over the
+ * cavern's floor, or over the lava */
+static gint
+deep_level(
+	CraftDeep *deep,
+	gint       x,
+	gint       z
+){
+	return MAX(craft_deep_floor_height(deep, x - CRAFT_DEEP_ORIGIN_X, z), craft_deep_lava_level(deep) + 2) + 2;
+}
+
 /* the column of the arrival and the band above and below it are loaded */
 static gboolean
 arrival_loaded(
@@ -403,14 +418,25 @@ arrive(
 	gint tx = s->portal_target[0];
 	gint ty = s->portal_target[1];
 	gint tz = s->portal_target[2];
-	gint lo = MAX(ty - SEARCH_DEPTH, self->level->min_y);
-	gint hi = MIN(ty + SEARCH_DEPTH, self->level->max_y);
+	gboolean below = craft_dimension_at(tx, tz) == CRAFT_DIMENSION_DEEP;
+	CraftDeep *deep = below ? craft_world_generator_get_deep(self->generator) : NULL;
+	gint lo;
+	gint hi;
 	gdouble spot[3];
 	gint best = G_MAXINT;
 	gint dx;
 	gint dz;
 	gint y;
 
+	/* where it is built down there is known: that is what has to be loaded, and
+	 * where one that stands already is looked for.  (0.97: it was the band round
+	 * the target's height, and the cavern's floor may be under that: the
+	 * platform was laid into a chunk that was not there yet, which then had
+	 * nothing else in it, and who stepped off it fell out of the world) */
+	if (deep != NULL)
+		ty = deep_level(deep, tx, tz);
+	lo = MAX(ty - SEARCH_DEPTH, self->level->min_y);
+	hi = MIN(ty + SEARCH_DEPTH, self->level->max_y);
 	if (!arrival_loaded(region, tx, lo, hi, tz))
 		return FALSE;
 
@@ -438,14 +464,8 @@ arrive(
 		/* 2. none: build one where there is ground (or the Deep's floor) */
 		gint gy = G_MININT;
 
-		if (craft_dimension_at(tx, tz) == CRAFT_DIMENSION_DEEP)
-		{
-			CraftDeep *deep = craft_world_generator_get_deep(self->generator);
-
-			gy = (deep != NULL) ? craft_deep_floor_height(deep, tx - CRAFT_DEEP_ORIGIN_X, tz) : ty;
-			if (deep != NULL)
-				gy = MAX(gy, craft_deep_lava_level(deep) + 2);
-		}
+		if (below)
+			gy = (deep != NULL) ? ty - 2 : ty;
 		else
 		{
 			for (y = hi; y > lo; y--)
@@ -515,7 +535,16 @@ craft_portals_session_tick(
 		else
 			tx = CLAMP(tx, -b, b);
 		tz = CLAMP(tz, -b, b);
-		ty = (to == CRAFT_DIMENSION_DEEP) ? 64 : craft_world_generator_surface_height(self->generator, (gint)floor(tx), (gint)floor(tz)) + 1;
+		/* (they wait at the height they arrive at, so that this is what is loaded:
+		 * who sees only one chunk up and down waited for it at 64 for ever) */
+		if (to == CRAFT_DIMENSION_DEEP)
+		{
+			CraftDeep *deep = craft_world_generator_get_deep(self->generator);
+
+			ty = (deep != NULL) ? deep_level(deep, (gint)floor(tx), (gint)floor(tz)) : 64;
+		}
+		else
+			ty = craft_world_generator_surface_height(self->generator, (gint)floor(tx), (gint)floor(tz)) + 1;
 		s->portal_target[0] = (gint)floor(tx);
 		s->portal_target[1] = ty;
 		s->portal_target[2] = (gint)floor(tz);

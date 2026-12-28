@@ -708,6 +708,13 @@ craft_processor_tick(
 
 			/* (its name and not the node: a reload of the mods makes new ones) */
 			g_strlcpy(locked, node != NULL ? node->name : "?", sizeof(locked));
+			/* (a mod's may be longer, and is not cut in the middle of a letter) */
+			{
+				const gchar *end;
+
+				if (!g_utf8_validate(locked, -1, &end))
+					locked[end - locked] = '\0';
+			}
 			self->working = NULL;
 		}
 		/* its window says so when that changes */

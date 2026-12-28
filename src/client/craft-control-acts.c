@@ -902,6 +902,13 @@ step_walk(
 	job->cell[0] = (gint)floor(job->walk.goal[0]);
 	job->cell[1] = (gint)floor(job->walk.goal[1]);
 	job->cell[2] = (gint)floor(job->walk.goal[2]);
+	/* (there, by the way it dug) */
+	if (hypot(job->walk.goal[0] - c->pos[0], job->walk.goal[2] - c->pos[2]) <= job->walk.within &&
+	    (job->walk.level || fabs(job->walk.goal[1] - c->pos[1]) <= MAX(job->walk.within, 1.6)))
+	{
+		craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+		return CRAFT_JOB_DONE;
+	}
 	s = tunnel(self, job, dt);
 	{
 		gdouble went = hypot(c->pos[0] - job->number[0], c->pos[2] - job->number[1]);
@@ -916,7 +923,13 @@ step_walk(
 	}
 	g_clear_pointer(&job->why, g_free);
 	job->phase = 0;
-	craft_control_walk_to(&job->walk, job->walk.goal[0], job->walk.goal[1], job->walk.goal[2], job->walk.within);
+	{
+		/* (whether its height matters is cleared with the way) */
+		gboolean level = job->walk.level;
+
+		craft_control_walk_to(&job->walk, job->walk.goal[0], job->walk.goal[1], job->walk.goal[2], job->walk.within);
+		job->walk.level = level;
+	}
 	return CRAFT_JOB_GOES_ON;
 }
 
@@ -1133,6 +1146,15 @@ over_lava(
 	return FALSE;
 }
 
+/* whether one stands on this very cell */
+static gboolean
+stands_on(
+	CraftClient *c,
+	const gint  *cell
+){
+	return (gint)floor(c->pos[0]) == cell[0] && (gint)floor(c->pos[2]) == cell[2] && c->pos[1] > cell[1] && c->pos[1] < cell[1] + 1.6;
+}
+
 /*
  * off_it:
  *
@@ -1236,9 +1258,15 @@ step_dig(
 		if (in_arm(c, job->cell))
 		{
 			job->phase = 2;
-			if ((gint)floor(c->pos[0]) == job->cell[0] && (gint)floor(c->pos[2]) == job->cell[2] && c->pos[1] > job->cell[1] &&
-			    over_lava(c, job->cell) && off_it(c, job))
+			if (stands_on(c, job->cell) && over_lava(c, job->cell))
+			{
+				if (!off_it(c, job))
+				{
+					job->why = g_strdup("lava is under it, and there is nothing beside it to stand on");
+					return CRAFT_JOB_FAILED;
+				}
 				job->phase = 7;
+			}
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
@@ -1259,7 +1287,8 @@ step_dig(
 		if (in_arm(c, job->cell))
 		{
 			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
-			job->phase = 2;
+			/* (by way of what is asked when one walked there) */
+			job->phase = 1;
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}

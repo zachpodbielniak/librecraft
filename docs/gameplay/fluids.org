@@ -80,7 +80,7 @@ Moving fluid is heard where it is seen (0.23):
 :CUSTOM_ID: fluids-buckets
 :END:
 - *Scooping.* An empty bucket takes 1000 mB of the first fluid along the view: from the block it hits and, if that holds less, from the blocks of the same fluid connected to it through the fluid (up to two blocks away, nearest first: never through a wall). With less than 1000 mB within reach it takes nothing and says so. Water, lava and crude oil each have a bucket (=water_bucket=, =lava_bucket=, =oil_bucket=).
-- *Pouring.* A full bucket pours its 1000 mB into the block before the first solid block along the view, or adds it to fluid of its kind there (the excess then pushes on). Aimed at a different fluid it pours onto its surface (0.97): one bucket of water over a lava pool makes obsidian of it. It does not pour into a spring, or a block that cannot take it all (4095 mB); the bucket then stays full.
+- *Pouring.* A full bucket pours its 1000 mB into the block before the first solid block along the view, or adds it to fluid of its kind there (the excess then pushes on). Aimed at a different fluid it pours onto its surface (0.97): one bucket of water over a lava pool makes obsidian of its top. It does not pour into a spring, or a block that cannot take it all (4095 mB); the bucket then stays full.
 - Creative mode keeps the bucket as it was.
 - *Waterlogged blocks* (0.36): aimed at a fence post, a railing, a slab or another open box block standing in fluid, an empty bucket scoops the fluid in its cell (when the cell holds a whole bucket by itself) and a full bucket pours into its cell; the block stays.
 

@@ -271,6 +271,59 @@ take_pending_save(
 /* ── workers ─────────────────────────────────────────────────────────── */
 
 /*
+ * mend_deep:
+ *
+ * Up to 0.96 a portal's platform could be laid into a chunk of the Deep that
+ * was not there yet: it was saved with that and nothing else in it, and who
+ * stepped off fell out of the world.  Such a chunk is told by its floor, which
+ * is bedrock and cannot be dug: where there is none at all the ground is made
+ * again round what was built, and the room over it stays open.
+ */
+static void
+mend_deep(
+	CraftServer          *self,
+	const CraftChunkPos  *p,
+	LrgVoxelChunk       **chunk
+){
+	g_autoptr(LrgVoxelChunk) fresh = NULL;
+	guint x;
+	guint y;
+	guint z;
+
+	/* (the Deep's floor is at 0) */
+	if (p->y != 0 || craft_dimension_at((gdouble)p->x * CRAFT_CHUNK_SIZE, (gdouble)p->z * CRAFT_CHUNK_SIZE) != CRAFT_DIMENSION_DEEP)
+		return;
+	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
+		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
+			if (lrg_voxel_chunk_get(*chunk, x, 0, z) != LRG_VOXEL_AIR)
+				return;
+	fresh = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(self->generator), p->x, p->y, p->z);
+	if (fresh == NULL || lrg_voxel_chunk_get(fresh, 0, 0, 0) == LRG_VOXEL_AIR)
+		return;
+	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
+		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
+		{
+			guint open = 0;   /* cells over something built that stay clear */
+
+			for (y = 0; y < CRAFT_CHUNK_SIZE; y++)
+			{
+				guint16 id = lrg_voxel_chunk_get(*chunk, x, y, z);
+
+				if (id != LRG_VOXEL_AIR)
+					open = 8;
+				else if (open > 0)
+					open--;
+				else
+					continue;
+				lrg_voxel_chunk_set_full(fresh, x, y, z, id, lrg_voxel_chunk_get_state(*chunk, x, y, z));
+			}
+		}
+	g_message("chunk %d,%d,%d of the Deep had no ground: made again", p->x, p->y, p->z);
+	g_object_unref(*chunk);
+	*chunk = g_steal_pointer(&fresh);
+}
+
+/*
  * gen_worker:
  *
  * A pool thread loads a chunk from the region files or, when none is
@@ -327,6 +380,7 @@ gen_worker(
 	}
 	if (chunk != NULL)
 	{
+		mend_deep(self, &p, &chunk);
 		result->from_disk = TRUE;
 		result->block_data = craft_block_data_store_load_chunk(self->block_data, p.x, p.y, p.z, &error);
 		if (error != NULL)

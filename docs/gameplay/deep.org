@@ -48,6 +48,7 @@ The Deep is a second world reached through portals: an enclosed cavern world of 
 - Stand in the portal (feet or head) for *two seconds*: you go to the other world.
 - Where you arrive: going down, at an eighth of your position (x / 8, z / 8 into the Deep's band); coming home, at eight times it. You wait, unharmed, until the chunks there are loaded.
 - You step out of a portal within 12 blocks of that point when there is one; otherwise a new portal is built for you in a cleared room (8 by 9) on a basalt brick platform: on the ground above at home, on the floor above the lava in the Deep. The way back is always there.
+- The portal at the other end is built on the cavern's floor, or just over the lava, and you wait at that height until the ground there is loaded (0.97: some were built before it was, and one step off the platform was a fall out of the world; a world with such a hole gets its ground back when it is loaded, round what was built there). Should anybody ever be below the world, they are set down at their bed or the world's spawn with all they carry.
 - A portal does not take you again for five seconds after you arrive.
 - Vehicles do not go through portals (get out first), and spectators are never taken.
 - Breaking any frame or portal block puts the whole portal out (up to 64 blocks at a time).

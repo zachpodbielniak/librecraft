@@ -3766,6 +3766,110 @@ test_turret(
 	}
 }
 
+/*
+ * (0.97) a portal whose far side is on a low cavern floor: the ground is under
+ * its platform (it was laid into a chunk that was not loaded, which then had
+ * nothing else in it, and one step off it was a fall out of the world); a
+ * chunk that was saved like that gets its ground back; and who is below the
+ * world is set down at home, alive and with all they have.
+ */
+static void
+test_deep_ground(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint bedrock = lrg_voxel_block_registry_lookup(w->blocks, "bedrock");
+	gint z = w->z - 4;
+	gint x = w->x;
+	gint px;
+	gint pz;
+	guint n;
+
+	(void)data;
+	/* a place whose other side is low down: under the band that was waited for */
+	{
+		g_autoptr(CraftWorldGenerator) g = craft_world_generator_new(w->blocks, "overworld4", 7, -256, 511, NULL);
+		CraftDeep *deep = craft_world_generator_get_deep(g);
+
+		g_assert_nonnull(deep);
+		for (n = 0; n < 4000 && craft_deep_floor_height(deep, (gint)floor((x + 1.5) / 8.0), (gint)floor((z + 0.5) / 8.0)) >= 29; n++)
+			x += 8;
+		g_assert_cmpuint(n, <, 4000);
+	}
+	command(w, "/gamemode creative");
+	{
+		gchar *lines[] = {
+			g_strdup_printf("/tp %d 66 %d", x + 1, z + 3),
+			g_strdup_printf("/fill %d 64 %d %d 68 %d portal_frame", x, z, x + 3, z),
+			g_strdup_printf("/fill %d 65 %d %d 67 %d air", x + 1, z, x + 2, z),
+			g_strdup("/give Hero portal_igniter 1"),
+			NULL
+		};
+
+		for (n = 0; lines[n] != NULL; n++)
+		{
+			command(w, lines[n]);
+			if (n == 0)
+				BOT_WAIT(b, bot_block(b, x, 64, z) != 0);
+			g_free(lines[n]);
+		}
+	}
+	BOT_WAIT(b, bot_count(b, ITEM("portal_igniter")) == 1 && bot_block(b, x, 66, z) == (gint)ITEM("portal_frame"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("portal_igniter"))));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 1.5, 65.0, z + 3.5, 0.0, 0.0, TRUE));
+	bot_pump(b, 200);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 66, z));
+	BOT_WAIT(b, bot_block(b, x + 1, 65, z) == (gint)ITEM("portal"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 1.5, 65.0, z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(b, b->teleported[0] > CRAFT_DEEP_START_X && b->teleported[1] < 40.0);
+	px = (gint)floor(b->teleported[0]);
+	pz = (gint)floor(b->teleported[2]);
+	g_test_message("arrived at %d %.0f %d", px, b->teleported[1], pz);
+	BOT_WAIT(b, bot_block(b, px, (gint)b->teleported[1] - 1, pz) != 0);
+	BOT_WAIT(b, bot_block(b, px, 0, pz) == bedrock && bot_block(b, px + 5, 0, pz) == bedrock);
+
+	/* 2. a chunk as they were saved: no ground at all, but the platform */
+	{
+		gint x0 = px & ~31;
+		gint z0 = pz & ~31;
+		gint top = (gint)b->teleported[1] - 2;
+
+		for (n = 0; (gint)n < top; n++)
+			fill(w, x0, (gint)n, z0, x0 + 31, (gint)n, z0 + 31, "air");
+		BOT_WAIT(b, bot_block(b, px, 0, pz) == 0);
+		/* (what hangs in the air falls when the ground goes: something set after) */
+		fill(w, px, 20, pz, px, 20, pz, "stone");
+		BOT_WAIT(b, bot_block(b, px, 20, pz) == (gint)ITEM("stone"));
+		bot_free(w->bot);
+		w->bot = NULL;
+		craft_server_stop(w->server, NULL);
+		g_object_unref(w->server);
+		w->server = craft_server_new(w->config, w->dir);
+		craft_server_set_owner(w->server, "Hero");
+		g_assert_true(craft_server_start(w->server, FALSE, NULL));
+		w->bot = b = bot_join(w->server, "Hero");
+		BOT_WAIT(b, bot_block(b, px, 0, pz) == bedrock && bot_block(b, x0, 3, z0) != 0);
+		/* and what was built is still there */
+		g_assert_cmpint(bot_block(b, px, 20, pz), ==, (gint)ITEM("stone"));
+		g_assert_cmpint(bot_block(b, px, 19, pz), !=, 0);
+	}
+
+	/* 3. below the world */
+	command(w, "/gamemode survival");
+	command(w, "/give Hero coal 3");
+	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 3);
+	n = b->teleports;
+	{
+		g_autofree gchar *down = g_strdup_printf("/tp %d -258 %d", px, pz);
+
+		command(w, down);
+	}
+	BOT_WAIT(b, b->teleports > n && b->teleported[1] > 0.0 && b->teleported[0] < CRAFT_DEEP_START_X);
+	BOT_WAIT(b, bot_chat_contains(b, "fell out of the world"));
+	g_assert_cmpint(bot_count(b, ITEM("coal")), ==, 3);
+}
+
 /* select the hotbar slot holding @item (it must be in the hotbar) */
 static void
 hold(
@@ -5205,6 +5309,7 @@ main(
 	g_test_add("/survival/weather", World, NULL, world_setup, test_weather, world_teardown);
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
+	g_test_add("/survival/deep-ground", World, NULL, world_setup, test_deep_ground, world_teardown);
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
 	g_test_add("/survival/dawn", World, "monsters", world_setup, test_dawn, world_teardown);
 	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);

@@ -1191,7 +1191,9 @@ quench(
 		act(b, rule, "fill bucket", "use", o);
 		return TRUE;
 	}
-	if (pour && !resting(b, "quench") && craft_control_nearest(b->control, "lava", 32, TRUE, at))
+	/* (that of the pool: not what somebody keeps in a basin for a generator) */
+	if (pour && !resting(b, "quench") && craft_control_nearest(b->control, "lava", 32, TRUE, at) &&
+	    (!b->pool_known || hypot(at[0] - b->pool[0], at[2] - b->pool[1]) < 24.0))
 	{
 		o = with_string("block", "lava");
 		json_object_set_string_member(o, "with", "water_bucket");
@@ -2804,7 +2806,6 @@ roam(
 
 	/* in a hole with no way out of it, a mine or an open pit: a stair up (not
 	 * through somebody's house, which is neither) */
-	/* (and once more when half a dozen ways in a row led nowhere) */
 	if (resting(b, "roam") && (!resting(b, "surface") ) && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
 	{
 		climb(b, rule, "surface");
@@ -4114,6 +4115,8 @@ start(
 
 	if (b->on)
 		return;
+	/* (it may be another world than the last) */
+	b->pool_known = FALSE;
 	b->on = TRUE;
 	b->next = 0;
 	if (b->judge == NULL)

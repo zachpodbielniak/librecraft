@@ -1051,6 +1051,32 @@ craft_player_hurt(
 		die(self, region, s);
 }
 
+/* to the player's spawn, or the world's; the client is not told yet */
+static void
+put_home(
+	CraftServer  *self,
+	CraftSession *s
+){
+	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
+	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
+	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
+	s->sleeping = FALSE;
+	s->fall_peak = s->pos[1];
+	s->airborne = FALSE;
+	s->moved = TRUE;
+}
+
+/* and told, for one who did not die */
+static void
+set_down_home(
+	CraftServer  *self,
+	CraftSession *s
+){
+	put_home(self, s);
+	craft_player_shelter(self, s, TRUE);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2], s->yaw, s->pitch));
+}
+
 static void
 respawn(
 	CraftServer  *self,
@@ -1098,12 +1124,7 @@ respawn(
 	    !craft_parts_is_bed(self->parts, lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]),
 	                                                               (gint)floor(s->spawn[1]) - 1, (gint)floor(s->spawn[2]))))
 		s->has_spawn = FALSE;
-	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
-	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
-	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
-	s->sleeping = FALSE;
-	s->fall_peak = s->pos[1];
-	s->airborne = FALSE;
+	put_home(self, s);
 	/* (again: a corpse hears the shots that go on over it) */
 	clear_ailments(self, s);
 	s->moved = TRUE;
@@ -3536,6 +3557,16 @@ craft_player_tick(
 		s->container_open = FALSE;
 		craft_player_return_grid(self, region, s);
 	}
+	/* below the world (0.97) nobody is by their own fault, and nobody gets out: the
+	 * client waits for ground that is not there, and such a world could not
+	 * even be opened again.  Home, with all they have */
+	if (!s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR && s->vehicle == 0 && s->train == 0 && s->pos[1] < self->level->min_y)
+	{
+		g_message("%s fell out of the world at %.0f %.0f", s->name, s->pos[0], s->pos[2]);
+		set_down_home(self, s);
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You fell out of the world, and are set down at home."));
+		return;
+	}
 	/* time played (0.43: claim budgets), one tick's worth */
 	s->played += 1.0 / MAX(self->tick_rate, 1u);
 	if (!s->dead)
@@ -3578,9 +3609,6 @@ craft_player_tick(
 				if (s->health > floor_hp)
 					craft_player_hurt_by(self, region, s, 1.0, "starvation");
 			}
-			/* the void below the world */
-			if (s->pos[1] < self->level->min_y - 64)
-				craft_player_hurt_by(self, region, s, 4.0, "void");
 			fluid_effects(self, region, s);
 		}
 	}

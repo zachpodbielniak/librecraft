@@ -35,7 +35,7 @@
 #define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
 #define POOL_RINGS  (63)      /* out to two thousand blocks, */
 #define POOL_WORKED (300)     /* looks at one before it leads on: eight obsidian take a while to dig */
-#define POOL_LOOK   (64)      /* and so many squares a look (some 5 ms) */
+#define POOL_LOOK   (128)     /* and so many squares a look (some 10 ms): the nearest is had in ten seconds, the farthest in one minute */
 #define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
 #define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
 #define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */
@@ -272,6 +272,7 @@ finish(
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
 	s->guide_near_ring = 0;
+	s->guide_near_cell = 0;
 	s->guide_near_for = 0;
 	s->guide_been_n = 0;
 }
@@ -609,6 +610,7 @@ look_for_building(
 		s->guide_near_cell = 0;
 		s->guide_has_place = FALSE;
 		s->guide_near_ring = 0;
+		s->guide_near_cell = 0;
 		s->guide_near_for = 0;
 		s->guide_been_n = 0;
 	}
@@ -632,6 +634,7 @@ look_for_building(
 		s->guide_has_place = FALSE;
 		s->guide_near_for = 0;
 		s->guide_near_ring = 0;
+		s->guide_near_cell = 0;
 		s->guide_dirty = TRUE;
 	}
 	if (s->guide_has_place && ++s->guide_place_age < NEAR_AGAIN)
@@ -642,6 +645,7 @@ look_for_building(
 		if (hypot(s->pos[0] - s->guide_near_from[0], s->pos[2] - s->guide_near_from[1]) < pace * 8)
 			return;
 		s->guide_near_ring = 0;
+		s->guide_near_cell = 0;
 	}
 	if (s->guide_near_ring == 0 && s->guide_near_cell == 0)
 	{
@@ -921,6 +925,7 @@ craft_guide_command(
 	s->guide_place_age = 0;
 	s->guide_has_place = FALSE;
 	s->guide_near_ring = 0;
+	s->guide_near_cell = 0;
 	s->guide_near_for = 0;
 	s->guide_been_n = 0;
 	step = current(self, s);

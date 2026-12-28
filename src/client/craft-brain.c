@@ -93,6 +93,8 @@ struct _CraftBrain
 	gboolean         work_got;    /* something came out of it */
 	gdouble          work_seconds;
 	gboolean         work_dark;
+	gboolean         work_cold;   /* it burns something, and has nothing to burn */
+	gchar           *work_tool;   /* (owned) (nullable) the mould lent to it */
 	guint            kit;         /* tries to get what a mine wants */
 	guint            uses;        /* how often what the step names was used, and it still waits */
 	guint            mined;       /* legs dug towards an ore out of sight */
@@ -2146,6 +2148,8 @@ work_over(
 ){
 	b->work_phase = WORK_NONE;
 	b->work_dark = FALSE;
+	b->work_cold = FALSE;
+	g_clear_pointer(&b->work_tool, g_free);
 	g_clear_pointer(&b->work, g_free);
 	g_clear_pointer(&b->work_out, g_free);
 	g_clear_pointer(&b->work_in, g_ptr_array_unref);
@@ -2206,7 +2210,7 @@ work(
 	b->work_tries = 0;
 	b->work_got = FALSE;
 	b->work_phase = WORK_LOAD;
-	/* (a mould is part of it, and stays in) */
+	/* (a mould is part of it: it is lent to it, and taken back at the end) */
 	if (e->tool != NULL && craft_item_registry_lookup(c->items, e->tool) != CRAFT_ITEM_NONE)
 	{
 		if (craft_control_count(b->control, e->tool) == 0 && !resting(b, "mould"))
@@ -2216,6 +2220,7 @@ work(
 			return obtain(b, rule, e->tool, 1);
 		}
 		g_ptr_array_add(b->work_in, g_strdup(e->tool));
+		b->work_tool = g_strdup(e->tool);
 	}
 	{
 		/* (one that cannot be got at is not tried without end) */
@@ -2223,6 +2228,48 @@ work(
 
 		act(b, rule, k, "use", with_string("block", e->station));
 	}
+	return TRUE;
+}
+
+/* takes @item out of the open machine, when it has any: the slot of it that is
+ * highest on the screen, as the bag is below; FALSE when there is none, or no
+ * room for it */
+static gboolean
+take_out(
+	CraftBrain *b,
+	guint16     item
+){
+	CraftClient *c = b->control->client;
+	const GArray *slots = craft_input_slots();
+	const CraftScreenSlot *top = NULL;
+	JsonObject *o;
+	gboolean there = FALSE;
+	guint i;
+
+	for (i = 0; i < c->container_size && !there; i++)
+		there = !craft_item_stack_is_empty(&c->container[i]) && c->container[i].item == item;
+	if (!there || resting(b, "take out"))
+		return FALSE;
+	for (i = 0; slots != NULL && i < slots->len; i++)
+	{
+		const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+
+		if (s->item == item && (top == NULL || s->y < top->y))
+			top = s;
+	}
+	if (top == NULL)
+		return FALSE;
+	/* (no room for it: not for ever) */
+	if (++b->work_taken > 4)
+	{
+		b->work_taken = 0;
+		rest(b, "take out", 30 * G_USEC_PER_SEC);
+	}
+	o = json_object_new();
+	json_object_set_double_member(o, "x", top->x + top->size / 2);
+	json_object_set_double_member(o, "y", top->y + top->size / 2);
+	json_object_set_boolean_member(o, "shift", TRUE);
+	act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 	return TRUE;
 }
 
@@ -2234,15 +2281,19 @@ work_window(
 	CraftClient *c = b->control->client;
 	guint16 out = craft_item_registry_lookup(c->items, b->work_out);
 	gboolean dark = FALSE;
+	gboolean cold = FALSE;
 	gboolean making = FALSE;
 	gboolean stuck = FALSE;
 	GVariantIter it;
 	const gchar *key;
 	GVariant *v;
-	guint i;
 
 	if (c->container_props == NULL)
 		return FALSE;
+	/* (one that burns something takes coal as well) */
+	if (b->work_phase == WORK_LOAD && g_variant_lookup(c->container_props, "bar:fuel", "d", NULL) &&
+	    !g_ptr_array_find_with_equal_func(b->work_in, "coal", g_str_equal, NULL))
+		g_ptr_array_add(b->work_in, g_strdup("coal"));
 	/* in with what it takes, one kind after the other */
 	while (b->work_phase == WORK_LOAD && b->work_put < b->work_in->len)
 	{
@@ -2257,44 +2308,18 @@ work_window(
 			return TRUE;
 		}
 	}
-	/* out with what it made: the slot of it that is highest on the screen, as
-	 * the bag is below */
-	for (i = 0; i < c->container_size; i++)
-		if (!craft_item_stack_is_empty(&c->container[i]) && c->container[i].item == out && !resting(b, "take out"))
-		{
-			const GArray *slots = craft_input_slots();
-			const CraftScreenSlot *top = NULL;
-			JsonObject *o;
-			guint k;
-
-			for (k = 0; slots != NULL && k < slots->len; k++)
-			{
-				const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, k);
-
-				if (s->item == out && (top == NULL || s->y < top->y))
-					top = s;
-			}
-			if (top == NULL)
-				break;
-			/* (no room for it: not for ever) */
-			if (++b->work_taken > 4)
-			{
-				b->work_taken = 0;
-				rest(b, "take out", 30 * G_USEC_PER_SEC);
-			}
-			o = json_object_new();
-			json_object_set_double_member(o, "x", top->x + top->size / 2);
-			json_object_set_double_member(o, "y", top->y + top->size / 2);
-			json_object_set_boolean_member(o, "shift", TRUE);
-			b->work_got = TRUE;
-			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
-			return TRUE;
-		}
+	/* out with what it made */
+	if (take_out(b, out))
+	{
+		b->work_got = TRUE;
+		return TRUE;
+	}
 	b->work_taken = 0;
 	g_variant_iter_init(&it, c->container_props);
 	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
 	{
 		dark |= g_str_has_prefix(key, "text:no power");
+		cold |= g_str_has_prefix(key, "text:no fuel");
 		making |= g_str_has_prefix(key, "text:making");
 		stuck |= g_str_has_prefix(key, "text:voltage") || strstr(key, "clean, closed room") != NULL;
 		g_variant_unref(v);
@@ -2304,6 +2329,9 @@ work_window(
 	{
 		g_autofree gchar *k = g_strdup_printf("make %s", b->work_out);
 
+		/* (its mould comes along: another one was made for every lot) */
+		if (b->work_tool != NULL && take_out(b, craft_item_registry_lookup(c->items, b->work_tool)))
+			return TRUE;
 		/* (nothing made of what went in: not the next lot after it) */
 		if (stuck || b->work_tries > 10 || !b->work_got)
 		{
@@ -2314,8 +2342,9 @@ work_window(
 		return FALSE;
 	}
 	b->work_dark = dark;
+	b->work_cold = cold;
 	b->work_phase = WORK_RUN;
-	rest(b, "working", dark ? 0 : (gint64)(b->work_seconds * G_USEC_PER_SEC));
+	rest(b, "working", (dark || cold) ? 0 : (gint64)(b->work_seconds * G_USEC_PER_SEC));
 	b->work_seconds = 15.0;
 	return FALSE;
 }
@@ -2347,6 +2376,29 @@ work_on(
 			return TRUE;
 		}
 		rest(b, "working", 15 * G_USEC_PER_SEC);
+	}
+	/* nothing to burn in it: coal, and back to put it in */
+	if (b->work_cold)
+	{
+		if (++b->work_tries > 40)
+		{
+			work_over(b);
+			return FALSE;
+		}
+		if (craft_control_count(b->control, "coal") == 0)
+		{
+			if (dig_for(b, rule, "firing", "coal", 4) || mine_towards(b, rule, "coal"))
+				return TRUE;
+			rest(b, "working", 15 * G_USEC_PER_SEC);
+		}
+		else if (craft_control_nearest(b->control, b->work, 48, TRUE, cell))
+		{
+			b->work_cold = FALSE;
+			b->work_put = 0;
+			b->work_phase = WORK_LOAD;
+			act(b, rule, NULL, "use", with_string("block", b->work));
+			return TRUE;
+		}
 	}
 	if (resting(b, "working"))
 	{
@@ -3955,6 +4007,7 @@ craft_brain_free(
 	g_ptr_array_unref(b->journal);
 	g_free(b->work);
 	g_free(b->work_out);
+	g_free(b->work_tool);
 	g_clear_pointer(&b->work_in, g_ptr_array_unref);
 	g_free(b->no_judge);
 	g_free(b->read);

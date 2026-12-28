@@ -3620,6 +3620,32 @@ test_ammo_workshop(
 	g_assert_cmpuint(b->container[5].count, ==, 4);
 	/* the die stays, a use worn */
 	g_assert_cmpuint(b->container[4].item, ==, ITEM("die_38"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+
+	/* (0.97) a pot says what it stands still for: first the mould, then the
+	 * fuel, and with both it works */
+	{
+		static const gchar *const said[] = { "idle: put in what", "idle: it needs the mould", "no fuel: it burns", NULL };
+		static const gchar *const put[] = { "lead_ingot 1 0", "mould_ball 1 3", "coal 1 2" };
+		g_autofree gchar *pot = g_strdup_printf("/fill %d 65 %d %d 65 %d casting_pot", x, z + 2, x, z + 2);
+
+		command(w, pot);
+		BOT_WAIT(b, bot_block(b, x, 65, z + 2) == (gint)ITEM("casting_pot"));
+		open_near(w, x, 65, z + 2);
+		for (n = 0; said[n] != NULL; n++)
+		{
+			g_autofree gchar *line = g_strdup_printf("/put %d 65 %d %s", x, z + 2, put[n]);
+			g_autofree gchar *props = NULL;
+
+			/* (what an earlier window said is still there until this one speaks) */
+			bot_pump(b, 600);
+			props = g_variant_print(b->container_props, FALSE);
+			g_test_message("pot: %s", props);
+			g_assert_nonnull(strstr(props, said[n]));
+			command(w, line);
+		}
+		BOT_WAIT(b, b->container[4].item == ITEM("lead_ball") && b->container[4].count == 4);
+	}
 }
 
 /*

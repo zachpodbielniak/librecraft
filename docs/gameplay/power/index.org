@@ -66,6 +66,11 @@ The windows of workshop machines (benches, crushers, arc furnaces, etchers, reac
 | switched off by a computer | =setEnabled(true)= from a program |
 | slow: it gets 40 % of the power it wants | a bigger generator, thicker wire, or fewer machines on it |
 | it stands still: it needs a clean, closed room | walls, a roof and a door round it |
+| no fuel: it burns coal, charcoal or wood | fuel in its lower slot (casting pots) |
+| idle: it needs the mould or die for it in its tool slot | the mould, die or shot pan for what you want made |
+| idle: shot needs a longer fall into water below it | build the shot tower higher (see [[file:../combat/ammunition.org][Ammunition]]) |
+| idle: take out what it made | something else, or a full stack, is in its output |
+| idle: its owner has not researched ... | that research: whoever set the machine down needs it |
 
 ** Where to start
 1. Craft a *small generator* (2 kW) and fill it with gasoline canisters from a refinery, or a *combustion generator* (10 kW: diesel, biodiesel, kerosene, heavy oil, coal and wood, but no gasoline).

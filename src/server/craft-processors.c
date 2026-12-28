@@ -368,6 +368,8 @@ struct _CraftProcessor
 	gboolean              on_mars;   /* seen as it ticks (0.80) */
 	gboolean              dusty;     /* it needs a closed room and is in none (0.83) */
 	guint                 room_age;
+	guint                 lacks;     /* why it has nothing to work on (0.97), LACKS_* */
+	gchar                 locked[64]; /* the research its owner has not done for what it would make, or "" */
 };
 
 static void craft_processor_power_init (CraftPowerDeviceInterface *iface);
@@ -511,9 +513,12 @@ drop_to_water(
 	return -1;
 }
 
-/* whether @r can be worked now: its inputs, tool and drop, and room for its output */
-static gboolean
-recipe_fits(
+/* what keeps a machine from a recipe, the later the nearer it is to working */
+enum { LACKS_INPUTS, LACKS_MARS, LACKS_TOOL, LACKS_DROP, LACKS_ROOM, LACKS_NOTHING };
+
+/* what @r still wants to be worked now: its inputs, tool and drop, and room for its output */
+static guint
+recipe_lacks(
 	CraftProcessor *self,
 	const Recipe   *r
 ){
@@ -524,7 +529,7 @@ recipe_fits(
 	guint s;
 
 	if (r->machine != self->machine)
-		return FALSE;
+		return LACKS_INPUTS;
 	for (i = 0; i < r->n_in; i++)
 	{
 		guint have = 0;
@@ -537,16 +542,18 @@ recipe_fits(
 				have += st->count;
 		}
 		if (have < r->in_count[i])
-			return FALSE;
+			return LACKS_INPUTS;
 	}
-	if (r->tool != CRAFT_ITEM_NONE && craft_inventory_get(inv, tool_slot(self))->item != r->tool)
-		return FALSE;
-	if (r->drop > 0 && self->drop < (gint)r->drop)
-		return FALSE;
 	if (r->carbon && !self->on_mars)
-		return FALSE;
-	return craft_item_stack_is_empty(out) ||
-	       (out->item == r->out && def != NULL && out->count + r->count <= def->max_stack && out->data == 0);
+		return LACKS_MARS;
+	if (r->tool != CRAFT_ITEM_NONE && craft_inventory_get(inv, tool_slot(self))->item != r->tool)
+		return LACKS_TOOL;
+	if (r->drop > 0 && self->drop < (gint)r->drop)
+		return LACKS_DROP;
+	if (craft_item_stack_is_empty(out) ||
+	    (out->item == r->out && def != NULL && out->count + r->count <= def->max_stack && out->data == 0))
+		return LACKS_NOTHING;
+	return LACKS_ROOM;
 }
 
 /* a machine all of whose recipes draw on Mars's air, somewhere else (0.80) */
@@ -572,19 +579,25 @@ needs_mars(
 	return any;
 }
 
-/* the recipe it can work: of those that fit, the one with the greatest drop (the biggest shot), else the first */
+/* the recipe it can work: of those that fit, the one with the greatest drop (the biggest shot), else the first;
+ * @lacks: (out): what the one nearest to it still wants */
 static const Recipe *
 find_recipe(
-	CraftProcessor *self
+	CraftProcessor *self,
+	guint          *lacks
 ){
 	const Recipe *best = NULL;
 	guint i;
 
+	*lacks = LACKS_INPUTS;
+
 	for (i = 0; i < self->table->recipes->len; i++)
 	{
 		const Recipe *r = g_ptr_array_index(self->table->recipes, i);
+		guint l = recipe_lacks(self, r);
 
-		if (recipe_fits(self, r) && (best == NULL || r->drop > best->drop))
+		*lacks = MAX(*lacks, l);
+		if (l == LACKS_NOTHING && (best == NULL || r->drop > best->drop))
 			best = r;
 	}
 	return best;
@@ -675,18 +688,33 @@ craft_processor_tick(
 		self->drop = drop_to_water(self, ctx);
 
 	/* 1. what to work on: the recipe under way, while it still fits */
-	if (self->working != NULL && !recipe_fits(self, self->working))
+	if (self->working != NULL && recipe_lacks(self, self->working) != LACKS_NOTHING)
 	{
 		self->working = NULL;
 		self->progress = 0.0;
 	}
 	if (self->working == NULL)
 	{
-		self->working = find_recipe(self);
+		guint lacks;
+		gchar locked[sizeof(self->locked)] = "";
+
+		self->working = find_recipe(self, &lacks);
 		/* only what its owner has researched (0.44) */
 		if (self->working != NULL &&
 		    !craft_progression_allows(ctx->server, craft_block_entity_get_owner(entity), FALSE, self->working->out))
+		{
+			const CraftResearchNode *node = (ctx->server->research != NULL)
+			                                ? craft_research_table_unlocked_by(ctx->server->research, self->working->out) : NULL;
+
+			/* (its name and not the node: a reload of the mods makes new ones) */
+			g_strlcpy(locked, node != NULL ? node->name : "?", sizeof(locked));
 			self->working = NULL;
+		}
+		/* its window says so when that changes */
+		if (lacks != self->lacks || strcmp(locked, self->locked) != 0)
+			craft_block_entity_changed(entity);
+		self->lacks = lacks;
+		g_strlcpy(self->locked, locked, sizeof(self->locked));
 		self->progress = 0.0;
 		self->need = (self->working != NULL) ? MAX(1.0, self->working->seconds / ctx->dt / (1.0 + craft_compute_bonus(ctx->server, craft_block_entity_get_owner(entity), "materials"))) : 0.0;
 	}
@@ -812,13 +840,30 @@ craft_processor_describe(
 
 		line = g_strdup_printf("text:making %u %s", self->working->count, def != NULL ? def->name : "?");
 	}
+	else if (self->dusty)
+		line = g_strdup("text:idle: it needs a clean, closed room");
+	else if (self->locked[0] != '\0')
+		line = g_strdup_printf("text:idle: its owner has not researched %s", self->locked);
+	else if (needs_mars(self) || self->lacks == LACKS_MARS)
+		line = g_strdup("text:idle: it takes carbon dioxide from the air of Mars");
 	else
-		line = g_strdup(self->dusty ? "text:idle: it needs a clean, closed room" : needs_mars(self) ? "text:idle: it takes carbon dioxide from the air of Mars"
-		                                 : "text:idle: put in what a recipe needs");
+		/* ("put in what a recipe needs" was all it said, with the lead in it and no mould) */
+		line = g_strdup(self->lacks == LACKS_TOOL ? "text:idle: it needs the mould or die for it in its tool slot"
+		                : self->lacks == LACKS_DROP ? "text:idle: shot needs a longer fall into water below it"
+		                : self->lacks == LACKS_ROOM ? "text:idle: take out what it made"
+		                : "text:idle: put in what a recipe needs");
 	g_variant_dict_insert(props, line, "s", "");
 	/* why nothing moves, or not as fast as it might */
 	if (!craft_block_entity_get_enabled(entity))
 		g_variant_dict_insert(props, "text:switched off by a computer", "s", "");
+	else if (self->machine->power == CRAFT_PROCESSOR_FUEL)
+	{
+		/* (0.97) it said what it was making, and made nothing.  (What it burns
+		 * is lit when the last is out, so an empty slot is no fuel only then) */
+		if (self->working != NULL && self->burn == 0 &&
+		    craft_item_stack_is_empty(craft_inventory_get(craft_block_entity_get_inventory(entity), fuel_slot(self))))
+			g_variant_dict_insert(props, "text:no fuel: it burns coal, charcoal or wood", "s", "");
+	}
 	else if (self->machine->power == CRAFT_PROCESSOR_ELECTRIC && power_spec(self) != NULL)
 	{
 		const CraftPowerSpec *spec = power_spec(self);

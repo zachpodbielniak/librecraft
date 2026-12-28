@@ -1086,7 +1086,9 @@ mine_towards(
 			json_object_set_double_member(o, "x", floor(c->pos[0]) + way[0] * 14);
 			json_object_set_double_member(o, "y", (y > aim) ? MAX(y - 12, aim) : y);
 			json_object_set_double_member(o, "z", floor(c->pos[2]) + way[1] * 14);
-			json_object_set_string_member(o, "with", with->name);
+			/* (gravel gives way to the bare hand, and there may be no tool at all) */
+			if (with != NULL)
+				json_object_set_string_member(o, "with", with->name);
 			json_object_set_double_member(o, "seconds", 90.0);
 			act(b, rule, "mine", "dig", o);
 			return TRUE;

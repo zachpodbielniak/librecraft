@@ -877,7 +877,31 @@ tunnel(
 	return CRAFT_JOB_GOES_ON;
 }
 
-/* whether one can walk away from a cell, not only about in a pit */
+/* whether nothing but a tree is over a cell */
+static gboolean
+under_the_sky(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	gint k;
+
+	for (k = y + 2; k <= MIN(c->max_y, y + 96); k++)
+		if (solid(c, x, k, z))
+		{
+			const gchar *name = lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, x, k, z));
+
+			if (name == NULL || (!g_str_has_suffix(name, "_leaves") && !g_str_has_suffix(name, "_log")))
+				return FALSE;
+		}
+	return TRUE;
+}
+
+/* whether one can walk away from a cell under the open sky: neither only about in
+ * a pit, nor back down (0.97: the way up it had dug itself was counted, so it
+ * took a slot at the foot of a cliff for the open country, and was stuck in it
+ * for two days) */
 static gboolean
 leads_out(
 	CraftClient *c,
@@ -909,7 +933,7 @@ leads_out(
 					continue;
 				while (had < n && (been[had][0] != x || been[had][1] != y || been[had][2] != z))
 					had++;
-				if (had == n)
+				if (had == n && under_the_sky(c, x, y, z))
 				{
 					been[n][0] = x;
 					been[n][1] = y;

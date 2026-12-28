@@ -93,6 +93,8 @@ struct _CraftBrain
 	gboolean         work_got;    /* something came out of it */
 	gboolean         pool_known;  /* where the guide's marker showed a lava pool */
 	gdouble          pool[2];
+	guint            dressed;     /* pieces of armour tried on in a row */
+	guint            climb_kit;   /* goes at a pickaxe to climb out with */
 	gdouble          pool_away;   /* how far it was when it last set out for it */
 	gdouble          work_seconds;
 	gboolean         work_dark;
@@ -2680,14 +2682,31 @@ climb(
 	CraftClient *c = b->control->client;
 	gint cell[3];
 
-	if (tool_for(c, "stone") == NULL && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3 &&
-	    craft_control_count(b->control, "stick") >= 2 &&
-	    (craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell)))
+	/* (the planks for a table and the sticks will do as well: it dug itself out
+	 * by hand for a day, with all of it in the bag) */
+	if (tool_for(c, "stone") == NULL && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3)
 	{
-		rest(b, "pickaxe to climb", RESTS / 3);
-		if (obtain(b, rule, "stone_pickaxe", 1))
-			return;
+		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, "planks");
+		gboolean table = craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell);
+		gint planks = 0;
+		guint i;
+
+		for (i = 0; m != NULL && i < m->len; i++)
+			planks += craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
+		if (planks >= (table ? 0 : 4) + (craft_control_count(b->control, "stick") >= 2 ? 0 : 2))
+		{
+			/* (a table to make, one to put down, sticks and the pickaxe: several goes) */
+			if (++b->climb_kit > 6)
+			{
+				b->climb_kit = 0;
+				rest(b, "pickaxe to climb", RESTS);
+			}
+			else if (obtain(b, rule, "stone_pickaxe", 1))
+				return;
+		}
 	}
+	else
+		b->climb_kit = 0;
 	act(b, rule, key, "surface", NULL);
 }
 
@@ -2705,7 +2724,8 @@ roam(
 
 	/* in a hole with no way out of it, a mine or an open pit: a stair up (not
 	 * through somebody's house, which is neither) */
-	if (resting(b, "roam") && !resting(b, "surface") && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
+	/* (and once more when half a dozen ways in a row led nowhere) */
+	if (resting(b, "roam") && (!resting(b, "surface") || b->lost % 6u == 5u) && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
 	{
 		climb(b, rule, "surface");
 		/* (once: if that is no way out either, another direction is) */
@@ -3037,6 +3057,43 @@ gate_begun(
 	return most > 2 && memcmp(site, b->gate_theirs, sizeof(b->gate_theirs)) != 0;
 }
 
+/* puts on armour that is carried for a part of the body with none on (0.97: it
+ * went down into the Deep and into every fight with its armour in the bag) */
+static gboolean
+dress(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	guint i;
+	guint k;
+
+	if (c->combat == NULL || resting(b, "dress"))
+		return FALSE;
+	for (i = CRAFT_ARMOUR_HEAD; i <= CRAFT_ARMOUR_FEET; i++)
+		for (k = 0; craft_item_stack_is_empty(&c->armour[i]) && k < CRAFT_CLIENT_INV_SLOTS; k++)
+		{
+			const CraftArmourSpec *a = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_combat_table_armour(c->combat, c->inv[k].item);
+			JsonObject *o;
+
+			if (a == NULL || (guint)a->slot != i)
+				continue;
+			/* (what does not go on is not tried for ever) */
+			if (++b->dressed > 8)
+			{
+				b->dressed = 0;
+				rest(b, "dress", RESTS);
+				return FALSE;
+			}
+			o = with_string("with", craft_item_registry_get(c->items, c->inv[k].item)->name);
+			json_object_set_boolean_member(o, "up", TRUE);
+			act(b, rule, NULL, "use", o);
+			return TRUE;
+		}
+	b->dressed = 0;
+	return FALSE;
+}
+
 /*
  * raise_gate:
  *
@@ -3252,6 +3309,8 @@ follow(
 	guint id;
 	const gchar *title = "";
 
+	if (dress(b, rule))
+		return;
 	/* what a machine makes is waited for, and fetched out of it */
 	if (b->work_phase != WORK_NONE && work_on(b, rule))
 		return;

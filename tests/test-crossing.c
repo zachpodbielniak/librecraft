@@ -1555,8 +1555,21 @@ test_hard(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
 	WAIT_FOR(w, 10, !b->dead);
 	WAIT_FOR(w, 10, craft_dimension_at(b->teleported[0], b->teleported[2]) == CRAFT_DIMENSION_TRANSIT);
-	command(w, "/ship land");
-	WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
+	/* until the last lander is gone: then it is home, and not a ship nobody gets
+	 * off.  (Six there were, one is down) */
+	for (i = 0; i < 5; i++)
+	{
+		command(w, "/ship land");
+		WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
+		command(w, "/kill Hero");
+		WAIT_FOR(w, 10, b->dead);
+		b->teleported[0] = 0.0;
+		b->mount_id = 0;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+		WAIT_FOR(w, 10, !b->dead);
+		bot_pump(b, 1500);
+		g_assert_cmpint(craft_dimension_at(b->teleported[0], b->teleported[2]), ==, i < 4 ? CRAFT_DIMENSION_TRANSIT : CRAFT_DIMENSION_OVERWORLD);
+	}
 }
 
 /* a client that stops dead just over the ground for a moment has not braked:

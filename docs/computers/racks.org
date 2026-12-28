@@ -121,7 +121,7 @@ Up to three players may have servers of their own in one rack of yours: see [[fi
 Level 1 is made from circuit boards. From level 2 on you make your own chips:
 
 1. Sand and charcoal in an [[file:../gameplay/power/lighting-and-appliances.org][arc furnace]] give silicon; a machining bench cuts it into wafers.
-2. A /chip etcher/ (480 V, 30 kW) turns wafers into chips, only in a clean, closed room (walls, roof, door):
+2. A /chip etcher/ (480 V, 30 kW) turns wafers into chips, only in a clean, closed room (walls, floor, roof, door; a wire or a pipe through the wall is no hole):
 
 | Chip | From | For level |
 |------+------+-----------|

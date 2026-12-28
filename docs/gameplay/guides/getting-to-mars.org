@@ -33,7 +33,7 @@ Take with you:
 [[file:../../images/m72-command.png]]
 
 * 4. The ten minutes
-1. Use a bunk first, so that dying does not send you back to the Earth.
+1. Use a bunk first. Who dies aboard wakes aboard anyway (0.97), but a bunk is your home wherever you die, also once the ship has left Mars.
 2. Put your cargo into the chests.
 3. Stay near the middle of the ship: the living quarters are a few steps from everything, and they are the shelter when a solar storm comes.
 4. When the alarm sounds, read the chat, then go. Panels for a breach are in the lockers by the helm. The reactor and the flames are at the back.

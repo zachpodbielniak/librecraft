@@ -189,7 +189,7 @@ A rocket takes every chain in the game:
 
 1. Lay a 3 × 3 square of *launch pad* blocks (steel round industrial cable). The middle one is the pad you use; place it last, yourself, since the rocket and its record are its owner's.
 2. Give the middle block power: 2 kW of AC at 200-250 V. Only a pad counting down draws it. The middle block is boxed in by the others, so bring the cable up from below.
-3. Open the pad (any of its nine blocks opens the middle one, 0.97) and put in the engine, three hulls, the guidance unit and the satellite.
+3. Open the pad (any of its nine blocks opens the middle one, 0.97; what an older version let you put into one at the side comes out when you break that block) and put in the engine, three hulls, the guidance unit and the satellite.
 4. Fuel it: kerosene and liquid oxygen canisters go in the fuel slot one at a time, and their empties come out of the slot below it (take them out when there are 16). Pipes can fill its two 16000 mB tanks too.
 5. When it lacks nothing, *Launch* starts a ten-second countdown. It holds without power or with the pad broken, and scrubs if a part is taken out.
 6. At zero the parts and the fuel become the rocket. It lifts off slowly on a plume of flame and smoke, climbs through anything and reaches orbit about 25 seconds later.

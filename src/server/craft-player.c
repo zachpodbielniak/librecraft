@@ -1139,9 +1139,13 @@ respawn(
 		gdouble aboard[3];
 
 		put_home(self, s);
-		/* (their own bunk if they have one there, else the crew's quarters) */
-		if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_TRANSIT &&
-		    craft_dimension_at(s->pos[0], s->pos[2]) != craft_dimension_at(died[0], died[2]) && craft_ships_wake(self, s->name, died, aboard))
+		/* (their own bunk if it is on that ship, or a bed of theirs on Mars; a bunk
+		 * on another ship is not where they are needed) */
+		if (craft_ships_wake(self, s->name, died, aboard) &&
+		    !(craft_dimension_at(died[0], died[2]) == CRAFT_DIMENSION_MARS &&
+		      craft_dimension_at(s->pos[0], s->pos[2]) == CRAFT_DIMENSION_MARS) &&
+		    !(craft_dimension_at(s->pos[0], s->pos[2]) == CRAFT_DIMENSION_TRANSIT &&
+		      fabs(s->pos[0] - aboard[0]) < 64.0 && fabs(s->pos[2] - aboard[2]) < 128.0))
 		{
 			memcpy(s->pos, aboard, sizeof(aboard));
 			s->fall_peak = s->pos[1];
@@ -1673,8 +1677,6 @@ handle_use_block(
 		return;
 	/* used by its top half: what it holds is in the lower one */
 	y = craft_parts_main_y(self, region, x, y, z);
-	/* and a launch pad by any of its nine */
-	craft_launch_pad_middle(self, region, &x, y, &z);
 	/* the Cinder Colossus's altar (0.44) */
 	if (craft_endgame_use_altar(self, region, s, x, y, z))
 		return;
@@ -1684,6 +1686,8 @@ handle_use_block(
 		craft_claims_use_stake(self, s, x, z);
 		return;
 	}
+	/* a launch pad by any of its nine */
+	craft_launch_pad_middle(self, region, &x, y, &z);
 	/* in someone else's claim: a block with a window (a container, a
 	 * machine, a computer) needs the container role, anything else (farming,
 	 * beds, doors, wiring) a member's */

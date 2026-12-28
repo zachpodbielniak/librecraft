@@ -23,7 +23,7 @@ Every watt a rack draws becomes heat in it. A few servers cool themselves; a ful
 | Cooling tower | lets out 250 kW | 2 kW, 100 mB of water a second | 32 blocks | the heat of chillers, where there is air |
 | Heat radiator | lets out 40 kW in the dark, 24 kW by day | 200 W | 32 blocks | the same, anywhere |
 
-- A /room cooler/ works best in a closed room: walls, a roof, a door, no more than 1500 blocks inside. In the open half its cold is lost. On Earth and in the Deep it blows its heat outside by itself.
+- A /room cooler/ works best in a closed room: walls, a floor, a roof, a door, no more than 1500 blocks inside (a wire, a pipe or a machine set into the wall closes it). In the open half its cold is lost. On Earth and in the Deep it blows its heat outside by itself.
 - A /chiller/ only moves heat: it needs cooling towers or radiators near it to let it out. Several share the work.
 - A cooling tower evaporates water: pipe some in (a water pump will do).
 - Coolers draw what their work takes, and serve every rack in reach by its need. Use one to see what it moves and what it lacks.

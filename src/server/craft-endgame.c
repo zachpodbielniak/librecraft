@@ -720,20 +720,23 @@ craft_launch_pad_middle(
 	gint             y,
 	gint            *z
 ){
+	gint far;
 	gint i;
 	gint k;
 
 	if (lrg_voxel_world_get_voxel(region->world, *x, y, *z) != lrg_voxel_block_registry_lookup(self->registry, "launch_pad") ||
 	    middle_at(self, region, *x, y, *z))
 		return;
-	for (i = -1; i <= 1; i++)
-		for (k = -1; k <= 1; k++)
-			if (middle_at(self, region, *x + i, y, *z + k))
-			{
-				*x += i;
-				*z += k;
-				return;
-			}
+	/* (straight beside it before across the corner: between two pads the nearer) */
+	for (far = 1; far <= 2; far++)
+		for (i = -1; i <= 1; i++)
+			for (k = -1; k <= 1; k++)
+				if (ABS(i) + ABS(k) == far && middle_at(self, region, *x + i, y, *z + k))
+				{
+					*x += i;
+					*z += k;
+					return;
+				}
 }
 
 /* what a rocket can take up */

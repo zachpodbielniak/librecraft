@@ -4641,6 +4641,25 @@ test_launch(
 		}
 	}
 	/* kerosene in; the empties out to make room for the oxygen */
+	/* (0.97) what an older version let one put into a block at the side comes out
+	 * when that is broken */
+	{
+		g_autofree gchar *in = g_strdup_printf("/put %d 65 %d guidance_unit 1 2", x + 1, z - 1);
+		g_autofree gchar *again = g_strdup_printf("/fill %d 65 %d %d 65 %d launch_pad", x + 1, z - 1, x + 1, z - 1);
+		guint had = bot_count(b, ITEM("guidance_unit"));
+
+		command(w, in);
+		command(w, "/give Hero steel_pickaxe 1");
+		BOT_WAIT(b, slot_of(b, ITEM("steel_pickaxe")) >= 0);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 2.5, 65.0, z - 0.5, 0.0, 0.0, TRUE));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("steel_pickaxe"))));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", x + 1, 65, z - 1));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", x + 1, 65, z - 1));
+		BOT_WAIT(b, bot_block(b, x + 1, 65, z - 1) == 0);
+		BOT_WAIT(b, bot_count(b, ITEM("guidance_unit")) == had + 1);
+		command(w, again);
+		BOT_WAIT(b, bot_block(b, x + 1, 65, z - 1) == (gint)ITEM("launch_pad"));
+	}
 	/* (0.97) by a corner of it: the middle one, which has the sixteen */
 	open_container(b, x + 1, 65, z + 1, "launch_pad");
 	BOT_WAIT(b, b->container[5].count == 16);

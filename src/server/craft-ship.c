@@ -1593,12 +1593,14 @@ craft_ships_wake(
 	if (f == NULL || (in != CRAFT_DIMENSION_TRANSIT && in != CRAFT_DIMENSION_MARS))
 		return FALSE;
 	g_mutex_lock(&f->lock);
-	for (i = 0; i < f->ships->len && !found; i++)
+	/* (the newest first, as a lander docks) */
+	for (i = f->ships->len; i > 0 && !found; i--)
 	{
-		const Ship *sh = g_ptr_array_index(f->ships, i);
+		const Ship *sh = g_ptr_array_index(f->ships, i - 1);
 		gint at[3];
 
-		if (sh->state == SHIP_LOST)
+		/* (one in orbit without a lander left leads nowhere: home, then) */
+		if (sh->state == SHIP_LOST || (sh->state == SHIP_ARRIVED && sh->landers == 0))
 			continue;
 		corner(sh, at);
 		if (in == CRAFT_DIMENSION_MARS)

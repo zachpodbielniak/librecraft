@@ -2240,12 +2240,15 @@ test_towing(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", tower, FALSE));
 	BOT_WAIT(b, GPOINTER_TO_UINT(g_hash_table_lookup(b->entity_towed, GUINT_TO_POINTER(tower))) == truck);
 
-	/* 2. the truck driven two blocks west pulls it two blocks west */
+	/* 2. the truck driven two blocks west pulls it two blocks west.  (Half a
+	 * second in the seat first: a driver earns the distance with time, and a
+	 * move in the tick it got in may be 0.6 blocks long, so it was refused
+	 * now and then and this waited for the tower for ever) */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", truck, FALSE));
 	BOT_WAIT(b, b->mount_id == truck);
+	bot_pump(b, 500);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VEHICLE_MOVE, "(uddddd)", truck, x - 2.0, 65.0, z, 90.0, 0.0));
-	for (tp = NULL; tp == NULL || tp[0] > x + 2.7; tp = entity_pos(b, tower))
-		bot_pump(b, 50);
+	BOT_WAIT(b, (tp = entity_pos(b, tower)) != NULL && tp[0] <= x + 2.7);
 	g_test_message("tower at %.2f %.2f %.2f yaw %.1f (truck at %.2f)", tp[0], tp[1], tp[2], tp[3], x - 2.0);
 	g_assert_cmpfloat(fabs(tp[0] - (x + 2.6)), <, 0.05);
 	g_assert_cmpfloat(fabs(tp[2] - z), <, 0.05);

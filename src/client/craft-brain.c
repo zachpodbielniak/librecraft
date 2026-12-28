@@ -24,6 +24,7 @@
 #include <string.h>
 
 #define KEPT_LINES   (400)
+#define SPENT        (30)                    /* blocks its pickaxes still break: then they are as good as gone */
 #define RESTS        (90 * G_USEC_PER_SEC)   /* what failed is left alone this long */
 #define MOST_NAMES   (24u)                   /* things a step may be about, as asked */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
@@ -94,6 +95,8 @@ struct _CraftBrain
 	gboolean         pool_known;  /* where the guide's marker showed a lava pool */
 	gdouble          pool[2];
 	guint            dressed;     /* pieces of armour tried on in a row */
+	guint            strand_tries; /* goes up without getting higher, stranded */
+	gdouble          strand_y;
 	guint            climb_kit;   /* goes at a pickaxe to climb out with */
 	gdouble          pool_away;   /* how far it was when it last set out for it */
 	gdouble          work_seconds;
@@ -765,6 +768,44 @@ tool_for(
 	return best;
 }
 
+/* how many blocks the pickaxes carried still break */
+static guint
+pickaxe_left(
+	CraftClient *c
+){
+	guint left = 0;
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && def->tool == CRAFT_TOOL_PICKAXE)
+			left += (guint)MAX((gint)def->durability - (gint)c->inv[i].damage, 0);
+	}
+	return left;
+}
+
+/* the planks carried, and those the logs carried would make */
+static guint
+wood_carried(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	guint n = 0;
+	guint k;
+	guint i;
+
+	for (k = 0; k < 2; k++)
+	{
+		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, (k == 0) ? "planks" : "logs");
+
+		for (i = 0; m != NULL && i < m->len; i++)
+			n += ((k == 0) ? 1u : 4u) * (guint)craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
+	}
+	return n;
+}
+
 /* ── getting hold of things ──────────────────────────────────────────── */
 
 static gboolean obtain (CraftBrain *b, CraftBrainRule rule, const gchar *item, guint count);
@@ -773,6 +814,7 @@ static gboolean deep_down (CraftClient *c);
 static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
+static gboolean stranded (CraftBrain *b, CraftBrainRule rule);
 static gboolean work (CraftBrain *b, CraftBrainRule rule, const CraftRecipeEntry *e, guint runs, const gchar *out);
 
 /* digs @count of the nearest block that gives @item; FALSE when none is about */
@@ -1016,7 +1058,9 @@ mine_towards(
 			if (!deep_down(c) && !under_ground(c) && !resting(b, "kit for below"))
 			{
 				const gchar *lacks = (craft_control_count(b->control, "stick") < 4) ? "stick" :
-				                     (craft_control_count(b->control, "crafting_table") == 0) ? "crafting_table" : NULL;
+				                     (craft_control_count(b->control, "crafting_table") == 0) ? "crafting_table" :
+				                     /* (and for three benches and pickaxes after those) */
+				                     (wood_carried(b) < 16) ? "#logs" : NULL;
 
 				if (lacks != NULL)
 				{
@@ -1025,7 +1069,7 @@ mine_towards(
 						b->kit = 0;
 						rest(b, "kit for below", 5 * 60 * G_USEC_PER_SEC);
 					}
-					else if (obtain(b, rule, lacks, strcmp(lacks, "stick") == 0 ? 4 : 1))
+					else if (obtain(b, rule, lacks, strcmp(lacks, "crafting_table") == 0 ? 1 : 4))
 						return TRUE;
 				}
 				else
@@ -2674,6 +2718,45 @@ at_the_desk(
 	return FALSE;
 }
 
+/*
+ * stranded:
+ *
+ * Under the ground with its last pickaxe all but worn out (0.97): another is
+ * made while there is wood for one, or it is up and nothing else until it is
+ * out.  It went on digging until the last was gone, and then a while up by
+ * hand, a while along, and down again, until it starved.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+stranded(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+
+	if (c->grid_on || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD || pickaxe_left(c) >= SPENT ||
+	    resting(b, "stranded") || !(deep_down(c) || under_ground(c)))
+	{
+		b->strand_tries = 0;
+		return FALSE;
+	}
+	/* (no higher after a few goes: water or the like is over it, another way then) */
+	if (b->strand_tries == 0 || c->pos[1] > b->strand_y + 2.0)
+	{
+		b->strand_y = c->pos[1];
+		b->strand_tries = 0;
+	}
+	if (++b->strand_tries > 12)
+	{
+		b->strand_tries = 0;
+		rest(b, "stranded", RESTS);
+		return FALSE;
+	}
+	climb(b, rule, NULL);
+	return TRUE;
+}
+
 /* up and out: with a pickaxe, if one can be made of what is carried */
 static void
 climb(
@@ -2686,19 +2769,11 @@ climb(
 
 	/* (the planks for a table and the sticks will do as well: it dug itself out
 	 * by hand for a day, with all of it in the bag) */
-	if (tool_for(c, "stone") == NULL && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3)
+	if (pickaxe_left(c) < SPENT && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3)
 	{
-		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, "planks");
 		gboolean table = craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell);
-		gint planks = 0;
-		guint i;
 
-		for (i = 0; m != NULL && i < m->len; i++)
-			planks += craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
-		m = craft_recipe_index_tag_members(c->recipe_index, "logs");
-		for (i = 0; m != NULL && i < m->len; i++)
-			planks += 4 * craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i));
-		if (planks >= (table ? 0 : 4) + (craft_control_count(b->control, "stick") >= 2 ? 0 : 2))
+		if (wood_carried(b) >= (table ? 0u : 4u) + (craft_control_count(b->control, "stick") >= 2 ? 0u : 2u))
 		{
 			/* (a table to make, one to put down, sticks and the pickaxe: several goes) */
 			if (++b->climb_kit > 6)
@@ -3916,6 +3991,15 @@ craft_brain_frame(
 	}
 
 	/* 2. what comes first */
+	{
+		CraftBrainRule rule = craft_brain_decide(&s);
+
+		/* (down there without a pickaxe nothing else matters, not even supper: there
+		 * is none in the rock) */
+		if ((rule == CRAFT_BRAIN_RULE_STEP || rule == CRAFT_BRAIN_RULE_FIND_FOOD || rule == CRAFT_BRAIN_RULE_FETCH ||
+		     rule == CRAFT_BRAIN_RULE_LOOT || rule == CRAFT_BRAIN_RULE_ROAM) && b->work_phase == WORK_NONE && stranded(b, rule))
+			return;
+	}
 	switch (craft_brain_decide(&s))
 	{
 	case CRAFT_BRAIN_RULE_RESPAWN:

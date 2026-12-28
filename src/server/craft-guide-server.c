@@ -34,6 +34,7 @@
 #define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
 #define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
 #define POOL_RINGS  (63)      /* out to two thousand blocks, */
+#define POOL_WORKED (300)     /* looks at one before it leads on: eight obsidian take a while to dig */
 #define POOL_LOOK   (64)      /* and so many squares a look (some 5 ms) */
 #define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
 #define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
@@ -621,7 +622,7 @@ look_for_building(
 	/* been there for a while, and the step still waits: it was not to be had
 	 * there, so on to the next */
 	if (s->guide_has_place && hypot(s->guide_place[0] - s->pos[0], s->guide_place[2] - s->pos[2]) < NEAR_THERE &&
-	    ++s->guide_near_for >= NEAR_SEARCHED)
+	    ++s->guide_near_for >= (pool ? POOL_WORKED : NEAR_SEARCHED))
 	{
 		guint slot = s->guide_been_n++ % G_N_ELEMENTS(s->guide_been);
 

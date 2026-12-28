@@ -215,6 +215,29 @@ give_or_drop(
 	s->inv_dirty = TRUE;
 }
 
+/* over_lava: what falls from this cell falls into lava, a few blocks down at most */
+static gboolean
+over_lava(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint i;
+
+	for (i = 1; i <= 6 && self->fluid.lava != LRG_VOXEL_AIR; i++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(region->world, x, y - i, z);
+
+		if (id == self->fluid.lava)
+			return TRUE;
+		if (id != LRG_VOXEL_AIR)
+			return FALSE;
+	}
+	return FALSE;
+}
+
 /* ── crafting ────────────────────────────────────────────────────────── */
 
 static void
@@ -1354,7 +1377,13 @@ handle_dig(
 			/* a computer keeps its id in its item, and so its files (0.39) */
 			if (computer_id != 0 && drop->item == craft_item_registry_for_block(self->items, old))
 				drop->data = computer_id;
-			craft_region_spawn_item(self, region, pos, drop, vel);
+			/* (0.97) the crust of a lava pool is dug for its obsidian, and every
+			 * piece fell into what is left of the lava, where nobody gets it: it
+			 * is caught instead */
+			if (over_lava(self, region, x, y, z))
+				give_or_drop(self, region, s, drop);
+			else
+				craft_region_spawn_item(self, region, pos, drop, vel);
 		}
 		wear_held(self, s);
 	}

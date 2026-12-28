@@ -1038,11 +1038,64 @@ left_lying(
 	return found;
 }
 
+static gboolean is_lava (CraftClient *c, gint x, gint y, gint z);
+
+/* over_lava: under this cell is lava, right away or down a hole */
+static gboolean
+over_lava(
+	CraftClient *c,
+	const gint  *cell
+){
+	gint i;
+
+	for (i = 1; i <= 6; i++)
+	{
+		if (is_lava(c, cell[0], cell[1] - i, cell[2]))
+			return TRUE;
+		if (lrg_voxel_world_get_voxel(c->world, cell[0], cell[1] - i, cell[2]) != LRG_VOXEL_AIR)
+			return FALSE;
+	}
+	return FALSE;
+}
+
+/*
+ * off_it:
+ *
+ * Off the cell one is about to dig, when lava is under it: to a block beside
+ * it that bears one, and is not over a hole itself.
+ *
+ * Returns: whether there is one to go to
+ */
+static gboolean
+off_it(
+	CraftClient *c,
+	CraftJob    *job
+){
+	static const gint next[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+	guint i;
+
+	for (i = 0; i < 4; i++)
+	{
+		gint x = job->cell[0] + next[i][0];
+		gint z = job->cell[2] + next[i][1];
+
+		if (lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, x, job->cell[1], z)) &&
+		    lrg_voxel_world_get_voxel(c->world, x, job->cell[1] + 1, z) == LRG_VOXEL_AIR &&
+		    lrg_voxel_world_get_voxel(c->world, x, job->cell[1] + 2, z) == LRG_VOXEL_AIR)
+		{
+			craft_control_walk_to(&job->walk, x + 0.5, job->cell[1] + 1, z + 0.5, 0.25);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 /*
  * step_dig:
  *
  * phase 0 picks the next one, 1 walks to it, 2 aims, 3 digs, 4 picks up what
- * fell; 5 digs a way to one no path leads to, 6 to what fell where none does.
+ * fell; 5 digs a way to one no path leads to, 6 to what fell where none does;
+ * 7 steps off a block that has lava under it (0.97: it dug itself into a pool).
  */
 static CraftJobState
 step_dig(
@@ -1088,10 +1141,29 @@ step_dig(
 		job->tries = 0;
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
+	case 7:
+		{
+			g_autofree gchar *why = NULL;
+
+			if (craft_control_walk(self, &job->walk, dt, &why) == CRAFT_JOB_GOES_ON)
+				return CRAFT_JOB_GOES_ON;
+			if ((gint)floor(c->pos[0]) == job->cell[0] && (gint)floor(c->pos[2]) == job->cell[2])
+			{
+				job->why = g_strdup("lava is under it, and there is nothing beside it to stand on");
+				return CRAFT_JOB_FAILED;
+			}
+			job->phase = 2;
+			job->tries = 0;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
 	case 1:
 		if (in_arm(c, job->cell))
 		{
 			job->phase = 2;
+			if ((gint)floor(c->pos[0]) == job->cell[0] && (gint)floor(c->pos[2]) == job->cell[2] && c->pos[1] > job->cell[1] &&
+			    over_lava(c, job->cell) && off_it(c, job))
+				job->phase = 7;
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
@@ -1169,6 +1241,12 @@ step_dig(
 			}
 			else
 				job->done++;
+			/* (what falls from over lava the game hands over: not to the hole) */
+			if (over_lava(c, job->cell))
+			{
+				job->phase = 0;
+				return job->any ? CRAFT_JOB_GOES_ON : CRAFT_JOB_DONE;
+			}
 			job->phase = 4;
 			job->timer = 0.0;
 			craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 0.9);

@@ -91,6 +91,9 @@ struct _CraftBrain
 	guint            work_tries;
 	guint            work_taken;
 	gboolean         work_got;    /* something came out of it */
+	gboolean         pool_known;  /* where the guide's marker showed a lava pool */
+	gdouble          pool[2];
+	gdouble          pool_away;   /* how far it was when it last set out for it */
 	gdouble          work_seconds;
 	gboolean         work_dark;
 	gboolean         work_cold;   /* it burns something, and has nothing to burn */
@@ -864,7 +867,8 @@ dig_for(
 
 		/* (nobody fells a tree for one log) */
 		json_object_set_int_member(o, "count", CLAMP(count, (strstr(best, "_log") != NULL) ? 4 : 1, 8));
-		json_object_set_int_member(o, "seconds", 90);
+		/* (obsidian takes a dozen seconds each) */
+		json_object_set_int_member(o, "seconds", strstr(json_object_get_string_member(o, "block"), "obsidian") != NULL ? 240 : 90);
 		if (with != NULL)
 			json_object_set_string_member(o, "with", with->name);
 		act(b, rule, k, "dig", o);
@@ -1092,6 +1096,79 @@ at_the_pump(
 }
 
 /*
+ * quench:
+ *
+ * One act towards @what, obsidian or magma, where none is about: to the lava
+ * pool the guide's marker leads to, for obsidian with a bucket of water, and
+ * that over the lava (0.97).  It roamed for it, and none lies about anywhere.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+quench(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *what
+){
+	CraftClient *c = b->control->client;
+	const gboolean pour = strcmp(what, "obsidian") == 0;
+	gdouble away;
+	JsonObject *o;
+	gint at[3];
+
+	if (!pour && strcmp(what, "magma") != 0)
+		return FALSE;
+	/* (another step may want more of it, when the marker is gone) */
+	if (c->guide != NULL)
+	{
+		const gchar *text;
+		gdouble x;
+		gdouble z;
+		gboolean there;
+
+		g_variant_get(c->guide, "(&s&s&s&suuubddb)", NULL, NULL, &text, NULL, NULL, NULL, NULL, NULL, &x, &z, &there);
+		if (there && strstr(text, "lava pool") != NULL)
+		{
+			b->pool_known = TRUE;
+			b->pool[0] = x;
+			b->pool[1] = z;
+		}
+	}
+	if (pour && craft_control_count(b->control, "water_bucket") == 0)
+	{
+		if (craft_control_count(b->control, "bucket") == 0)
+			return obtain(b, rule, "bucket", 1);
+		if (resting(b, "fill bucket") || !craft_control_nearest(b->control, "water", 48, TRUE, at))
+			return FALSE;
+		o = with_string("block", "water");
+		json_object_set_string_member(o, "with", "bucket");
+		act(b, rule, "fill bucket", "use", o);
+		return TRUE;
+	}
+	if (pour && !resting(b, "quench") && craft_control_nearest(b->control, "lava", 32, TRUE, at))
+	{
+		o = with_string("block", "lava");
+		json_object_set_string_member(o, "with", "water_bucket");
+		act(b, rule, "quench", "use", o);
+		return TRUE;
+	}
+	away = hypot(b->pool[0] - c->pos[0], b->pool[1] - c->pos[2]);
+	/* (over hill and dale it takes more than one go: on while it gets nearer) */
+	if (away < b->pool_away - 16.0)
+		g_hash_table_remove(b->rests, "to the pool");
+	if (!b->pool_known || resting(b, "to the pool") || away < 8.0)
+		return FALSE;
+	b->pool_away = away;
+	o = json_object_new();
+	json_object_set_double_member(o, "x", b->pool[0]);
+	json_object_set_double_member(o, "z", b->pool[1]);
+	json_object_set_double_member(o, "within", 6.0);
+	json_object_set_double_member(o, "seconds", 90.0);
+	act(b, rule, "to the pool", "walk", o);
+	return TRUE;
+}
+
+/*
  * obtain:
  *
  * One act towards having @count more of @item: what is missing of its raw
@@ -1281,6 +1358,14 @@ obtain(
 	/* 3. the thing itself may lie about */
 	if (dig_for(b, rule, item, item, count))
 		return TRUE;
+	/* (what lava and water make of each other lies nowhere until they do) */
+	for (i = 0; i < plan->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+		if (r->need > r->have && quench(b, rule, r->name))
+			return TRUE;
+	}
 	/* 4. or deeper than one sees from here */
 	for (i = 0; i < plan->raw->len; i++)
 	{

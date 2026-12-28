@@ -1004,6 +1004,17 @@ test_fluids(
 	use_looking_down(w, px + 0.5, z + 0.5);
 	BOT_WAIT(b, bot_count(b, bucket) == 0);
 	BOT_WAIT(b, bot_block(b, px, 63, z) == obsidian);
+	/* what is dug off the lava does not fall into it: the digger has it */
+	fill(w, px - 1, 62, z - 1, px + 1, 62, z + 1, "lava");
+	command(w, "/give Hero iron_pickaxe 1");
+	BOT_WAIT(b, bot_count(b, ITEM("iron_pickaxe")) == 1 && bot_block(b, px, 62, z) != 0);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("iron_pickaxe"))));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG_START, "(iii)", px, 63, z));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DIG, "(iii)", px, 63, z));
+	bot_pump(b, 8000);
+	BOT_WAIT(b, bot_count(b, ITEM("obsidian")) == 1);
+	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
+	fill(w, px - 1, 62, z - 1, px + 1, 62, z + 1, "dirt");
 	fill(w, px - 1, 63, z - 1, px + 1, 64, z + 1, "air");
 	BOT_WAIT(b, bot_block(b, px, 63, z) == 0 && bot_block(b, px + 1, 63, z + 1) == 0);
 

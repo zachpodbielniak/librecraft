@@ -2125,6 +2125,7 @@ void         craft_needs_reset               (CraftServer       *self,
                                               CraftSession      *s);
 /* craft-space.c (0.52): the Moon's crew flights, air, suits */
 void         craft_space_init                (CraftServer       *self);
+gboolean craft_space_fills (CraftServer *self, guint16 id);
 void         craft_space_free                (CraftServer       *self);
 void         craft_space_global_tick         (CraftServer       *self);
 void         craft_space_region_tick         (CraftServer       *self,

@@ -957,6 +957,9 @@ test_room(
 	commandf(w, "/fill %d 65 %d %d 69 %d stone", x - 3, z - 3, x + 5, z + 3);
 	commandf(w, "/fill %d 65 %d %d 68 %d air", x - 2, z - 2, x + 4, z + 2);
 	commandf(w, "/fill %d 65 %d %d 65 %d door", x - 3, z, x - 3, z);
+	/* (0.97: with the wire it needs through the wall, which was a hole in it) */
+	commandf(w, "/fill %d 65 %d %d 65 %d industrial_cable", x + 5, z + 1, x + 5, z + 1);
+	commandf(w, "/fill %d 66 %d %d 66 %d pipe", x + 5, z + 1, x + 5, z + 1);
 	command(w, "/give Hero room_cooler 1");
 	place(w, 2, 65, "room_cooler");
 	use(w, 2, 65);

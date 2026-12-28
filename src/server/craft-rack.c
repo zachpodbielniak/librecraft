@@ -2169,6 +2169,11 @@ craft_cooling_room_closed(
 			g_hash_table_add(seen, g_memdup2(&key, sizeof(key)));
 			id = lrg_voxel_world_get_voxel(region->world, n[0], n[1], n[2]);
 			name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(blocks, id) : NULL;
+			/* a wire or a pipe through the wall is no hole in it (0.97: since they
+			 * are drawn as what they are, the room went on along them, and none that
+			 * had power was closed: no chip was ever etched) */
+			if (id != LRG_VOXEL_AIR && craft_space_fills(region->server, id))
+				continue;
 			/* walls, windows and doors end the room; furniture in it does not */
 			if (name != NULL && (strstr(name, "door") != NULL || strstr(name, "glass") != NULL || strstr(name, "pane") != NULL))
 				continue;

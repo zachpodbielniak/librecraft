@@ -65,7 +65,7 @@ The windows of workshop machines (benches, crushers, arc furnaces, etchers, reac
 | the wire carries more than it bears and will melt | thicker wire, or less on it; it works until then |
 | switched off by a computer | =setEnabled(true)= from a program |
 | slow: it gets 40 % of the power it wants | a bigger generator, thicker wire, or fewer machines on it |
-| it stands still: it needs a clean, closed room | walls, a roof and a door round it |
+| it stands still: it needs a clean, closed room: this one is open somewhere, or too large | walls, a floor, a roof and a door round it, no more than 1500 blocks inside; a wire, a pipe or a machine set into the wall closes it, and so does a door that stands open |
 | no fuel: it burns coal, charcoal or wood | fuel in its lower slot (casting pots, smokers) |
 | idle: it needs the mould or die for it in its tool slot | the mould, die or shot pan for what you want made |
 | idle: shot needs a longer fall into water below it | build the shot tower higher (see [[file:../combat/ammunition.org][Ammunition]]) |

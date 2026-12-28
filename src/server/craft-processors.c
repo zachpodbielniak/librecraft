@@ -848,7 +848,7 @@ craft_processor_describe(
 		line = g_strdup_printf("text:making %u %s", self->working->count, def != NULL ? def->name : "?");
 	}
 	else if (self->dusty)
-		line = g_strdup("text:idle: it needs a clean, closed room");
+		line = g_strdup("text:idle: it needs a clean, closed room: this one is open somewhere, or too large");
 	else if (self->locked[0] != '\0')
 		line = g_strdup_printf("text:idle: its owner has not researched %s", self->locked);
 	else if (needs_mars(self) || self->lacks == LACKS_MARS)
@@ -883,7 +883,7 @@ craft_processor_describe(
 			g_variant_dict_insert(props, said, "s", "");
 	}
 	if (self->dusty && self->working != NULL)
-		g_variant_dict_insert(props, "text:it stands still: it needs a clean, closed room", "s", "");
+		g_variant_dict_insert(props, "text:it stands still: it needs a clean, closed room: this one is open somewhere, or too large", "s", "");
 	if (self->machine->tool && self->drop >= 0)
 	{
 		g_autofree gchar *drop = g_strdup_printf("text:drop to water: %d blocks", self->drop);

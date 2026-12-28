@@ -122,6 +122,25 @@ find_tight(
 }
 
 /**
+ * craft_space_fills: (skip)
+ * @self: the server
+ * @id: a block
+ *
+ * Whether a block set into a wall fills it, whatever shape it is drawn in: a
+ * cable, a pipe, a machine (data/tags.yaml: airtight).  Any thread: made once
+ * when the server starts.
+ *
+ * Returns: whether it does
+ */
+gboolean
+craft_space_fills(
+	CraftServer *self,
+	guint16      id
+){
+	return self->space != NULL && id < self->space->n_blocks && self->space->tight[id];
+}
+
+/**
  * craft_space_init: (skip)
  * @self: the server
  */

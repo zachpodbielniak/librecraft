@@ -746,8 +746,21 @@ test_computers(
 	(void)data;
 	computer(w, w->bot, 2);
 	computer(w, w->bot, 5);
+	bot_pump(w->bot, 1800);
+	/* (0.97) both are on the map, and it says that nothing joins them; with a cable
+	 * between it says so no more */
+	typed(w, 2, "ip");
+	expect(w, "address");
+	bot_pump(w->bot, 1200);
+	typed(w, 5, "netmap");
+	expect(w, "no line");
 	commandf(w, "/fill %d 65 %d %d 65 %d network_cable", w->x + 3, w->z, w->x + 4, w->z);
 	bot_pump(w->bot, 1800);
+	typed(w, 5, "clear");
+	typed(w, 5, "netmap");
+	expect(w, "computer2");
+	bot_pump(w->bot, 500);
+	g_assert_false(shows(w, "no line"));
 	typed(w, 2, "ip name server");
 	expect(w, "Done.");
 	typed(w, 2, "= fs.write(\"www/index.txt\", \"welcome in\", false)");

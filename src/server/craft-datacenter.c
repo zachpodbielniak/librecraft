@@ -862,7 +862,7 @@ craft_compute_describe(
 	{
 		g_autofree gchar *cpu = flops(t.cpu);
 		g_autofree gchar *gpu = flops(t.gpu);
-		g_autofree gchar *racks = g_strdup_printf("text:%u racks, %u of %u servers running", t.racks, t.running, t.servers);
+		g_autofree gchar *racks = g_strdup_printf("text:%u rack%s, %u of %u servers running", t.racks, t.racks == 1 ? "" : "s", t.running, t.servers);
 		g_autofree gchar *compute = g_strdup_printf("text:GPU %s, CPU %s, storage %.0f GB", gpu, cpu, t.storage);
 		g_autofree gchar *heat = g_strdup_printf("text:%.1f kW, the hottest at %.0f degrees", t.watts / 1000.0, t.hottest);
 
@@ -872,7 +872,7 @@ craft_compute_describe(
 	}
 	if (t.alarms > 0)
 	{
-		line = g_strdup_printf("text:%u racks need looking after", t.alarms);
+		line = g_strdup_printf("text:%u rack%s looking after", t.alarms, t.alarms == 1 ? " needs" : "s need");
 		g_variant_dict_insert(props, line, "s", "");
 	}
 	if (c == NULL || c->table == NULL || owner == NULL)
@@ -1046,7 +1046,7 @@ craft_compute_command(
 		craft_compute_totals(self, who, &t);
 		cpu = flops(t.cpu);
 		gpu = flops(t.gpu);
-		line = g_strdup_printf("%s: %u racks, %u of %u servers running: GPU %s, CPU %s, %.0f GB, %.1f kW, hottest %.0f degrees.", who, t.racks,
+		line = g_strdup_printf("%s: %u rack%s, %u of %u servers running: GPU %s, CPU %s, %.0f GB, %.1f kW, hottest %.0f degrees.", who, t.racks, t.racks == 1 ? "" : "s",
 		                       t.running, t.servers, gpu, cpu, t.storage, t.watts / 1000.0, t.hottest);
 		say(from, line);
 	}

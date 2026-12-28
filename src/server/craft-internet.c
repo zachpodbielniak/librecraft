@@ -2260,9 +2260,12 @@ do_info(
 	return g_variant_dict_end(&d);
 }
 
-/* net.hosts(): what it can see: its owner's, and its peers' */
+/* net.hosts(): what it can see: its owner's, and its peers'; `joined` is
+ * whether a working line leads there (0.97: they stood in one list as if they
+ * were one network, and none answered the other) */
 static GVariant *
 do_hosts(
+	CraftServer   *self,
 	CraftInternet *n,
 	Host          *h
 ){
@@ -2278,11 +2281,17 @@ do_hosts(
 		static const gchar *const kinds[] = { "computer", "pocket", "robot", "rack", "controller" };
 		Host *o = v;
 		const Peer *p = NULL;
+		g_autofree gchar *no = NULL;
+		GArray *way = NULL;
+		gboolean joined;
 		gchar a[CRAFT_IP_TEXT];
 
 		if (g_strcmp0(o->owner, h->owner) != 0 && ((p = peering(n, h->owner, o->owner, NULL)) == NULL || !p->accepted))
 			continue;
+		/* (the way is remembered, and not ours to free) */
+		joined = o == h || may_pass(self, n, h, o, NULL, 0, 0, 0, FALSE, &way, &no);
 		g_variant_builder_open(&b, G_VARIANT_TYPE("a{sv}"));
+		g_variant_builder_add(&b, "{sv}", "joined", g_variant_new_boolean(joined));
 		g_variant_builder_add(&b, "{sv}", "name", (p != NULL) ? g_variant_new_take_string(g_strdup_printf("%s.%s", o->name, o->owner)) : g_variant_new_string(o->name));
 		g_variant_builder_add(&b, "{sv}", "kind", g_variant_new_string(kinds[MIN((guint)o->kind, 4u)]));
 		g_variant_builder_add(&b, "{sv}", "address", g_variant_new_string((o->place != PLACE_NONE && o->address != 0) ? craft_ip_format(seen_address(n, h->owner, o), a) : ""));
@@ -2626,7 +2635,7 @@ craft_internet_call(
 	else if (g_strcmp0(op, "info") == 0)
 		out = do_info(n, h);
 	else if (g_strcmp0(op, "hosts") == 0)
-		out = do_hosts(n, h);
+		out = do_hosts(self, n, h);
 	else if (g_strcmp0(op, "routers") == 0)
 		out = do_routers(n, h, args, &why);
 	else if (g_strcmp0(op, "send") == 0)

@@ -1370,7 +1370,7 @@ test_landing(
 	 * ground far below: without it their display cannot tell the height */
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)", 2u, 1u));
 	command(w, "/ship land");
-	WAIT_FOR(w, 30, bot_chat_contains(b, "with 1 loads aboard"));
+	WAIT_FOR(w, 30, bot_chat_contains(b, "with 1 load aboard"));
 	WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
 	WAIT_FOR(w, 10, bot_block(b, (gint)floor(b->mount_pos[0]), (gint)floor(b->mount_pos[1]) - 90, (gint)floor(b->mount_pos[2])) >= 0);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_VIEW_DISTANCE, "(uu)", 8u, 4u));

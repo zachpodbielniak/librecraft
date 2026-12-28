@@ -1073,7 +1073,7 @@ descend(
 	}
 	self->save_soon = TRUE;
 	{
-		g_autofree gchar *t = g_strdup_printf("The lander drops away from the ship with %u loads aboard. %s", i,
+		g_autofree gchar *t = g_strdup_printf("The lander drops away from the ship with %u load%s aboard. %s", i, i == 1 ? "" : "s",
 		                                      autopilot ? "The autopilot has it."
 		                                                : "Jump fires the engine; touch down slower than 4 blocks a second.");
 
@@ -1907,7 +1907,7 @@ craft_ship_helm_describe(
 		}
 		else
 		{
-			line(props, g_strdup_printf("in orbit of %s, %u landers aboard", place_name(sh->place), sh->landers));
+			line(props, g_strdup_printf("in orbit of %s, %u lander%s aboard", place_name(sh->place), sh->landers, sh->landers == 1 ? "" : "s"));
 			line(props, g_strdup("a lander takes what is in engineering's chest down with it"));
 			line(props, g_strdup_printf("launch window: %s %.1f days", open ? "OPEN, shuts in" : "opens in", (gdouble)ticks / 24000.0));
 			if (sh->legs == 0)

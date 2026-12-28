@@ -701,7 +701,7 @@ test_running(
 	BOT_WAIT(b, b->rack_state[0] == CRAFT_SERVER_STATE_BUSY);
 	g_ptr_array_set_size(b->chat, 0);
 	command(w, "/compute");
-	BOT_WAIT(b, bot_chat_contains(b, "1 racks, 1 of 1 servers running"));
+	BOT_WAIT(b, bot_chat_contains(b, "1 rack, 1 of 1 servers running"));
 	/* (0.97) loose ends of cable on its other sides, and on the generator's,
 	 * do not switch it off */
 	commandf(w, "/fill %d 65 %d %d 65 %d cable", w->x + 2, w->z + 1, w->x + 2, w->z + 1);

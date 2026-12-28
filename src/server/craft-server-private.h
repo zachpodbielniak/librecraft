@@ -314,6 +314,7 @@ struct _CraftSession
 	guint             guide_place_age;  /* looks since the place was looked up */
 	gboolean          guide_has_place;
 	guint             guide_near_ring;  /* (0.97) how far out a building was looked for, in rings */
+	guint             guide_near_cell;    /* and how much of that ring is done */
 	gint              guide_near_from[2]; /* and from where */
 	gint              guide_been[8][2];   /* buildings they have looked through for this step */
 	guint             guide_been_kind[8]; /* and of what kind each is (g_str_hash()) */

@@ -59,6 +59,16 @@ craft_world_generator_surface_height(
 	gint              z
 );
 
+gboolean
+craft_world_generator_lava_pool_in(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 size,
+	gint                *out_x,
+	gint                *out_z
+);
+
 const gchar *
 craft_world_generator_biome_at(
 	CraftWorldGenerator *self,

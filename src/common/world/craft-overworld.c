@@ -2625,6 +2625,92 @@ craft_overworld_is_land(
 	return h >= self->sea && self->biomes[b].size != OW_SIZE_ROLE;
 }
 
+/*
+ * craft_overworld_pool_in:
+ *
+ * An open lava pool with its middle in the @size blocks square from (@x, @z):
+ * what place_features() and basin() dig, asked without digging it.  The dice
+ * are thrown first, as they cost next to nothing: one column in five hundred
+ * is looked at closer.
+ *
+ * Returns: whether there is one; @out_x and @out_z are its middle
+ */
+gboolean
+craft_overworld_pool_in(
+	CraftOverworld *self,
+	gint            x,
+	gint            z,
+	gint            size,
+	gint           *out_x,
+	gint           *out_z
+){
+	gfloat most = 0.0f;
+	guint f;
+	gint i;
+	gint j;
+
+	if (self->b_lava == LRG_VOXEL_AIR)
+		return FALSE;
+	/* (no landscape has one for a throw above this) */
+	for (i = 0; i < (gint)self->n_biomes; i++)
+	{
+		gfloat acc = 0.0f;
+
+		for (f = 0; f < self->biomes[i].n_features; f++)
+		{
+			acc += self->biomes[i].features[f].density;
+			if (self->biomes[i].features[f].kind == OW_FEATURE_LAVA_POOL)
+				most = MAX(most, acc);
+		}
+	}
+	for (i = 0; i < size; i++)
+		for (j = 0; j < size; j++)
+		{
+			gint px = x + i;
+			gint pz = z + j;
+			guint32 h = ow_hash(px, 0xfea, pz, self->seed ^ 0xfea7u);
+			gfloat roll = ow_unit(h);
+			gfloat acc = 0.0f;
+			const OwBiome *b;
+			gint r = 2 + (gint)(h % 2);
+			gint ground;
+			gint a;
+			gint d;
+			guint8 biome;
+			gboolean flat = TRUE;
+
+			if (roll >= most)
+				continue;
+			column_at(self, px, pz, &ground, &biome, NULL);
+			b = &self->biomes[biome];
+			for (f = 0; f < b->n_features; f++)
+			{
+				acc += b->features[f].density;
+				if (roll < acc)
+					break;
+			}
+			if (f == b->n_features || b->features[f].kind != OW_FEATURE_LAVA_POOL || ground < self->sea ||
+			    (self->city != NULL && craft_overworld_city_claims(self, px, pz, 8)))
+				continue;
+			for (a = -r - 1; a <= r + 1 && flat; a++)
+				for (d = -r - 1; d <= r + 1 && flat; d++)
+				{
+					gint g;
+
+					if (a * a + d * d > (r + 1) * (r + 1))
+						continue;
+					column_at(self, px + a, pz + d, &g, NULL, NULL);
+					flat = g >= ground;
+				}
+			if (!flat)
+				continue;
+			*out_x = px;
+			*out_z = pz;
+			return TRUE;
+		}
+	return FALSE;
+}
+
 /* searches outwards in rings of 32 blocks for a biome */
 gboolean
 craft_overworld_locate_biome(

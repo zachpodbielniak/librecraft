@@ -109,7 +109,7 @@ test_shipped(void)
 			{
 				g_autofree gchar *line = g_strdup_printf("  - name: %s\n", s->near[k]);
 
-				if (strstr(buildings, line) == NULL)
+				if (strcmp(s->near[k], "lava_pool") != 0 && strstr(buildings, line) == NULL)
 					g_error("%s: %s: no building is called %s", guides[g], s->id, s->near[k]);
 			}
 			/* the panel is small: a step says it in three lines or four */
@@ -684,7 +684,8 @@ setup(
 	           "      - { id: far, title: Find a village, text: X, goal: { reach: [hamlet] } }\n"
 	           "      - { id: who, title: Meet a trader, text: X, goal: { meet: [trader] } }\n"
 	           "      - { id: dirt, title: Place dirt, text: X, goal: { place: [dirt] } }\n"
-	           "      - { id: dig, title: Dig, text: X, near: [house_small, house_medium, bungalow, cottage, duplex, townhouse, farmhouse, convenience_store, corner_store], goal: { break: [bedrock] } }\n");
+	           "      - { id: dig, title: Dig, text: X, near: [house_small, house_medium, bungalow, cottage, duplex, townhouse, farmhouse, convenience_store, corner_store], goal: { break: [bedrock] } }\n"
+	           "      - { id: land, title: Find a pool, text: X, near: [lava_pool], goal: { break: [bedrock] } }\n");
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
@@ -1172,6 +1173,16 @@ test_hamlet(
 	BOT_WAIT(b, AT("Dig"));
 	{
 		gint64 until = g_get_monotonic_time() + 40 * G_USEC_PER_SEC;
+
+		while (!b->guide_place && g_get_monotonic_time() < until)
+			bot_pump(b, 200);
+		g_assert_true(b->guide_place);
+	}
+	/* and one with a lava pool leads there, further off than any building is looked for */
+	command(w, "/guide skip");
+	BOT_WAIT(b, AT("Find a pool"));
+	{
+		gint64 until = g_get_monotonic_time() + 90 * G_USEC_PER_SEC;
 
 		while (!b->guide_place && g_get_monotonic_time() < until)
 			bot_pump(b, 200);

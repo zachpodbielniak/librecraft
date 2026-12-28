@@ -996,6 +996,17 @@ test_fluids(
 	fill(w, x + 21, 65, z, x + 21, 65, z, "water");
 	BOT_WAIT(b, bot_block(b, x + 20, 65, z) == obsidian);
 
+	/* 3b. (0.97) and as a player does it, with a bucket over a lava pool: the
+	 * look went through the lava to its bed, and nothing was poured */
+	fill(w, px - 1, 63, z - 1, px + 1, 63, z + 1, "lava");
+	BOT_WAIT(b, bot_block(b, px + 1, 63, z + 1) == lrg_voxel_block_registry_lookup(w->blocks, "lava"));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, bucket)));
+	use_looking_down(w, px + 0.5, z + 0.5);
+	BOT_WAIT(b, bot_count(b, bucket) == 0);
+	BOT_WAIT(b, bot_block(b, px, 63, z) == obsidian);
+	fill(w, px - 1, 63, z - 1, px + 1, 64, z + 1, "air");
+	BOT_WAIT(b, bot_block(b, px, 63, z) == 0 && bot_block(b, px + 1, 63, z + 1) == 0);
+
 	/* 4. under water the breath runs out; in the air it comes back */
 	/* (a walled tank within a move's reach of the pit: the server refuses
 	 * moves of more than 12 blocks) */

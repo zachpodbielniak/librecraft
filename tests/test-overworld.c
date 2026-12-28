@@ -395,6 +395,47 @@ test_overworld2(
 	g_assert_cmpint(found, >=, 1);
 }
 
+/* (0.97) the lava pools the guide leads to are there, in several worlds: the
+ * finder asks what the generator digs without digging it */
+static void
+test_lava_pools(
+	Fixture       *f,
+	gconstpointer  data
+){
+	guint16 lava = lrg_voxel_block_registry_lookup(f->reg, "lava");
+	guint found = 0;
+	guint seed;
+
+	(void)data;
+	for (seed = 1; seed <= 6; seed++)
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(CraftWorldGenerator) g = craft_world_generator_new(f->reg, "overworld4", seed * 7919u, -256, 511, &error);
+		gint i;
+		gint j;
+
+		g_assert_no_error(error);
+		for (i = -20; i < 20; i++)
+			for (j = -20; j < 20; j++)
+			{
+				gint x;
+				gint z;
+
+				if (craft_world_generator_lava_pool_in(g, i * 32, j * 32, 32, &x, &z))
+				{
+					gint y = craft_world_generator_surface_height(g, x, z);
+					g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(g), x >> 5, y >> 5, z >> 5);
+
+					g_assert_true(x >= i * 32 && x < i * 32 + 32 && z >= j * 32 && z < j * 32 + 32);
+					g_assert_cmpuint(lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31)), ==, lava);
+					found++;
+				}
+			}
+	}
+	g_test_message("%u pools", found);
+	g_assert_cmpuint(found, >=, 3);
+}
+
 int
 main(
 	int    argc,
@@ -409,5 +450,6 @@ main(
 	g_test_add("/overworld/structures", Fixture, NULL, fixture_setup, test_structures, fixture_teardown);
 	g_test_add("/overworld/speed", Fixture, NULL, fixture_setup, test_speed, fixture_teardown);
 	g_test_add("/overworld/overworld2", Fixture, NULL, fixture_setup, test_overworld2, fixture_teardown);
+	g_test_add("/overworld/lava-pools", Fixture, NULL, fixture_setup, test_lava_pools, fixture_teardown);
 	return g_test_run();
 }

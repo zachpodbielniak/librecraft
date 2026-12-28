@@ -236,7 +236,8 @@ chapters:
         goal: { research: [powder] }
       - id: deep-research
         title: Research the Deep
-        text: "Eight obsidian and four magma. Water poured on still lava far down makes obsidian. Magma lies around the lava pools of volcanic country."
+        text: "Eight obsidian and four magma, both in volcanic country: the marker leads to a lava pool. A bucket of water poured on it makes it obsidian, and its rim is magma. An iron pickaxe digs both."
+        near: [lava_pool]
         goal: { research: [deep] }
       - id: frame
         title: Build a portal frame

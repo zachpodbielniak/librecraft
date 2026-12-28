@@ -397,6 +397,12 @@ const gchar    *craft_overworld_biome_at       (CraftOverworld         *self,
 gboolean        craft_overworld_is_land        (CraftOverworld         *self,
                                                 gint                    x,
                                                 gint                    z);
+gboolean        craft_overworld_pool_in        (CraftOverworld         *self,
+                                                gint                    x,
+                                                gint                    z,
+                                                gint                    size,
+                                                gint                   *out_x,
+                                                gint                   *out_z);
 gboolean        craft_overworld_locate_biome   (CraftOverworld         *self,
                                                 const gchar            *name,
                                                 gint                    x,

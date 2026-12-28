@@ -1028,6 +1028,36 @@ craft_world_generator_biome_at(
 }
 
 /**
+ * craft_world_generator_lava_pool_in:
+ * @self: a generator
+ * @x: the square's least block X
+ * @z: its least block Z
+ * @size: how long its sides are
+ * @out_x: (out): the X of the pool's middle
+ * @out_z: (out): the Z of it
+ *
+ * Asks for an open lava pool, such as volcanic country has where it is flat
+ * enough (0.97): the guide leads there for obsidian and magma.
+ *
+ * Returns: whether the overworld has one in this square
+ */
+gboolean
+craft_world_generator_lava_pool_in(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 size,
+	gint                *out_x,
+	gint                *out_z
+){
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	g_return_val_if_fail(out_x != NULL && out_z != NULL, FALSE);
+	if (self->overworld == NULL || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	return craft_overworld_pool_in(self->overworld, x, z, size, out_x, out_z);
+}
+
+/**
  * craft_world_generator_kind_has_pools:
  * @kind: (nullable): a generator kind
  *

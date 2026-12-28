@@ -32,6 +32,9 @@
 #define MEET_LOOKS  (2)       /* and between two for somebody to meet */
 #define NEAR_STEP   (12)      /* blocks between two places asked what stands there */
 #define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
+#define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
+#define POOL_RINGS  (63)      /* out to two thousand blocks, */
+#define POOL_LOOK   (64)      /* and so many squares a look (some 5 ms) */
 #define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
 #define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
 #define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */
@@ -519,13 +522,73 @@ drives(
 	return NULL;
 }
 
+/* one ring of look_for_building()'s, the @ring-th: whether what @step wants is on it */
+static gboolean
+look_along(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step,
+	gint                  ring
+){
+	const gboolean pool = strcmp(step->near[0], "lava_pool") == 0;
+	const gint pace = pool ? POOL_STEP : NEAR_STEP;
+	const gint end = MAX(1, ring * 8);
+	gint k = pool ? (gint)s->guide_near_cell : 0;
+	gint last = pool ? MIN(end, k + POOL_LOOK) : end;
+
+	/* (a pool's ring goes over several looks) */
+	s->guide_near_cell = (guint)(last % end);
+	for (; k < last; k++)
+	{
+		/* round the square, beginning in a corner */
+		gint side = (ring > 0) ? k / (ring * 2) : 0;
+		gint along = (ring > 0) ? k % (ring * 2) - ring : 0;
+		gint dx = (side == 0) ? along : (side == 1) ? ring : (side == 2) ? -along : -ring;
+		gint dz = (side == 0) ? -ring : (side == 1) ? along : (side == 2) ? ring : -along;
+		gint x = s->guide_near_from[0] + dx * pace;
+		gint z = s->guide_near_from[1] + dz * pace;
+		g_autofree gchar *what = pool ? NULL : craft_world_generator_city_at(self->generator, x, z);
+		const gchar *kind = pool ? (craft_world_generator_lava_pool_in(self->generator, x, z, POOL_STEP, &x, &z) ? ":lava_pool" : NULL)
+		                    : (what != NULL && strstr(what, " lot:") != NULL) ? strrchr(what, ':') : NULL;
+		gboolean been = FALSE;
+		guint i;
+
+		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
+			continue;
+		for (i = 0; i < MIN(s->guide_been_n, G_N_ELEMENTS(s->guide_been)); i++)
+			/* (the clinic two doors on is another matter) */
+			been |= s->guide_been_kind[i] == g_str_hash(kind + 1) &&
+			        hypot(s->guide_been[i][0] - x, s->guide_been[i][1] - z) < NEAR_THERE * 1.5;
+		if (been)
+			continue;
+		if (!s->guide_has_place || s->guide_place[0] != x + 0.5 || s->guide_place[2] != z + 0.5)
+			s->guide_dirty = TRUE;
+		/* (another building: the time spent at the last does not count here) */
+		if (s->guide_near_kind != g_str_hash(kind + 1) || hypot(s->guide_place[0] - x, s->guide_place[2] - z) > NEAR_THERE * 1.5)
+			s->guide_near_for = 0;
+		s->guide_near_kind = g_str_hash(kind + 1);
+		s->guide_place[0] = x + 0.5;
+		s->guide_place[1] = s->pos[1];
+		s->guide_place[2] = z + 0.5;
+		s->guide_has_place = TRUE;
+		s->guide_place_age = 0;
+		s->guide_near_ring = 0;
+		s->guide_near_cell = 0;
+		return TRUE;
+	}
+	return FALSE;
+}
+
 /*
  * look_for_building:
  *
  * The marker of a step with `near` (0.97): the nearest gas station, say.  The
  * generator is asked what stands here and there, a ring further out with
  * every look, so that no look costs much; when one is found the marker stays
- * there for a while, and then the search begins anew round the player.
+ * there for a while, and then the search begins anew round the player.  A lava
+ * pool is looked for in the same way, further out: the obsidian and the magma
+ * the Deep takes are there, in patches of volcanic country of some tens of
+ * blocks that nothing pointed to, and many of those have no pool.
  */
 static void
 look_for_building(
@@ -533,14 +596,16 @@ look_for_building(
 	CraftSession         *s,
 	const CraftGuideStep *step
 ){
-	gint ring;
-	gint k;
+	const gboolean pool = strcmp(step->near[0], "lava_pool") == 0;
+	const gint pace = pool ? POOL_STEP : NEAR_STEP;
+	const guint rings = pool ? POOL_RINGS : NEAR_RINGS;
 
 	/* another step with buildings of its own begins afresh; a meal or a night in
 	 * between does not make this one begin again */
 	if (s->guide_near_step != step)
 	{
 		s->guide_near_step = step;
+		s->guide_near_cell = 0;
 		s->guide_has_place = FALSE;
 		s->guide_near_ring = 0;
 		s->guide_near_for = 0;
@@ -570,55 +635,21 @@ look_for_building(
 	}
 	if (s->guide_has_place && ++s->guide_place_age < NEAR_AGAIN)
 		return;
-	if (s->guide_near_ring > NEAR_RINGS)
+	if (s->guide_near_ring > rings)
 	{
 		/* none about: again when they are somewhere else */
-		if (hypot(s->pos[0] - s->guide_near_from[0], s->pos[2] - s->guide_near_from[1]) < NEAR_STEP * 8)
+		if (hypot(s->pos[0] - s->guide_near_from[0], s->pos[2] - s->guide_near_from[1]) < pace * 8)
 			return;
 		s->guide_near_ring = 0;
 	}
-	if (s->guide_near_ring == 0)
+	if (s->guide_near_ring == 0 && s->guide_near_cell == 0)
 	{
 		s->guide_near_from[0] = (gint)floor(s->pos[0]);
 		s->guide_near_from[1] = (gint)floor(s->pos[2]);
 	}
-	ring = (gint)s->guide_near_ring++;
-	for (k = 0; k < MAX(1, ring * 8); k++)
-	{
-		/* round the square, beginning in a corner */
-		gint side = (ring > 0) ? k / (ring * 2) : 0;
-		gint along = (ring > 0) ? k % (ring * 2) - ring : 0;
-		gint dx = (side == 0) ? along : (side == 1) ? ring : (side == 2) ? -along : -ring;
-		gint dz = (side == 0) ? -ring : (side == 1) ? along : (side == 2) ? ring : -along;
-		gint x = s->guide_near_from[0] + dx * NEAR_STEP;
-		gint z = s->guide_near_from[1] + dz * NEAR_STEP;
-		g_autofree gchar *what = craft_world_generator_city_at(self->generator, x, z);
-		const gchar *kind = (what != NULL && strstr(what, " lot:") != NULL) ? strrchr(what, ':') : NULL;
-		gboolean been = FALSE;
-		guint i;
-
-		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
-			continue;
-		for (i = 0; i < MIN(s->guide_been_n, G_N_ELEMENTS(s->guide_been)); i++)
-			/* (the clinic two doors on is another matter) */
-			been |= s->guide_been_kind[i] == g_str_hash(kind + 1) &&
-			        hypot(s->guide_been[i][0] - x, s->guide_been[i][1] - z) < NEAR_THERE * 1.5;
-		if (been)
-			continue;
-		if (!s->guide_has_place || s->guide_place[0] != x + 0.5 || s->guide_place[2] != z + 0.5)
-			s->guide_dirty = TRUE;
-		/* (another building: the time spent at the last does not count here) */
-		if (s->guide_near_kind != g_str_hash(kind + 1) || hypot(s->guide_place[0] - x, s->guide_place[2] - z) > NEAR_THERE * 1.5)
-			s->guide_near_for = 0;
-		s->guide_near_kind = g_str_hash(kind + 1);
-		s->guide_place[0] = x + 0.5;
-		s->guide_place[1] = s->pos[1];
-		s->guide_place[2] = z + 0.5;
-		s->guide_has_place = TRUE;
-		s->guide_place_age = 0;
-		s->guide_near_ring = 0;
-		return;
-	}
+	/* (the next ring once this one is through) */
+	if (!look_along(self, s, step, (gint)s->guide_near_ring) && s->guide_near_cell == 0)
+		s->guide_near_ring++;
 }
 
 /**

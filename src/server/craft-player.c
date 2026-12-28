@@ -2461,7 +2461,11 @@ use_bucket(
 			}
 			return TRUE;
 		}
-		if (id != LRG_VOXEL_AIR && !fluid && lrg_voxel_block_registry_is_collidable(self->registry, id))
+		/* (0.97: onto another fluid too.  The look went on through a lava pool to its
+		 * bed, where water cannot be poured, so a bucket of water emptied over
+		 * lava did nothing, and that is how obsidian is made) */
+		if ((id != LRG_VOXEL_AIR && !fluid && lrg_voxel_block_registry_is_collidable(self->registry, id)) ||
+		    (fluid && pour != LRG_VOXEL_AIR && id != pour && prev[0] != G_MININT))
 		{
 			/* pour: into the cell before the block.
 			 * Fix: CWE-863 - the claim check above looked at the block hit, not at the air cell

@@ -70,8 +70,8 @@ typedef enum
  * @goal: what finishes it
  * @names: (array zero-terminated=1): what the goal counts, tags expanded
  * @count: how many
- * @near: (nullable): kinds of building (a city's blueprints) the marker leads
- *   to the nearest of (0.97)
+ * @near: (nullable): kinds of building (a city's blueprints), or
+ *   `lava_pool`, the marker leads to the nearest of (0.97)
  * @aside: of a chapter beside the way (0.97, `aside: true`): who is further on
  *   already is not led back to it, and gets it at the end
  *

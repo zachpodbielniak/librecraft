@@ -18,7 +18,7 @@ sources:
   - { items: [gravel, clay], from: "river and lake beds, and patches underground" }
   - { items: [snow, ice], from: "cold country and high mountains" }
   - { items: [white_terracotta], from: "the bands of the badlands" }
-  - { items: [obsidian], from: "where water meets lava, deep down" }
+  - { items: [obsidian], from: "where water meets still lava: in the lava pools of volcanic country, and deep down" }
   - { items: [magma], from: "volcanic country, around its lava pools" }
   - { items: [moss_block], from: "jungle floors and lush caves" }
   - { items: [glow_crystal], from: "the ceilings of deep caves; it shines" }

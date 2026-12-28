@@ -1684,12 +1684,45 @@ count_mobs(
 	return n;
 }
 
+/* the wild animals of a region.  (0.97: everybody peaceful was counted, so six
+ * townspeople, traders or sheep of one's own kept all game away) */
+static guint
+count_game(
+	CraftTickRegion *region
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < region->entities->len; i++)
+	{
+		CraftEntity *e = g_ptr_array_index(region->entities, i);
+
+		if (CRAFT_IS_ANIMAL(e) && !craft_entity_is_removed(e) && !craft_animal_is_tame(CRAFT_ANIMAL(e)))
+			n++;
+	}
+	return n;
+}
+
+/* the ground of dry and of cold country, where little lives (0.97: nothing did,
+ * and who set out across the badlands starved there) */
+static gboolean
+is_barren(
+	CraftServer *self,
+	guint16      id
+){
+	static const gchar *const ground[] = { "snow", "sand", "red_sand", "moss_block", "podzol", "mud", NULL };
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(self->registry, id) : NULL;
+
+	return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "_terracotta"));
+}
+
 /*
  * spawn_mobs:
  *
  * Once a second: monsters in the dark (at night under the open sky, or
  * anywhere without sky) away from lights, 24 to 40 blocks from a player;
- * cows on grass by day.  Caps grow with the region's players.
+ * animals on grass by day, and a few sheep and chickens in dry and cold
+ * country.  Caps grow with the region's players.
  */
 static void
 spawn_mobs(
@@ -1829,14 +1862,17 @@ spawn_mobs(
 			}
 			else
 			{
-				if (!self->spawn_animals || night || count_mobs(region, FALSE) >= 6 * players ||
-				    !craft_nature_is_grass(self, lrg_voxel_world_get_voxel(region->world, x, y - 1, z)) || !open_to_sky(self, region, x, y, z) ||
-				    region_rand(region) % 5 != 0)
+				guint16 under = lrg_voxel_world_get_voxel(region->world, x, y - 1, z);
+				gboolean barren = !craft_nature_is_grass(self, under);
+
+				if (!self->spawn_animals || night || (barren && !is_barren(self, under)) ||
+				    craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD || !open_to_sky(self, region, x, y, z) ||
+				    count_game(region) >= (barren ? 2 : 6) * players || region_rand(region) % (barren ? 15 : 5) != 0)
 					continue;
 				{
-					/* 0.42: cows, pigs, sheep and chickens */
-					static const gchar *const kinds[] = { "cow", "pig", "sheep", "chicken" };
-					g_autoptr(CraftEntity) cow = craft_animals_new(kinds[region_rand(region) % G_N_ELEMENTS(kinds)]);
+					/* 0.42: cows, pigs, sheep and chickens (the last two live anywhere) */
+					static const gchar *const kinds[] = { "sheep", "chicken", "cow", "pig" };
+					g_autoptr(CraftEntity) cow = craft_animals_new(kinds[region_rand(region) % (barren ? 2 : G_N_ELEMENTS(kinds))]);
 
 					craft_entity_set_position(cow, x + 0.5, y, z + 0.5);
 					craft_region_spawn(self, region, cow);

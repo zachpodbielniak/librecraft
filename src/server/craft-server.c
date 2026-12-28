@@ -278,8 +278,10 @@ take_pending_save(
  * stepped off fell out of the world.  Such a chunk is told by its floor, which
  * is bedrock and cannot be dug: where there is none at all (something may have
  * fallen down there, so it need not be empty) the ground is made again round what was built, and the room over it stays open.
+ *
+ * Returns: whether it was one
  */
-static void
+static gboolean
 mend_deep(
 	CraftServer          *self,
 	const CraftChunkPos  *p,
@@ -292,15 +294,16 @@ mend_deep(
 	guint z;
 
 	/* (the Deep's floor is at 0) */
-	if (p->y != 0 || craft_dimension_at((gdouble)p->x * CRAFT_CHUNK_SIZE, (gdouble)p->z * CRAFT_CHUNK_SIZE) != CRAFT_DIMENSION_DEEP)
-		return;
+	if (p->y != 0 || craft_world_generator_get_deep(self->generator) == NULL ||
+	    craft_dimension_at((gdouble)p->x * CRAFT_CHUNK_SIZE, (gdouble)p->z * CRAFT_CHUNK_SIZE) != CRAFT_DIMENSION_DEEP)
+		return FALSE;
 	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
 		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
 			if (lrg_voxel_chunk_get(*chunk, x, 0, z) == bedrock)
-				return;
+				return FALSE;
 	fresh = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(self->generator), p->x, p->y, p->z);
 	if (fresh == NULL || lrg_voxel_chunk_get(fresh, 0, 0, 0) != bedrock)
-		return;
+		return FALSE;
 	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
 		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
 		{
@@ -310,6 +313,12 @@ mend_deep(
 			{
 				guint16 id = lrg_voxel_chunk_get(*chunk, x, y, z);
 
+				guint16 fluid = LRG_VOXEL_AIR;
+				guint16 fluid_state = 0;
+
+				/* (what ran into the hole from the sides is not built) */
+				if (lrg_voxel_block_registry_is_fluid(self->registry, id))
+					id = LRG_VOXEL_AIR;
 				if (id != LRG_VOXEL_AIR)
 					open = 8;
 				else if (open > 0)
@@ -317,13 +326,17 @@ mend_deep(
 				else
 					continue;
 				/* (the floor is whole whatever lies on it) */
-				if (lrg_voxel_chunk_get(fresh, x, y, z) != bedrock)
-					lrg_voxel_chunk_set_full(fresh, x, y, z, id, lrg_voxel_chunk_get_state(*chunk, x, y, z));
+				if (lrg_voxel_chunk_get(fresh, x, y, z) == bedrock)
+					continue;
+				lrg_voxel_chunk_set_full(fresh, x, y, z, id, (id != LRG_VOXEL_AIR) ? lrg_voxel_chunk_get_state(*chunk, x, y, z) : 0);
+				if (id != LRG_VOXEL_AIR && lrg_voxel_chunk_get_fluid(*chunk, x, y, z, &fluid, &fluid_state))
+					lrg_voxel_chunk_set_fluid(fresh, x, y, z, fluid, fluid_state);
 			}
 		}
 	g_message("chunk %d,%d,%d of the Deep had no ground: made again", p->x, p->y, p->z);
 	g_object_unref(*chunk);
 	*chunk = g_steal_pointer(&fresh);
+	return TRUE;
 }
 
 /*
@@ -383,7 +396,7 @@ gen_worker(
 	}
 	if (chunk != NULL)
 	{
-		mend_deep(self, &p, &chunk);
+		result->mended = mend_deep(self, &p, &chunk);
 		result->from_disk = TRUE;
 		result->block_data = craft_block_data_store_load_chunk(self->block_data, p.x, p.y, p.z, &error);
 		if (error != NULL)
@@ -2042,6 +2055,9 @@ deliver_chunks(
 			if (r->from_disk)
 				craft_fluids_chunk_was_saved(r->chunk);
 			lrg_voxel_world_insert_chunk(owner->world, p.x, p.y, p.z, r->chunk);
+			/* (saved as it is now, not mended again every time) */
+			if (r->mended)
+				lrg_voxel_world_set_chunk_modified(owner->world, p.x, p.y, p.z, TRUE);
 			craft_region_add_chunk_data(self, owner, r->block_data);
 			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
 			craft_parts_chunk_arrived(self, owner, p.x, p.y, p.z);

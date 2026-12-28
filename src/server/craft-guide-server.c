@@ -35,7 +35,7 @@
 #define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
 #define POOL_RINGS  (63)      /* out to two thousand blocks, */
 #define POOL_WORKED (300)     /* looks at one before it leads on: eight obsidian take a while to dig */
-#define POOL_LOOK   (128)     /* and so many squares a look (some 10 ms): the nearest is had in ten seconds, the farthest in one minute */
+#define POOL_LOOK   (128)     /* and so many squares a look (some 10 ms): most are found within half a minute, the farthest in two or three */
 #define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
 #define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
 #define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */

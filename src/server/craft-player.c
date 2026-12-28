@@ -1051,45 +1051,12 @@ craft_player_hurt(
 		die(self, region, s);
 }
 
-/* to the player's spawn, or the world's; the client is not told yet */
+/* the player's spawn, if it is still one: their bed may be gone, or have moved */
 static void
-put_home(
+check_spawn(
 	CraftServer  *self,
 	CraftSession *s
 ){
-	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
-	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
-	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
-	s->sleeping = FALSE;
-	s->fall_peak = s->pos[1];
-	s->airborne = FALSE;
-	s->moved = TRUE;
-}
-
-/* and told, for one who did not die */
-static void
-set_down_home(
-	CraftServer  *self,
-	CraftSession *s
-){
-	put_home(self, s);
-	craft_player_shelter(self, s, TRUE);
-	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2], s->yaw, s->pitch));
-}
-
-static void
-respawn(
-	CraftServer  *self,
-	CraftSession *s
-){
-	if (!s->dead)
-		return;
-	s->dead = FALSE;
-	/* (they are not to be put back in the seat they died in) */
-	s->joined_ticks = 0;
-	s->health = 20.0;
-	s->food = 20.0;
-	s->saturation = 5.0;
 	/* 0.60: a camper's bed: wherever the camper is now (when it is in this
 	 * region and the bed still in it); else where the bed was last, as a bed */
 	if (s->has_spawn && s->spawn_vehicle != 0 && s->region != NULL)
@@ -1124,6 +1091,49 @@ respawn(
 	    !craft_parts_is_bed(self->parts, lrg_voxel_world_get_voxel(s->region->world, (gint)floor(s->spawn[0]),
 	                                                               (gint)floor(s->spawn[1]) - 1, (gint)floor(s->spawn[2]))))
 		s->has_spawn = FALSE;
+}
+
+/* to the player's spawn, or the world's; the client is not told yet */
+static void
+put_home(
+	CraftServer  *self,
+	CraftSession *s
+){
+	check_spawn(self, s);
+	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
+	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
+	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
+	s->sleeping = FALSE;
+	s->fall_peak = s->pos[1];
+	s->airborne = FALSE;
+	s->moved = TRUE;
+}
+
+/* and told, for one who did not die */
+static void
+set_down_home(
+	CraftServer  *self,
+	CraftSession *s
+){
+	put_home(self, s);
+	/* (no more than a moment's peace: nobody is sent away for it) */
+	craft_player_shelter(self, s, FALSE);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2], s->yaw, s->pitch));
+}
+
+static void
+respawn(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (!s->dead)
+		return;
+	s->dead = FALSE;
+	/* (they are not to be put back in the seat they died in) */
+	s->joined_ticks = 0;
+	s->health = 20.0;
+	s->food = 20.0;
+	s->saturation = 5.0;
 	put_home(self, s);
 	/* (again: a corpse hears the shots that go on over it) */
 	clear_ailments(self, s);

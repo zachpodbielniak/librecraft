@@ -58,7 +58,7 @@ A *sprinkler* on a water pipe (a water pump feeds it) holds 1000 mB and every tw
 :PROPERTIES:
 :CUSTOM_ID: animals
 :END:
-Cows, pigs, sheep and chickens wander the grasslands by day. Each eats some things; hold one and they follow you.
+Cows, pigs, sheep and chickens wander the grasslands by day. Dry and cold country (sand, snow, the badlands) has little: a few sheep and chickens (0.97), so take food along. Townspeople, traders and your own herd do not keep wild animals away. Each eats some things; hold one and they follow you.
 
 | Animal | Eats | Gives |
 |--------+------+-------|

@@ -316,8 +316,11 @@ arrival_loaded(
 	gint y;
 
 	for (y = lo; y <= hi + CRAFT_CHUNK_SIZE; y += CRAFT_CHUNK_SIZE)
-		if (!loaded(region, x, MIN(y, hi), z) || !loaded(region, x - SEARCH_RADIUS, MIN(y, hi), z - SEARCH_RADIUS) ||
-		    !loaded(region, x + SEARCH_RADIUS, MIN(y, hi), z + SEARCH_RADIUS))
+		/* (each of the four corners: over the corner of four chunks two of them
+		 * were not asked for, and half a portal was built) */
+		if (!loaded(region, x, MIN(y, hi), z) ||
+		    !loaded(region, x - SEARCH_RADIUS, MIN(y, hi), z - SEARCH_RADIUS) || !loaded(region, x + SEARCH_RADIUS, MIN(y, hi), z + SEARCH_RADIUS) ||
+		    !loaded(region, x - SEARCH_RADIUS, MIN(y, hi), z + SEARCH_RADIUS) || !loaded(region, x + SEARCH_RADIUS, MIN(y, hi), z - SEARCH_RADIUS))
 			return FALSE;
 	return TRUE;
 }
@@ -440,6 +443,12 @@ arrive(
 	if (!arrival_loaded(region, tx, lo, hi, tz))
 		return FALSE;
 
+	/* (one somebody built higher up is looked for as well, where that is loaded) */
+	if (deep != NULL)
+	{
+		lo = MIN(lo, 64 - SEARCH_DEPTH);
+		hi = MAX(hi, 64 + SEARCH_DEPTH);
+	}
 	/* 1. a portal within reach: step out in front of it */
 	for (dz = -SEARCH_RADIUS; dz <= SEARCH_RADIUS; dz++)
 		for (dx = -SEARCH_RADIUS; dx <= SEARCH_RADIUS; dx++)
@@ -545,6 +554,7 @@ craft_portals_session_tick(
 		}
 		else
 			ty = craft_world_generator_surface_height(self->generator, (gint)floor(tx), (gint)floor(tz)) + 1;
+		memcpy(s->portal_from, s->pos, sizeof(s->portal_from));
 		s->portal_target[0] = (gint)floor(tx);
 		s->portal_target[1] = ty;
 		s->portal_target[2] = (gint)floor(tz);

@@ -338,6 +338,9 @@ craft_session_save(
 	const gchar       *world_dir,
 	CraftItemRegistry *items
 ){
+	/* (0.97: who waits at a portal's other end for the ground there is saved where
+	 * they set out: joining again they stood over lava, with nothing built) */
+	const gdouble *at = (session->portal_pending && !session->portal_flight) ? session->portal_from : session->pos;
 	g_autofree gchar *path = player_path(world_dir, session->name);
 	g_autofree gchar *dir = g_path_get_dirname(path);
 	g_autofree gchar *text = NULL;
@@ -350,9 +353,9 @@ craft_session_save(
 
 	g_mkdir_with_parents(dir, 0755);
 	/* (0.89) whoever is in a rocket has as good as arrived */
-	g_ascii_dtostr(v[0], sizeof(v[0]), session->crew_wait > 0 ? session->crew_to[0] + 0.5 : session->pos[0]);
-	g_ascii_dtostr(v[1], sizeof(v[1]), session->crew_wait > 0 ? session->crew_to[1] + 0.5 : session->pos[1]);
-	g_ascii_dtostr(v[2], sizeof(v[2]), session->crew_wait > 0 ? session->crew_to[2] + 0.5 : session->pos[2]);
+	g_ascii_dtostr(v[0], sizeof(v[0]), session->crew_wait > 0 ? session->crew_to[0] + 0.5 : at[0]);
+	g_ascii_dtostr(v[1], sizeof(v[1]), session->crew_wait > 0 ? session->crew_to[1] + 0.5 : at[1]);
+	g_ascii_dtostr(v[2], sizeof(v[2]), session->crew_wait > 0 ? session->crew_to[2] + 0.5 : at[2]);
 	g_ascii_dtostr(v[3], sizeof(v[3]), session->yaw);
 	g_ascii_dtostr(v[4], sizeof(v[4]), session->pitch);
 	g_ascii_dtostr(v[5], sizeof(v[5]), session->health);

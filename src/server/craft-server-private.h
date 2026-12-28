@@ -198,6 +198,7 @@ struct _CraftSession
 	guint             portal_cooldown;
 	gboolean          portal_pending; /* travelled: waiting at @portal_target for the ground */
 	gint              portal_target[3];
+	gdouble           portal_from[3];   /* and where they set out */
 	gboolean          portal_flight; /* not by a portal but by craft_portals_send(): none is looked for or built */
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
@@ -775,6 +776,7 @@ typedef struct
 	gint64         key;
 	LrgVoxelChunk *chunk;         /* (owned) */
 	gboolean       from_disk;     /* loaded (modified once) rather than generated */
+	gboolean       mended;      /* a hole in the Deep, filled (0.97) */
 	GVariant      *block_data;    /* (owned) (nullable) its block entities and ticks */
 } ChunkResult;
 

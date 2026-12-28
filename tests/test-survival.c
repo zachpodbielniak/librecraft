@@ -3840,6 +3840,8 @@ test_deep_ground(
 		BOT_WAIT(b, bot_block(b, px, 0, pz) == 0);
 		/* (what hangs in the air falls when the ground goes: something set after) */
 		fill(w, px, 20, pz, px, 20, pz, "stone");
+		/* (lava that ran in from the side is not kept) */
+		fill(w, px + 2, 10, pz, px + 2, 10, pz, "lava");
 		/* (and one that fell to where the floor was) */
 		fill(w, px + 1, 0, pz, px + 1, 0, pz, "stone");
 		BOT_WAIT(b, bot_block(b, px, 20, pz) == (gint)ITEM("stone"));
@@ -3856,6 +3858,8 @@ test_deep_ground(
 		g_assert_cmpint(bot_block(b, px, 20, pz), ==, (gint)ITEM("stone"));
 		g_assert_cmpint(bot_block(b, px, 19, pz), !=, 0);
 		g_assert_cmpint(bot_block(b, px + 1, 0, pz), ==, bedrock);
+		g_assert_cmpint(bot_block(b, px + 2, 10, pz), !=, (gint)lrg_voxel_block_registry_lookup(w->blocks, "lava"));
+		g_assert_cmpint(bot_block(b, px + 2, 12, pz), !=, 0);
 	}
 
 	/* 3. below the world */
@@ -3871,6 +3875,86 @@ test_deep_ground(
 	BOT_WAIT(b, b->teleports > n && b->teleported[1] > 0.0 && b->teleported[0] < CRAFT_DEEP_START_X);
 	BOT_WAIT(b, bot_chat_contains(b, "fell out of the world"));
 	g_assert_cmpint(bot_count(b, ITEM("coal")), ==, 3);
+}
+
+static void hold (Bot *b, guint16 item);
+
+/* how many of the four animals are about */
+static guint
+game_about(
+	Bot *b
+){
+	return count_kind(b, "cow", NULL) + count_kind(b, "pig", NULL) + count_kind(b, "sheep", NULL) + count_kind(b, "chicken", NULL);
+}
+
+/*
+ * game (0.97): wild animals come to where somebody keeps a herd, which was
+ * counted among them and kept all others away; and to barren ground, where
+ * none ever came, though fewer, and only those that live anywhere.
+ */
+static void
+test_game(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b;
+	guint before;
+	guint n;
+
+	(void)data;
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", TRUE, NULL);
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, NULL));
+	w->bot = b = bot_join(w->server, "Hero");
+	command(w, "/time set 3000");
+	/* six chickens, fed: a herd of one's own */
+	command(w, "/give Hero wheat_seeds 8");
+	BOT_WAIT(b, bot_count(b, ITEM("wheat_seeds")) == 8);
+	for (n = 0; n < 6; n++)
+		command(w, "/summon chicken ~2 ~ ~");
+	BOT_WAIT(b, count_kind(b, "chicken", NULL) >= 6);
+	hold(b, ITEM("wheat_seeds"));
+	{
+		GHashTableIter iter;
+		gpointer k;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, b->entities);
+		while (g_hash_table_iter_next(&iter, &k, &v))
+			if (g_strcmp0(v, "chicken") == 0)
+				bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", GPOINTER_TO_UINT(k), FALSE));
+	}
+	BOT_WAIT(b, bot_count(b, ITEM("wheat_seeds")) <= 2);
+	/* (some may have come before) */
+	before = game_about(b) - count_kind(b, "chicken", NULL);
+	for (n = 0; n < 1800 && game_about(b) - count_kind(b, "chicken", NULL) < before + 2; n++)
+		bot_pump(b, 50);
+	g_test_message("%u, and two more after %.0f s", before, n * 0.05);
+	g_assert_cmpuint(game_about(b) - count_kind(b, "chicken", NULL), >=, before + 2);
+
+	/* snow all about: what comes now is no cow */
+	{
+		gint far = 30000;
+		gint k;
+		g_autofree gchar *go = g_strdup_printf("/tp %d 66 0", far);
+
+		command(w, "/gamemode creative");
+		command(w, go);
+		BOT_WAIT(b, bot_block(b, far, 64, 0) != 0);
+		for (k = -48; k < 48; k += 16)
+			fill(w, far - 48, 64, k, far + 47, 64, k + 15, "snow");
+		BOT_WAIT(b, bot_block(b, far + 20, 64, 20) == lrg_voxel_block_registry_lookup(w->blocks, "snow"));
+		for (n = 0; n < 2400 && game_about(b) == 0; n++)
+			bot_pump(b, 50);
+		g_test_message("in the snow after %.0f s", n * 0.05);
+		g_assert_cmpuint(game_about(b), >, 0);
+		g_assert_cmpuint(count_kind(b, "cow", NULL) + count_kind(b, "pig", NULL), ==, 0);
+	}
 }
 
 /* select the hotbar slot holding @item (it must be in the hotbar) */
@@ -5313,6 +5397,7 @@ main(
 	g_test_add("/survival/vehicles", World, NULL, world_setup, test_vehicles, world_teardown);
 	g_test_add("/survival/deep", World, NULL, world_setup, test_deep, world_teardown);
 	g_test_add("/survival/deep-ground", World, NULL, world_setup, test_deep_ground, world_teardown);
+	g_test_add("/survival/game", World, NULL, world_setup, test_game, world_teardown);
 	g_test_add("/survival/towing", World, NULL, world_setup, test_towing, world_teardown);
 	g_test_add("/survival/dawn", World, "monsters", world_setup, test_dawn, world_teardown);
 	g_test_add("/survival/spectator-keeps-mobs", World, NULL, world_setup, test_spectator_keeps_mobs, world_teardown);

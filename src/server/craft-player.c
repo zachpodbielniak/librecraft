@@ -1134,7 +1134,19 @@ respawn(
 	s->health = 20.0;
 	s->food = 20.0;
 	s->saturation = 5.0;
-	put_home(self, s);
+	{
+		gdouble died[3] = { s->pos[0], s->pos[1], s->pos[2] };
+		gdouble aboard[3];
+
+		put_home(self, s);
+		/* (their own bunk if they have one there, else the crew's quarters) */
+		if (craft_dimension_at(s->pos[0], s->pos[2]) != CRAFT_DIMENSION_TRANSIT &&
+		    craft_dimension_at(s->pos[0], s->pos[2]) != craft_dimension_at(died[0], died[2]) && craft_ships_wake(self, s->name, died, aboard))
+		{
+			memcpy(s->pos, aboard, sizeof(aboard));
+			s->fall_peak = s->pos[1];
+		}
+	}
 	/* (again: a corpse hears the shots that go on over it) */
 	clear_ailments(self, s);
 	s->moved = TRUE;

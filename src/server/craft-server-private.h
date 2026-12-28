@@ -2247,6 +2247,10 @@ void         craft_ships_region_tick         (CraftServer       *self,
                                               CraftTickRegion   *region);
 gboolean     craft_ships_bunk                (CraftServer       *self,
                                               const gdouble     *pos);
+gboolean     craft_ships_wake                (CraftServer       *self,
+                                              const gchar       *name,
+                                              const gdouble     *died,
+                                              gdouble           *out);
 gboolean     craft_ships_window              (CraftServer       *self,
                                               guint64           *out_ticks);
 gboolean     craft_ships_use_block           (CraftServer       *self,

@@ -96,7 +96,7 @@ A crew that sees to each within a minute always arrives, in the smallest ship to
 [[file:../images/m72-window.png]]
 
 ** Bunks
-Use a bunk to set your spawn point aboard. It holds for as long as the ship does, wherever you die, on Mars too. At night you can sleep in it like in any bed.
+Whoever dies aboard wakes in the living quarters, bunk or no bunk (0.97), as long as the ship is not lost; and so does one of its crew who dies on Mars while it is in orbit there, until they have a bed on Mars: a crashed landing costs a lander and not the whole way. Use a bunk to set your spawn point aboard for everywhere else, too. It holds for as long as the ship does, wherever you die, on Mars too. At night you can sleep in it like in any bed.
 
 ** A ship that is lost
 Nobody is lost with it. The crew comes down at the pad they left from. What was in the chests is kept at mission control: press *Collect from the lost ship* on the desk it left from, eight stacks at a time. Whoever was not in the game when it happened is brought to the pad when they come back.

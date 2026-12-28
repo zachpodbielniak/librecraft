@@ -705,6 +705,15 @@ test_bunk(
 	(void)data;
 	board(w);
 	b = w->bot;
+	/* (0.97) without one: who dies aboard wakes aboard all the same */
+	command(w, "/kill Hero");
+	WAIT_FOR(w, 10, b->dead);
+	b->teleported[0] = 0.0;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	WAIT_FOR(w, 10, !b->dead);
+	WAIT_FOR(w, 10, craft_dimension_at(b->teleported[0], b->teleported[2]) == CRAFT_DIMENSION_TRANSIT);
+	bot_pump(b, 1500);
+	g_assert_false(b->dead);
 	g_assert_true(find_block(w, "ship_bunk", at));
 	use(w, at);
 	WAIT_FOR(w, 5, bot_chat_contains(b, "pawn point set"));
@@ -1538,6 +1547,16 @@ test_hard(
 	g_assert_true(b->dead || b->health < 10.0);
 	/* (0.89) nor one to look at */
 	g_assert_cmpuint(b->scenes, ==, 0);
+	/* (0.97) and the way there is not lost with it: they wake aboard the ship, which
+	 * has landers left */
+	if (!b->dead)
+		command(w, "/kill Hero");
+	WAIT_FOR(w, 10, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	WAIT_FOR(w, 10, !b->dead);
+	WAIT_FOR(w, 10, craft_dimension_at(b->teleported[0], b->teleported[2]) == CRAFT_DIMENSION_TRANSIT);
+	command(w, "/ship land");
+	WAIT_FOR(w, 30, b->mount_id != 0 && b->mount_driver);
 }
 
 /* a client that stops dead just over the ground for a moment has not braked:

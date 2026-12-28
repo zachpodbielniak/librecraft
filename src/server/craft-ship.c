@@ -41,6 +41,7 @@
 #include <yaml-glib.h>
 
 #define BERTH        (256)      /* blocks from one ship to the next, along X */
+#define WINDOW_SHUT "the launch window is shut"
 #define BERTHS       (512u)     /* before they are used again */
 #define SHIP_Y       (96)
 #define MAX_SHIPS    (256u)
@@ -1563,6 +1564,61 @@ craft_ships_bunk(
 }
 
 /**
+ * craft_ships_wake: (skip)
+ * @self: the server
+ * @name: who died
+ * @died: where
+ * @out: (out caller-allocates) (array fixed-size=3): where they wake
+ *
+ * Who dies aboard wakes aboard, in the living quarters, bunk or no bunk
+ * (0.97): they woke on the Earth, and the ship with all they had waited out
+ * there for ever, as it does while nobody is in it.  And so does who dies on
+ * Mars with their ship still in orbit: a first landing often goes wrong, and
+ * the other landers are up there.  (Ask only for who has no bed on Mars.)
+ *
+ * Returns: whether there is such a ship, that is not lost
+ */
+gboolean
+craft_ships_wake(
+	CraftServer   *self,
+	const gchar   *name,
+	const gdouble *died,
+	gdouble       *out
+){
+	CraftShips *f = self->ships;
+	CraftDimension in = craft_dimension_at(died[0], died[2]);
+	gboolean found = FALSE;
+	guint i;
+
+	if (f == NULL || (in != CRAFT_DIMENSION_TRANSIT && in != CRAFT_DIMENSION_MARS))
+		return FALSE;
+	g_mutex_lock(&f->lock);
+	for (i = 0; i < f->ships->len && !found; i++)
+	{
+		const Ship *sh = g_ptr_array_index(f->ships, i);
+		gint at[3];
+
+		if (sh->state == SHIP_LOST)
+			continue;
+		corner(sh, at);
+		if (in == CRAFT_DIMENSION_MARS)
+		{
+			if (sh->state != SHIP_ARRIVED || sh->place != in || !g_ptr_array_find_with_equal_func(sh->crew, name, g_str_equal, NULL))
+				continue;
+		}
+		/* (or just outside of it) */
+		else if (fabs(died[0] - (at[0] + WIDTH / 2)) > WIDTH / 2 + 24.0 || died[2] < at[2] - 24.0 || died[2] > at[2] + (gint)length(self, sh) + 24.0)
+			continue;
+		out[0] = at[0] + WIDTH / 2 + 0.5;
+		out[1] = at[1] + 1;
+		out[2] = at[2] + section_z(self, sh, CRAFT_SHIP_LIVING, 0, NULL) + 1.5;
+		found = TRUE;
+	}
+	g_mutex_unlock(&f->lock);
+	return found;
+}
+
+/**
  * craft_ships_window: (skip)
  * @self: the server
  * @out_ticks: (out) (optional): ticks until it closes, or opens
@@ -2094,7 +2150,7 @@ go(
 	}
 	if (!craft_ships_window(ctx->server, NULL))
 	{
-		set_problem(self, "the launch window is shut");
+		set_problem(self, WINDOW_SHUT);
 		return;
 	}
 	for (i = 0; i < ctx->region->sessions->len; i++)
@@ -2194,6 +2250,10 @@ craft_mission_control_tick(
 ){
 	CraftMissionControl *self = CRAFT_MISSION_CONTROL(entity);
 	g_autofree gchar *asked = g_steal_pointer(&self->asked);
+
+	/* (what was wrong a while ago: it said so under "OPEN") */
+	if (ctx->region->ticks % 20 == 0 && g_strcmp0(CRAFT_MISSION_CONTROL(entity)->problem, WINDOW_SHUT) == 0 && craft_ships_window(ctx->server, NULL))
+		set_problem(CRAFT_MISSION_CONTROL(entity), NULL);
 
 	if (g_strcmp0(asked, "launch") == 0)
 		go(self, ctx);

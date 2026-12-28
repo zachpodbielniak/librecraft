@@ -344,6 +344,22 @@ test_horde(
 	Bot *b = w->bot;
 
 	(void)data;
+	/* the ground about first: until nothing more of it has come for a second.  (The
+	 * command looks for a place once: sent as they joined, on a loaded machine,
+	 * it found none, and no waiting afterwards brought the horde) */
+	{
+		guint had = 0;
+		guint still = 0;
+		guint n;
+
+		for (n = 0; n < 600 && still < 10; n++)
+		{
+			bot_pump(b, 100);
+			still = (had > 0 && g_hash_table_size(b->chunks) == had) ? still + 1 : 0;
+			had = g_hash_table_size(b->chunks);
+		}
+		g_assert_cmpuint(had, >, 0);
+	}
 	commandf(w, "/horde 6");
 	/* (under a loaded machine the horde's ground may take longer than ten seconds) */
 	{

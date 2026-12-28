@@ -2125,7 +2125,7 @@ step_heal(
 		{
 			const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
 
-			if (def != NULL && i != (gint)c->selected && def->heal > best)
+			if (def != NULL && def->heal > best)
 			{
 				best = def->heal;
 				pick = i;
@@ -2136,6 +2136,8 @@ step_heal(
 			job->number[3] = (gdouble)c->selected + 1.0;
 			job->number[2] = 0.15;
 			job->closer = FALSE;
+			/* (a burst still held would swallow the press that takes it) */
+			craft_input_release(c->keys[CRAFT_KEY_USE]);
 			craft_input_hold(KEY_ONE + pick, 0.0);
 			return TRUE;
 		}
@@ -2170,7 +2172,8 @@ at_ones_throat(
 		gdouble at[3];
 		guint i;
 
-		if (e->id == job->entity || d >= near)
+		/* (`car` is one no way led to, `stepping` how long it is let be) */
+		if (e->id == job->entity || d >= near || (e->id == job->car && job->stepping > 0.0))
 			continue;
 		for (i = 0; craft_control_foes[i] != NULL && !g_pattern_match_simple(craft_control_foes[i], e->kind); i++)
 			;
@@ -2205,11 +2208,18 @@ step_fight(
 	}
 	if (e == NULL)
 	{
+		/* (the weapon goes back into the hand first, if a kit was in it) */
+		if (job->number[3] > 0.0)
+		{
+			craft_input_hold(KEY_ONE + (gint)job->number[3] - 1, 0.0);
+			job->number[3] = 0.0;
+		}
 		/* (gone out of sight is gone too: whoever asked sees the chat and the loot) */
 		job->timer += dt;
 		return (job->timer > 0.5) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
 	}
 	/* what bites comes first, then the one meant again */
+	job->stepping = MAX(0.0, job->stepping - dt);
 	{
 		const CraftClientEntity *other = at_ones_throat(c, job);
 
@@ -2261,6 +2271,15 @@ step_fight(
 		if (away(e->pos, job->walk.goal) > 1.2)
 			craft_control_walk_to(&job->walk, e->pos[0], e->pos[1], e->pos[2], 1.6);
 		s = craft_control_walk(self, &job->walk, dt, &job->why);
+		if (s == CRAFT_JOB_FAILED && e->id != job->entity)
+		{
+			/* a zombie behind a fence is no reason to give up on the one meant */
+			g_clear_pointer(&job->why, g_free);
+			job->car = e->id;
+			job->stepping = 6.0;
+			job->walk.goal[1] = -1.0e6;
+			return CRAFT_JOB_GOES_ON;
+		}
 		if (s == CRAFT_JOB_FAILED)
 			return s;
 		return CRAFT_JOB_GOES_ON;

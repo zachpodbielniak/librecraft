@@ -753,14 +753,14 @@ test_computers(
 	expect(w, "address");
 	bot_pump(w->bot, 1200);
 	typed(w, 5, "netmap");
-	expect(w, "no line");
+	expect(w, "no way");
 	commandf(w, "/fill %d 65 %d %d 65 %d network_cable", w->x + 3, w->z, w->x + 4, w->z);
 	bot_pump(w->bot, 1800);
 	typed(w, 5, "clear");
 	typed(w, 5, "netmap");
 	expect(w, "computer2");
 	bot_pump(w->bot, 500);
-	g_assert_false(shows(w, "no line"));
+	g_assert_false(shows(w, "no way"));
 	typed(w, 2, "ip name server");
 	expect(w, "Done.");
 	typed(w, 2, "= fs.write(\"www/index.txt\", \"welcome in\", false)");

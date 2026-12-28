@@ -2260,6 +2260,25 @@ do_info(
 	return g_variant_dict_end(&d);
 }
 
+/* new searches one net.hosts() may start.  Fix: CWE-400 - every host may be on
+ * a network of its own, and each search holds what all regions wait for */
+#define HOSTS_SEARCHES (8)
+
+/* whether it is known already how, or that nothing, gets from one to the other */
+static gboolean
+way_is_known(
+	CraftInternet *n,
+	const Host    *from,
+	const Host    *to
+){
+	g_autofree gchar *key = NULL;
+
+	if (from->place == to->place || from->place == PLACE_NONE || to->place == PLACE_NONE)
+		return TRUE;
+	key = g_strdup_printf("%u %u %s %s", from->place, to->place, from->owner, to->owner);
+	return g_hash_table_contains(n->paths, key);
+}
+
 /* net.hosts(): what it can see: its owner's, and its peers'; `joined` is
  * whether a working line leads there (0.97: they stood in one list as if they
  * were one network, and none answered the other) */
@@ -2273,6 +2292,7 @@ do_hosts(
 	GHashTableIter iter;
 	gpointer v;
 	guint count = 0;
+	guint searched = 0;
 
 	g_variant_builder_init(&b, G_VARIANT_TYPE("aa{sv}"));
 	g_hash_table_iter_init(&iter, n->hosts);
@@ -2283,15 +2303,21 @@ do_hosts(
 		const Peer *p = NULL;
 		g_autofree gchar *no = NULL;
 		GArray *way = NULL;
-		gboolean joined;
+		gboolean joined = FALSE;
+		gboolean asked = TRUE;
 		gchar a[CRAFT_IP_TEXT];
 
 		if (g_strcmp0(o->owner, h->owner) != 0 && ((p = peering(n, h->owner, o->owner, NULL)) == NULL || !p->accepted))
 			continue;
 		/* (the way is remembered, and not ours to free) */
-		joined = o == h || may_pass(self, n, h, o, NULL, 0, 0, 0, FALSE, &way, &no);
+		/* the rest says nothing about it: the next call finds these remembered */
+		if (o != h && !way_is_known(n, h, o) && ++searched > HOSTS_SEARCHES)
+			asked = FALSE;
+		else
+			joined = o == h || may_pass(self, n, h, o, NULL, 0, 0, 0, FALSE, &way, &no);
 		g_variant_builder_open(&b, G_VARIANT_TYPE("a{sv}"));
-		g_variant_builder_add(&b, "{sv}", "joined", g_variant_new_boolean(joined));
+		if (asked)
+			g_variant_builder_add(&b, "{sv}", "joined", g_variant_new_boolean(joined));
 		g_variant_builder_add(&b, "{sv}", "name", (p != NULL) ? g_variant_new_take_string(g_strdup_printf("%s.%s", o->name, o->owner)) : g_variant_new_string(o->name));
 		g_variant_builder_add(&b, "{sv}", "kind", g_variant_new_string(kinds[MIN((guint)o->kind, 4u)]));
 		g_variant_builder_add(&b, "{sv}", "address", g_variant_new_string((o->place != PLACE_NONE && o->address != 0) ? craft_ip_format(seen_address(n, h->owner, o), a) : ""));

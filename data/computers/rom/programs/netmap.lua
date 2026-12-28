@@ -4,7 +4,7 @@ if not hosts then print(err); return end
 table.sort(hosts, function(a, b) return a.name < b.name end)
 for n, h in ipairs(hosts) do
   print(string.format("%-20s %-11s %s%s", h.name:sub(1, 20), h.kind, h.address ~= "" and h.address or "-",
-                      not h.awake and " (asleep)" or h.joined == false and " no line" or ""))
+                      not h.awake and " (asleep)" or h.joined == false and " no way" or ""))
   if n % 17 == 0 and n < #hosts then write("-- any key --"); os.pullEvent("char"); print() end
 end
 for n, r in ipairs(net.routers()) do

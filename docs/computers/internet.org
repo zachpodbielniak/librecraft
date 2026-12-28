@@ -120,7 +120,7 @@ Far from any town, run fibre to a gateway that is near one.
 |---------+------|
 | =ip= | this computer's name, address and ports; =ip name=, =address=, =vlan=, =share=, =unshare= |
 | =ping HOST=, =traceroute HOST=, =dns NAME= | whether it answers, the way, the address |
-| =netmap= | your machines, peers' machines, your routers; /no line/ stands after those nothing joins to this computer (0.97) |
+| =netmap= | your machines, peers' machines, your routers; /no way/ stands after those no line joins to this computer, or a firewall keeps from it (0.97) |
 | =remote HOST= | another computer's screen and keyboard; Ctrl+T leaves |
 | =get HOST FILE [AS]=, =put HOST FILE [AS]= | files |
 | =serve PORT FOLDER=, =browse HOST[:PORT] [FILE]= | shows files of a folder to whoever may reach the port |

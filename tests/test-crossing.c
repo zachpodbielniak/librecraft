@@ -1569,6 +1569,15 @@ test_hard(
 		WAIT_FOR(w, 10, !b->dead);
 		bot_pump(b, 1500);
 		g_assert_cmpint(craft_dimension_at(b->teleported[0], b->teleported[2]), ==, i < 4 ? CRAFT_DIMENSION_TRANSIT : CRAFT_DIMENSION_OVERWORLD);
+		/* (a bunk aboard does not hold them there either) */
+		if (i == 0)
+		{
+			gint at[3];
+
+			g_assert_true(find_block(w, "ship_bunk", at));
+			use(w, at);
+			WAIT_FOR(w, 5, bot_chat_contains(b, "pawn point set"));
+		}
 	}
 }
 

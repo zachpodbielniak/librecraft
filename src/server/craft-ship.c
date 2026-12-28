@@ -1539,7 +1539,8 @@ n_faults(
  * @self: the server
  * @pos: where somebody's bunk was
  *
- * Returns: whether that is aboard a ship that is not lost
+ * Returns: whether that is aboard a ship that is not lost, and that one can
+ *   get off again: in orbit without a lander nobody can (0.97)
  */
 gboolean
 craft_ships_bunk(
@@ -1557,7 +1558,7 @@ craft_ships_bunk(
 	{
 		const Ship *sh = g_ptr_array_index(f->ships, i);
 
-		found = sh->state != SHIP_LOST && within(self, sh, pos);
+		found = sh->state != SHIP_LOST && !(sh->state == SHIP_ARRIVED && sh->landers == 0) && within(self, sh, pos);
 	}
 	g_mutex_unlock(&f->lock);
 	return found;

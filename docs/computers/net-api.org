@@ -21,7 +21,7 @@ What a program on a computer, pocket computer or robot can do on [[file:internet
 | =net.receive([port [, timeout]])= | waits: text, who it is from, their port, the port |
 | =net.request(host, port, text [, timeout])= | sends and waits for the answer, 5 seconds |
 | =net.info()= | ={ name, owner, address, range, online, wireless, fixed, vlan, ports }= |
-| =net.hosts()= | a list of ={ name, kind, address, awake, joined }=: yours and your peers', 64 at most; =joined= (0.97) is whether a working line leads there |
+| =net.hosts()= | a list of ={ name, kind, address, awake, joined }=: yours and your peers', 64 at most; =joined= (0.97) is whether a working line leads there and no firewall on it refuses; missing where that was not looked up yet: a call looks up eight new ones, the next call has the rest |
 | =net.lookup(name)= | an address |
 | =net.ping(host)= | milliseconds there and back |
 | =net.trace(host)= | a list of ={ router, ms, line }= |

@@ -276,8 +276,8 @@ take_pending_save(
  * Up to 0.96 a portal's platform could be laid into a chunk of the Deep that
  * was not there yet: it was saved with that and nothing else in it, and who
  * stepped off fell out of the world.  Such a chunk is told by its floor, which
- * is bedrock and cannot be dug: where there is none at all the ground is made
- * again round what was built, and the room over it stays open.
+ * is bedrock and cannot be dug: where there is none at all (something may have
+ * fallen down there, so it need not be empty) the ground is made again round what was built, and the room over it stays open.
  */
 static void
 mend_deep(
@@ -286,6 +286,7 @@ mend_deep(
 	LrgVoxelChunk       **chunk
 ){
 	g_autoptr(LrgVoxelChunk) fresh = NULL;
+	guint16 bedrock = lrg_voxel_block_registry_lookup(self->registry, "bedrock");
 	guint x;
 	guint y;
 	guint z;
@@ -295,10 +296,10 @@ mend_deep(
 		return;
 	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
 		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
-			if (lrg_voxel_chunk_get(*chunk, x, 0, z) != LRG_VOXEL_AIR)
+			if (lrg_voxel_chunk_get(*chunk, x, 0, z) == bedrock)
 				return;
 	fresh = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(self->generator), p->x, p->y, p->z);
-	if (fresh == NULL || lrg_voxel_chunk_get(fresh, 0, 0, 0) == LRG_VOXEL_AIR)
+	if (fresh == NULL || lrg_voxel_chunk_get(fresh, 0, 0, 0) != bedrock)
 		return;
 	for (x = 0; x < CRAFT_CHUNK_SIZE; x++)
 		for (z = 0; z < CRAFT_CHUNK_SIZE; z++)
@@ -315,7 +316,9 @@ mend_deep(
 					open--;
 				else
 					continue;
-				lrg_voxel_chunk_set_full(fresh, x, y, z, id, lrg_voxel_chunk_get_state(*chunk, x, y, z));
+				/* (the floor is whole whatever lies on it) */
+				if (lrg_voxel_chunk_get(fresh, x, y, z) != bedrock)
+					lrg_voxel_chunk_set_full(fresh, x, y, z, id, lrg_voxel_chunk_get_state(*chunk, x, y, z));
 			}
 		}
 	g_message("chunk %d,%d,%d of the Deep had no ground: made again", p->x, p->y, p->z);

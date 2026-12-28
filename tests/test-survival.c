@@ -3840,6 +3840,8 @@ test_deep_ground(
 		BOT_WAIT(b, bot_block(b, px, 0, pz) == 0);
 		/* (what hangs in the air falls when the ground goes: something set after) */
 		fill(w, px, 20, pz, px, 20, pz, "stone");
+		/* (and one that fell to where the floor was) */
+		fill(w, px + 1, 0, pz, px + 1, 0, pz, "stone");
 		BOT_WAIT(b, bot_block(b, px, 20, pz) == (gint)ITEM("stone"));
 		bot_free(w->bot);
 		w->bot = NULL;
@@ -3853,6 +3855,7 @@ test_deep_ground(
 		/* and what was built is still there */
 		g_assert_cmpint(bot_block(b, px, 20, pz), ==, (gint)ITEM("stone"));
 		g_assert_cmpint(bot_block(b, px, 19, pz), !=, 0);
+		g_assert_cmpint(bot_block(b, px + 1, 0, pz), ==, bedrock);
 	}
 
 	/* 3. below the world */

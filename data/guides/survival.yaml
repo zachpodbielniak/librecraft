@@ -67,7 +67,7 @@ chapters:
     steps:
       - id: morning
         title: See the morning
-        text: "Dusk is near: stay in with a light until the sun is up. Mine downwards meanwhile, with torches as you go. A bed (three hay bales over planks) skips the night."
+        text: "Dusk is near: stay in with a light until the sun is up. Mine downwards meanwhile, with torches as you go. A bed (three wool over three planks) skips the night: sheep give wool."
         goal: { nights: 1 }
 
   - id: metal
@@ -75,11 +75,11 @@ chapters:
     steps:
       - id: ore
         title: Mine copper and tin
-        text: "Caves show ore without digging. Copper is orange-green and tin is pale. You want four copper and two tin."
+        text: "Caves show ore without digging. Copper is orange-green and tin is pale: you want four copper and two tin. Take food, torches and a few logs down with you, for a new pickaxe when yours wears out."
         goal: { have: [raw_copper, copper_ingot], count: 4 }
       - id: iron
         title: Smelt iron
-        text: "Iron is the brown-flecked ore, below height 80. Put it in the furnace over coal: three ingots make a pickaxe."
+        text: "Iron is the brown-flecked ore, below height 80. Put it in the furnace over coal: three iron ingots make a pickaxe."
         goal: { have: [iron_ingot], count: 3 }
       - id: iron-pickaxe
         title: Make an iron pickaxe

@@ -35,23 +35,32 @@ $ librecraftctl brain lines=4
 |-----+------+------|
 | respawn | dead | comes back |
 | flee | an enemy within 9 blocks, health 5 or less | runs away from it |
-| fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it; whom no way leads to is let be for a minute |
+| fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it; whom no way leads to is let be for a minute, unless something has just hurt the player: what bites has found a way (0.98) |
 | close | a window is open | shuts it (a searched box is emptied first) |
 | heal | health 12 or less, medicine carried | takes it |
 | drink | water 12 or less, a drink carried | drinks |
-| eat | food 12 or less (18 when hurt), a meal carried | eats |
-| night | dark, on foot in the overworld with no roof over it and not deep in a mine, in a mode without the grid inventory | digs three blocks down, puts one over its head and waits; at dawn it digs out |
-| find-food | food 6 or less, no meal | hunts, or searches for some |
-| fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way; not after dying twice in the same place |
+| eat | food 12 or less, or under 18 with health under 17 (under 18 nothing heals), a meal carried | eats |
+| night | dark, on foot in the overworld with no roof over it and not deep in a mine, in a mode without the grid inventory | looks for ground within twelve blocks that is rock or earth all round (no water, no cave, no floor or roof of a house), steps to the middle of a block there, digs three down, puts one over its head and waits; with a good pickaxe, wood and food it mines on down from in there instead; at dawn it goes out, and later while an enemy stands within 14 blocks (until about half past eight); with a bed, or three wool and planks for one, it sleeps instead |
+| find-food | food 12 or less and no meal, or an animal within 24 blocks and little food carried, or one within 48 with health 12 or less and food under 18 (0.98); or a sheep, until it has the wool for a bed | hunts; with no animal in sight it goes to where it last saw some, of up to 24 places it remembers, or on over new land (0.98) |
+| find-food | food 6 or less and no meal | the same, and nothing else until there is something, for up to 24 legs (0.98) |
+| fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way; where no way leads to it, makes a stone pickaxe and digs for it (0.98); not after dying there twice without having got them back |
 | think | the guide's step is not understood yet | asks what it means |
 | step | the guide wants something | one act towards it |
 | step | the research desk has its samples and no power | puts a generator two blocks beside it, a wire between, and coal in |
 | step | an ore it needs is nowhere to be seen | digs a stair down to the height the recipe book gives for it, and a tunnel on from there |
+| step | it is about to go more than eight blocks down with wood for fewer than ten planks | fells a tree first: a worn out pickaxe is replaced down there, and by hand the way up takes minutes |
+| step | it carries the first three iron ingots, wood or a bench to work them with, and no bronze, iron or steel pickaxe | makes an iron pickaxe of them before anything else; where the step itself wants iron ingots, only of those over its eight (0.98) |
+| step | a bench or a furnace is to go down in a stair or tunnel with no free ground | digs a niche in the wall and puts it there (0.98) |
+| step | it needs coal and sees none | burns logs to charcoal, as the guide says |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
 | step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
 | step | something is made by a machine (240 V) | sets one up, puts in what it takes, wires a generator to it when its window says it has no power, waits, and takes out what it made |
 | step | the desk was given more than it used | takes the rest back out once the research is done |
+| step | it leaves a bench or a furnace it put down, for a mine or for anything more than eight blocks away | takes it along; one that stands in a house is somebody's and stays |
+| step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |
+| step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
+| think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
 | roam | four ways in a row led nowhere | digs a stair up and out |
 
@@ -78,7 +87,7 @@ With no key, or =client.brain.provider: none=, a list of words does the reading:
 To TypeSafe goes the text of the guide's step, the text of the step before, and the names of items it mentions, once for each step. Nothing of the player, the world, the chat or the machine is sent. The key is read from the environment and is neither logged nor saved. With =ollama= nothing leaves the machine.
 
 * When something fails
-What fails rests for a minute and a half, and something else is tried meanwhile. The journal has every act and how it went, so it is also a list of what is rough in the game: that is how much of [[file:../development/roadmap.org][M90]] was found.
+What fails rests for a minute and a half, and something else is tried meanwhile; a fight or a hunt for a few seconds only, since it is the one creature that is let be. The journal has every act and how it went, with the health when it is below 15 (0.98), so it is also a list of what is rough in the game: that is how much of [[file:../development/roadmap.org][M90]] was found.
 
 * Limits
 - It follows the guide and lives off what it finds. It does not plan a factory or a base of its own.

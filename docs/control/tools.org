@@ -115,11 +115,7 @@ Throws away what is held (the whole stack), to make room.
 #+begin_example
 fight entity [seconds] [with]
 #+end_example
-Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead.
-
-The feet look after themselves (0.97): out of a ring where something is about to land, away from lava, and with rounds for the gun in hand backwards from what comes too near.  It never goes through the foe's arms.
-
-The hands do too: at 11 health or less it takes the best medicine of the hotbar (first aid kit, bandage, …) and then the weapon again. What is only in the bag is not used. And another attacker within four and a half blocks is seen to first.
+Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead, and picks up what it leaves nearby. One within six blocks that no way leads to is waited for, facing it, for up to six seconds (0.98).
 
 | Argument | Type | Meaning |
 |----------+------+---------|

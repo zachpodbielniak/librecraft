@@ -5385,12 +5385,29 @@ test_nature(
 	BOT_WAIT(b, bot_block(b, x - 3, 65, z - 3) == 0 && bot_block(b, x - 3, 100, z - 3) == 0);
 }
 
+/* who rests uses a third of the food, and only once they have rested a while */
+static void
+test_resting(void)
+{
+	guint moving = 0;
+	guint resting = 0;
+	guint i;
+
+	for (i = 0; i < 100; i++)
+		moving += craft_player_hunger_counts(i, 20) ? 1 : 0;
+	g_assert_cmpuint(moving, ==, 100);
+	for (i = 100; i < 700; i++)
+		resting += craft_player_hunger_counts(i, 20) ? 1 : 0;
+	g_assert_cmpuint(resting, ==, 200);
+}
+
 int
 main(
 	int   argc,
 	char *argv[]
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/survival/resting", test_resting);
 	g_test_add("/survival/dig-and-place", World, NULL, world_setup, test_dig_and_place, world_teardown);
 	g_test_add("/survival/crafting", World, NULL, world_setup, test_crafting, world_teardown);
 	g_test_add("/survival/recipe-fill", World, NULL, world_setup, test_recipe_fill, world_teardown);

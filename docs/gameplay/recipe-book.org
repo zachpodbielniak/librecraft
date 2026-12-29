@@ -67,7 +67,7 @@ Every goal you track, resolved down to raw materials:
 :END:
 - Press *Track* on any item and type how many you want (=Enter=). Tracking something already tracked adds to its count. Up to twelve goals at once.
 - The plan is worked out like this:
-  - Each item gets one recipe: the one you picked, otherwise the one with the shallowest tree.
+  - Each item gets one recipe: the one you picked, otherwise one you hold everything for, otherwise the one with the shallowest tree.
   - Recipes that only unpack a storage block (a steel block into nine ingots) are used only when nothing else works, so ingots are smelted rather than unpacked.
   - Recipes that would loop back into an item still being worked out are skipped. If that leaves nothing, the item counts as raw.
   - The same part needed by several branches is counted once: one steel-ingot step feeds both the barrel and the receiver.

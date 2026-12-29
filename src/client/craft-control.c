@@ -218,6 +218,7 @@ craft_control_begin(
 	job->had = carried(self->client);
 	job->said_from = self->said_n;
 	job->health = self->client->health;
+	job->health_seen = job->health;
 	memcpy(job->from, self->client->pos, sizeof(job->from));
 	self->job = job;
 	return job;
@@ -281,9 +282,18 @@ craft_control_frame(
 				craft_control_action(self->client, CRAFT_KEY_INVENTORY, 0.0);
 			s = CRAFT_JOB_DONE;
 		}
+		/* (hunger is nobody to see to: it stopped the very climb that led to
+		 * something to eat, again and again, until the player had starved) */
+		{
+			gdouble lost = job->health_seen - self->client->health;
+
+			if (self->client->food <= 0.0 && lost > 0.0 && lost <= 1.05)
+				job->hunger += lost;
+			job->health_seen = self->client->health;
+		}
 		/* work is put down when something keeps hurting whoever does it: the
 		 * caller decides what to do about it (it swung on to its death) */
-		if (s == CRAFT_JOB_GOES_ON && self->client->health < job->health - 4.5 &&
+		if (s == CRAFT_JOB_GOES_ON && self->client->health < job->health - job->hunger - 4.5 &&
 		    (g_strcmp0(job->name, "dig") == 0 || g_strcmp0(job->name, "smelt") == 0 || g_strcmp0(job->name, "craft") == 0 ||
 		     g_strcmp0(job->name, "place") == 0 || g_strcmp0(job->name, "surface") == 0))
 		{

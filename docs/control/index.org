@@ -89,13 +89,19 @@ Rules that keep it honest:
 - *A real gamepad or mouse stays out of it* while a game is controlled.
 
 ** Walking
-The way is A* over the cells feet can be in (=plan()=): steps up of one, falls of three, through water, through doors (which it opens), and through the rooms of train cars and campers. It ends where the arm reaches. A block no way leads to is dug towards with a stair, never straight down, and never into water, oil or lava. =surface= digs one's way up again.
+The way is A* over the cells feet can be in (=craft_control_walk_plan()=): steps up of one, falls of three, through water, through doors (which it opens), and through the rooms of train cars and campers. It ends where the arm reaches. A block no way leads to is dug towards with a stair, never straight down, and never into water, oil or lava. =surface= digs one's way up again, by whichever of four straight stairs has the least to break until the sky is open. A =walk= with =within= under half a block ends in the middle of the block itself. =use= goes to the other sides of a block that something hides, and =fight= ends with picking up what the dead left within a few blocks, unless another enemy is near (0.97).
+
+Where no way leads there, the walk ends as near as it gets and says so. A walk without a height (=x= and =z= only) does not count a place far below in the rock as nearer (0.98), so it never ends at the bottom of a mine; down an open hill it goes as before.
+
+=place= without a cell looks for ground within reach: bare ground first, then grass and ferns, which make way for what is put there (0.98). It never picks water. What is longer or higher than a block goes only where all of it fits: a bed's head behind its foot, a fridge's top above it (0.98). When the server refuses the place all the same, the next best is tried, up to seven of them.
+
+*In a fight.* The feet look after themselves (0.97): out of a ring where something is about to land, away from lava, and with rounds for the gun in hand backwards from what comes too near. It never goes through the foe's arms. The hands do too: at 11 health or less it takes the best medicine of the hotbar (first aid kit, bandage, …) and then the weapon again. What is only in the bag is not used. And another attacker within four and a half blocks is seen to first.
 
 * Limits
 - It does not climb, swim down, or aim ahead of a moving target. =drive= takes a train along its track, but a car straight at the place: it finds no way round a block of houses.
 - =find= looks at most 64 blocks away, and only at what the client has loaded.
 - Fighting with a gun aims at the body and does not lead.
-- Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97): the answer says so, and what to do about it is up to the caller.
+- Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97), other than to hunger: the answer says so, and what to do about it is up to the caller.
 - One controlled player a game. For many players at once there is =make loadtest=.
 
 * Tests

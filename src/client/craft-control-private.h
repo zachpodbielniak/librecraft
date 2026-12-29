@@ -45,6 +45,8 @@ typedef struct
 	gboolean partial;      /* the path ends short of the goal */
 	gboolean level;        /* the goal is a place on the map: its height does not matter */
 	gdouble  knock;        /* seconds until a door is tried again */
+	gint     top;          /* the highest a way was planned from (once `planned`) */
+	gboolean planned;
 } CraftWalk;
 
 /*
@@ -66,6 +68,7 @@ struct _CraftJob
 	GHashTable     *had;      /* item id → count */
 	guint64         said_from;
 	gdouble         health;
+	gdouble         health_seen; /* a frame ago */
 	gdouble         from[3];
 	/* the kinds' own */
 	guint           phase;
@@ -82,10 +85,15 @@ struct _CraftJob
 	guint           train;     /* a car of a train instead: 0 for none */
 	guint           car;
 	guint           tries;
+	gboolean        tooled;    /* it had a pickaxe when it began */
 	gboolean        closer;    /* has to be walked up to, near as it is */
+	gboolean        gathers;   /* the fight is over: what the dead left is picked up */
+	gdouble         hunger;    /* the health lost to an empty stomach since it began */
+	guint           sides;     /* how many of its four sides were gone to for a view of it */
 	gdouble         number[4];
 	gint            step_to[3]; /* a tunnel's step under way: onto this cell */
 	gdouble         stepping;  /* seconds left for it, 0: none is under way */
+	gdouble         stands;    /* a fight: seconds spent waiting for one that no way leads to */
 	CraftWalk       walk;
 	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
 	guint           then_phase;
@@ -151,7 +159,17 @@ void        craft_control_walk_to      (CraftWalk     *w,
                                         gdouble        z,
                                         gdouble        within);
 void        craft_control_walk_clear   (CraftWalk     *w);
+gboolean    craft_control_walk_plan    (CraftControl  *self,
+                                        CraftWalk     *w);
+gboolean    craft_control_free_spot    (CraftClient   *c,
+                                        guint          nth,
+                                        gint          *cell);
+gboolean    craft_control_room_for     (CraftClient   *c,
+                                        guint16        id,
+                                        guint         *nth,
+                                        gint          *cell);
 void        craft_control_add_acts     (CraftControl  *self);
+guint       craft_control_best_stair   (CraftClient   *c);
 /* craft-brain.c */
 typedef struct _CraftBrain CraftBrain;
 CraftBrain *craft_brain_new            (CraftControl  *control);
@@ -159,6 +177,10 @@ void        craft_brain_free           (CraftBrain    *b);
 void        craft_brain_frame          (CraftBrain    *b);
 void        craft_brain_set_judge      (CraftBrain    *b,
                                         CraftJudge    *judge);
+gboolean    craft_brain_sound_ground   (CraftClient   *c,
+                                        gint           x,
+                                        gint           y,
+                                        gint           z);
 /* craft-control.c */
 CraftJob   *craft_control_begin        (CraftControl   *self,
                                         const gchar    *name,

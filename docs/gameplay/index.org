@@ -29,7 +29,7 @@ Stored per world (=level.yaml=), changed with =/difficulty=.
 | regeneration | a point a second | every 4 s with food ≥ 18 | same | same |
 | starving | — | stops at 10 health | stops at 1 | kills |
 
-Health and food are 20 points each (ten hearts, ten drumsticks on the HUD). Falling more than three blocks hurts a point per block beyond; the void below the world kills. A death drops the inventory where it happened and shows a death screen; R respawns at the world spawn.
+Health and food are 20 points each (ten hearts, ten drumsticks on the HUD). Who rests eats less (0.98): after five seconds without a step or a dig, hunger runs at a third of its speed, so a night sat out in a shelter costs four or five points of food instead of thirteen. Falling more than three blocks hurts a point per block beyond; the void below the world kills. A death drops the inventory where it happened and shows a death screen; R respawns at the world spawn.
 
 * Items, tools and materials
 :PROPERTIES:
@@ -85,7 +85,7 @@ Clicks follow the usual model: left picks up or puts down a stack (or swaps), ri
 :PROPERTIES:
 :CUSTOM_ID: beds
 :END:
-Using a bed sets the player's spawn point to it (saved with the player as =spawn=). At night (13000-23000) the player also lies down; when every living player in the world is in bed, morning comes. Dying respawns at the bed while it stands, else at the world spawn. Craft a bed from three hay bales over three planks.
+Using a bed sets the player's spawn point to it (saved with the player as =spawn=). At night (13000-23000) the player also lies down; when every living player in the world is in bed, morning comes. Dying respawns at the bed while it stands, else at the world spawn. Craft a bed from three wool over three planks (0.97: sheep drop wool), or from three hay bales over three planks.
 
 * Loot and structures (0.15)
 :PROPERTIES:

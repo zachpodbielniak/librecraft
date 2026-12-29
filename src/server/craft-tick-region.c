@@ -1371,6 +1371,54 @@ craft_entity_tick_walled(
 }
 
 /**
+ * craft_entity_tick_can_strike:
+ * @ctx: the region's tick context
+ * @from: (array fixed-size=3): a mob's position
+ * @tall: how tall the mob is
+ * @to: (array fixed-size=3): the feet of who it would hit
+ *
+ * Whether a blow or a bite gets from one to the other (0.98).  The distance
+ * alone decided before, and a zombie bit through the wall of a shelter, down
+ * through its roof and up through the floor.  One free line from its knees or
+ * its chest to the legs, the body or the head of the other is enough: over a
+ * fence, round the edge of a stair and through an open door it still lands.
+ * A giant strikes from up there as well: down into a hole, and over a wall
+ * that only hides who stands behind it.
+ *
+ * Returns: whether nothing solid is between them
+ */
+gboolean
+craft_entity_tick_can_strike(
+	CraftEntityTick *ctx,
+	const gdouble   *from,
+	gdouble          tall,
+	const gdouble   *to
+){
+	/* (never from over its own head: a spider bit across a step that its player
+	 * could not hit it over) */
+	const gdouble arms[] = { MIN(1.3, tall * 0.72), MIN(0.4, tall * 0.4), tall * 0.8 };
+	static const gdouble parts[] = { 1.5, 0.9, 0.3 };
+	guint i;
+	guint k;
+
+	if (craft_entity_tick_walled(ctx, from, to))
+		return FALSE;
+	for (i = 0; i < ((tall >= 3.0) ? 3u : 2u); i++)
+		for (k = 0; k < G_N_ELEMENTS(parts); k++)
+		{
+			gdouble d[3] = { to[0] - from[0], to[1] + parts[k] - from[1] - arms[i], to[2] - from[2] };
+			gdouble far_ = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+			LrgVoxelRayHit hit;
+
+			if (far_ < 0.05 ||
+			    !lrg_voxel_world_raycast(ctx->region->world, LRG_VOXEL_RAY_COLLIDABLE, from[0], from[1] + arms[i], from[2],
+			                             d[0] / far_, d[1] / far_, d[2] / far_, far_, &hit))
+				return TRUE;
+		}
+	return FALSE;
+}
+
+/**
  * craft_entity_tick_keep_out:
  * @ctx: the region's tick context
  * @pos: (array fixed-size=3): a mob's position

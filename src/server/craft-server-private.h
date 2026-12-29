@@ -153,6 +153,8 @@ struct _CraftSession
 	gdouble           food;
 	gdouble           saturation;   /* (0.42) eaten up before food; never more than food */
 	guint             food_ticks;
+	guint             still_ticks;  /* (0.98) how long they have not stirred */
+	gdouble           still_at[3];
 	guint             regen_ticks;
 	guint             starve_ticks;
 	gboolean          dead;
@@ -1805,6 +1807,8 @@ void         craft_grid_inv_quick            (CraftServer       *self,
                                               CraftSession      *s,
                                               guint              slot,
                                               guint              quick);
+gboolean     craft_player_hunger_counts      (guint              still_ticks,
+                                              guint              tps);
 void         craft_player_insert_into        (CraftServer       *self,
                                               CraftBlockEntity  *be,
                                               CraftItemStack    *st);

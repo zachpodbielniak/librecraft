@@ -2000,6 +2000,30 @@ makes_of(
 
 static guint choose (Planner *p, const gchar *name);
 
+/* whether the player has all that one run of @e takes, a tag's things of
+ * whatever kinds they are */
+static gboolean
+in_hand(
+	Planner                *p,
+	const CraftRecipeEntry *e
+){
+	guint i;
+	guint k;
+
+	for (i = 0; i < e->inputs->len; i++)
+	{
+		const CraftRecipePart *in = g_ptr_array_index(e->inputs, i);
+		GPtrArray *members = (in->name[0] == '#') ? craft_recipe_index_tag_members(p->index, in->name) : NULL;
+		guint64 has = (members == NULL) ? have_of(p, in->name) : 0;
+
+		for (k = 0; members != NULL && k < members->len; k++)
+			has += have_of(p, g_ptr_array_index(members, k));
+		if (has < in->count)
+			return FALSE;
+	}
+	return e->inputs->len > 0;
+}
+
 /* an "unpacking" recipe: one item into several of @name, where that item
  * is itself made from @name (a steel block into nine ingots).  A plan
  * should make ingots the real way, not by packing and unpacking blocks. */
@@ -2097,8 +2121,25 @@ choose(
 			}
 		}
 	}
-	/* 2. else (or when the choice no longer works) the shallowest tree,
-	 * then the first listed; unpacking recipes only when nothing else works */
+	/* 2. else what can be made right now (0.97: with three wool in the bag it
+	 * asked for 27 wheat, as a bed of hay takes fewer steps) */
+	for (i = 0; best == NULL && p->have != NULL && making != NULL && i < making->len && i < MAX_WAYS; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(making, i);
+		guint d;
+
+		if (craft_recipe_kind_is_source(e->kind) || is_unpack(p, e, name) || !in_hand(p, e))
+			continue;
+		p->work++;
+		d = entry_depth(p, e);
+		if (d != G_MAXUINT)
+		{
+			best = e;
+			best_depth = d;
+		}
+	}
+	/* 3. else the shallowest tree, then the first listed; unpacking recipes
+	 * only when nothing else works */
 	scan = (best == NULL);
 	for (i = 0; scan && making != NULL && i < making->len && i < MAX_WAYS; i++)
 	{
@@ -2189,7 +2230,8 @@ raw_cmp(
  *   locks for the player (a set): their steps are flagged locked
  *
  * Resolves @goal down to raw materials.  One recipe is picked per item
- * (the player's, else the shallowest tree, then the first listed), a recipe that would
+ * (the player's, else one all of whose inputs the player has, else the
+ * shallowest tree, then the first listed), a recipe that would
  * loop back into an item being resolved is skipped (or the item becomes
  * raw), the same intermediate is counted once across branches, and what
  * the player has of any item is used before anything is made for it.

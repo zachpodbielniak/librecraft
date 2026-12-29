@@ -211,6 +211,57 @@ test_data_names(
 	g_assert_cmpuint(made, >, craft_item_registry_get_count(d->items) / 2);
 }
 
+/* a bed can be had by the first night: of the wool of three sheep (0.97) */
+static void
+test_data_bed(
+	Data          *d,
+	gconstpointer  unused
+){
+	GPtrArray *ways = craft_recipe_index_making(d->index, "bed");
+	gboolean wool = FALSE;
+	gboolean hay = FALSE;
+	guint i;
+	guint k;
+
+	(void)unused;
+	g_assert_nonnull(ways);
+	for (i = 0; i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+
+		for (k = 0; k < e->inputs->len; k++)
+		{
+			const CraftRecipePart *part = g_ptr_array_index(e->inputs, k);
+
+			wool |= g_strcmp0(part->name, "wool") == 0 && part->count == 3;
+			hay |= g_strcmp0(part->name, "hay_bale") == 0 && part->count == 3;
+		}
+	}
+	g_assert_true(wool);
+	g_assert_true(hay);
+	/* with the wool in the bag the plan is the wool, not 27 wheat, whichever
+	 * way takes fewer steps; and with nothing in it there is a plan as well */
+	{
+		g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+		g_autoptr(CraftRecipePlan) ready = NULL;
+		g_autoptr(CraftRecipePlan) none = NULL;
+		const CraftRecipePlanStep *s;
+
+		g_hash_table_insert(have, (gpointer)"wool", GUINT_TO_POINTER(3));
+		/* (planks of two kinds are three planks) */
+		g_hash_table_insert(have, (gpointer)"oak_planks", GUINT_TO_POINTER(2));
+		g_hash_table_insert(have, (gpointer)"birch_planks", GUINT_TO_POINTER(1));
+		ready = craft_recipe_index_plan(d->index, "bed", 1, have, NULL, NULL);
+		g_assert_cmpuint(ready->steps->len, ==, 1);
+		s = g_ptr_array_index(ready->steps, 0);
+		g_assert_cmpstr(s->name, ==, "bed");
+		g_assert_true(s->ready);
+		g_hash_table_insert(have, (gpointer)"wool", GUINT_TO_POINTER(2));
+		none = craft_recipe_index_plan(d->index, "bed", 1, have, NULL, NULL);
+		g_assert_cmpuint(none->raw->len, >, 0);
+	}
+}
+
 static void
 test_data_kinds(
 	Data          *d,
@@ -1088,6 +1139,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/recipe-index/data/names", Data, NULL, data_setup, test_data_names, data_teardown);
 	g_test_add("/recipe-index/data/kinds", Data, NULL, data_setup, test_data_kinds, data_teardown);
+	g_test_add("/recipe-index/data/bed", Data, NULL, data_setup, test_data_bed, data_teardown);
 	g_test_add("/recipe-index/data/uses", Data, NULL, data_setup, test_data_uses, data_teardown);
 	g_test_add("/recipe-index/data/yields", Data, NULL, data_setup, test_yields, data_teardown);
 	g_test_add("/recipe-index/data/reachable", Data, NULL, data_setup, test_reachable, data_teardown);

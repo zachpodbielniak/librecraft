@@ -16,6 +16,7 @@
 #include <string.h>
 
 #define INVULNERABLE_TICKS (10)
+#define RESTS_AFTER      (5)      /* seconds without a stir after which hunger slows */
 #define SHELTER_WAIT     (60)     /* seconds the protection of a respawn waits for a move */
 #define QUIET_AFTER      (60)     /* seconds after it in which nothing hostile appears */
 #define QUIET_RANGE      (72.0)   /* blocks round them */
@@ -3518,6 +3519,24 @@ pick_up(
 }
 
 /**
+ * craft_player_hunger_counts:
+ * @still_ticks: how long a player has not stirred
+ * @tps: ticks a second
+ *
+ * Who rests uses a third of the food (0.98): after five seconds without a
+ * step or a dig only every third tick counts.
+ *
+ * Returns: whether this tick counts towards hunger
+ */
+gboolean
+craft_player_hunger_counts(
+	guint still_ticks,
+	guint tps
+){
+	return still_ticks < RESTS_AFTER * tps || still_ticks % 3u == 0;
+}
+
+/**
  * craft_player_tick: (skip)
  * @self: the server
  * @region: the player's region
@@ -3605,7 +3624,17 @@ craft_player_tick(
 			/* hunger: a point every 40 s (easy 60 s, hard 30 s), none on peaceful */
 			guint hunger = (d == CRAFT_DIFFICULTY_EASY) ? 60 : (d == CRAFT_DIFFICULTY_HARD) ? 30 : 40;
 
-			if (d != CRAFT_DIFFICULTY_PEACEFUL && ++s->food_ticks >= hunger * tps)
+			/* who rests uses a third of it (0.98: a night sat out in a shelter
+			 * cost thirteen points of food, as much as nine minutes of digging) */
+			if (s->digging || fabs(s->pos[0] - s->still_at[0]) + fabs(s->pos[1] - s->still_at[1]) + fabs(s->pos[2] - s->still_at[2]) > 0.05)
+			{
+				s->still_ticks = 0;
+				memcpy(s->still_at, s->pos, sizeof(s->still_at));
+			}
+			else if (s->still_ticks < G_MAXUINT)
+				s->still_ticks++;
+			if (d != CRAFT_DIFFICULTY_PEACEFUL && craft_player_hunger_counts(s->still_ticks, tps) &&
+			    ++s->food_ticks >= hunger * tps)
 			{
 				s->food_ticks = 0;
 				/* a good meal's saturation goes first (0.42) */

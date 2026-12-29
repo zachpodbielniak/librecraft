@@ -123,6 +123,7 @@ typedef struct
 	gboolean       food_rests;
 	gboolean       night;
 	gboolean       lost;
+	gboolean       game;
 } CraftBrainSense;
 
 CraftBrainRule

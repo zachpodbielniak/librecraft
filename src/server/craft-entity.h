@@ -270,6 +270,14 @@ craft_entity_tick_get_items(
 );
 
 gboolean
+craft_entity_tick_can_strike(
+	CraftEntityTick *ctx,
+	const gdouble   *from,
+	gdouble          tall,
+	const gdouble   *to
+);
+
+gboolean
 craft_entity_tick_walled(
 	CraftEntityTick *ctx,
 	const gdouble   *from,

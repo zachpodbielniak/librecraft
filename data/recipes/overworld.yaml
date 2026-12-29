@@ -7,6 +7,8 @@ recipes:
   - { type: shaped, pattern: ["P P", " P "], key: { P: "#planks" }, result: bowl, count: 4 }
   - { type: shaped, pattern: ["PPP", "BBB", "PPP"], key: { P: "#planks", B: book }, result: bookshelf }
   - { type: shaped, pattern: ["WWW", "PPP"], key: { W: hay_bale, P: "#planks" }, result: bed }
+  # (0.97: 27 wheat is nothing anybody has by the first night; three sheep are)
+  - { type: shaped, pattern: ["WWW", "PPP"], key: { W: wool, P: "#planks" }, result: bed }
   # stone
   - { type: shapeless, ingredients: [cobblestone, moss_block], result: mossy_cobblestone }
   - { type: shapeless, ingredients: [stone_bricks, moss_block], result: mossy_stone_bricks }

@@ -62,6 +62,8 @@ where /crush/ is 0.5 for a war hammer and 1 otherwise. Armour never stops more t
 | scrap golem | 14 | 4 | 14 | 16 | 8 | 0 | the surface at night, rarely; drops steel and electronic scrap |
 | cinder crawler | 10 | 6 | 8 | 10 | 22 | 2 | the Deep; drops sulfur and ember dust |
 
+A bite or a blow needs a free line to you (0.98): a shut wall, a floor and a roof stop it, whatever the monster's reach. A brute, whose arms are longer than a wall is thick, used to hit straight through one. A giant like the Colossus strikes from its full height: into a hole two deep, and over a wall that only hides you. Over a fence, round the edge of a stair and through an open door it still lands.
+
 Monsters hear gunfire: a shot alerts every hostile mob within its gun's noise radius, and they walk to where it came from.
 
 * Settings

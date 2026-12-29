@@ -270,6 +270,86 @@ test_breaking(
 }
 
 /* plain survival: zombies do not break in */
+/*
+ * In a shut cell nobody is bitten (0.98): not through a wall by a brute, whose
+ * arms are longer than the wall is thick, and not round a corner that was left
+ * open, where nothing but the edges of two blocks touch.  With a hole in the
+ * wall they get at whoever is inside again.
+ */
+static void
+test_walls_hold(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = (gint)floor(b->spawn[0]);
+	gint y = 65;   /* on the flat world's grass */
+	gint z = (gint)floor(b->spawn[2]);
+	guint i;
+
+	(void)data;
+	/* 1. a cell one block wide, and its player hard against the east wall */
+	commandf(w, "/fill %d %d %d %d %d %d stone", x - 1, y, z - 1, x + 1, y + 2, z + 1);
+	commandf(w, "/fill %d %d %d %d %d %d air", x, y, z, x, y + 1, z);
+	commandf(w, "/tp %d.68 %d %d.5", x, y, z);
+	BOT_WAIT(b, bot_block(b, x + 1, y, z) > 0 && bot_block(b, x, y, z) == 0);
+	commandf(w, "/summon zombie_brute %d.8 %d %d.5", x + 2, y, z);
+	BOT_WAIT(b, zombies(b) == 1);
+	for (i = 0; i < 200; i++)
+	{
+		bot_pump(b, 25);
+		g_assert_cmpfloat(b->health, >=, 20.0);
+	}
+	/* 2. the corners taken away: walls on four sides still, and a zombie in each corner */
+	for (i = 0; i < 4; i++)
+	{
+		gint cx = x + ((i & 1u) ? 1 : -1);
+		gint cz = z + ((i & 2u) ? 1 : -1);
+
+		commandf(w, "/fill %d %d %d %d %d %d air", cx, y, cz, cx, y + 2, cz);
+		commandf(w, "/summon zombie %d.5 %d %d.5", cx, y, cz);
+	}
+	BOT_WAIT(b, zombies(b) == 5);
+	for (i = 0; i < 200; i++)
+	{
+		bot_pump(b, 25);
+		g_assert_cmpfloat(b->health, >=, 20.0);
+	}
+	/* 3. and the wall open */
+	commandf(w, "/fill %d %d %d %d %d %d air", x + 1, y, z, x + 1, y + 1, z);
+	WAIT_LONG(b, b->health < 20.0, 10);
+}
+
+/* a giant reaches down into a hole that hides its player from a zombie */
+static void
+test_giant_reaches(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = (gint)floor(b->spawn[0]);
+	gint z = (gint)floor(b->spawn[2]);
+	gdouble before;
+	gdouble most = 0.0;
+	guint i;
+
+	(void)data;
+	commandf(w, "/fill %d 63 %d %d 64 %d air", x, z, x, z);
+	commandf(w, "/tp %d.5 63 %d.5", x, z);
+	BOT_WAIT(b, bot_block(b, x, 63, z) == 0);
+	bot_pump(b, 1000);
+	commandf(w, "/summon cinder_colossus %d.5 65 %d.5", x + 5, z);
+	/* (its embers burn for less: the blow is the one that takes ten and more) */
+	before = b->health;
+	for (i = 0; i < 1200 && most < 10.0; i++)
+	{
+		bot_pump(b, 25);
+		most = MAX(most, before - b->health);
+		before = b->health;
+	}
+	g_assert_cmpfloat(most, >=, 10.0);
+}
+
 static void
 test_no_breaking(
 	World         *w,
@@ -436,6 +516,8 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/zombies/kinds", World, NULL, zombie_setup, test_kinds, teardown);
 	g_test_add("/zombies/breaking", World, NULL, zombie_setup, test_breaking, teardown);
+	g_test_add("/zombies/walls-hold", World, NULL, plain_setup, test_walls_hold, teardown);
+	g_test_add("/zombies/giant-reaches", World, NULL, plain_setup, test_giant_reaches, teardown);
 	g_test_add("/zombies/no-breaking", World, NULL, plain_setup, test_no_breaking, teardown);
 	g_test_add("/zombies/infection", World, NULL, zombie_setup, test_infection, teardown);
 	g_test_add("/zombies/horde", World, NULL, zombie_setup, test_horde, teardown);

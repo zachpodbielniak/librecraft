@@ -448,7 +448,10 @@ craft_mob_real_tick(
 			gdouble d = sqrt(dx * dx + dz * dz);
 			/* a big mob (0.44) stands off at its own reach rather than walk into its target */
 			gdouble reach = (klass->reach > 0.0) ? klass->reach : ATTACK_REACH;
+			gdouble half;
+			gdouble tall;
 
+			craft_entity_get_size(entity, &half, &tall);
 			if (d > 0.01)
 			{
 				/* (0.97) face to face, not in the same place */
@@ -459,7 +462,7 @@ craft_mob_real_tick(
 				craft_entity_set_yaw(entity, atan2(-dx, -dz) * 180.0 / G_PI);
 			}
 			if (d < reach && fabs(dy) < MAX(2.0, reach * 0.8) && p->attack_cooldown == 0 &&
-			    !craft_entity_tick_walled(ctx, pos, target))
+			    craft_entity_tick_can_strike(ctx, pos, tall, target))
 			{
 				/* its own kind of hit (0.41): a spider's bite pierces, a wraith burns */
 				craft_entity_tick_hurt_player_typed(ctx, player,

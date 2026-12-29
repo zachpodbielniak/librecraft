@@ -17,7 +17,7 @@
 static void
 test_decide(void)
 {
-	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
+	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
 	CraftBrainSense s = calm;
 
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_ROAM);
@@ -34,12 +34,27 @@ test_decide(void)
 	s = calm;
 	s.step = CRAFT_BRAIN_STEP_CRAFT;
 	s.understood = TRUE;
-	s.food = 5.0;
+	/* (in good time: at 12, and an animal it passes at any time) */
+	s.food = 12.5;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.game = TRUE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIND_FOOD);
+	s.game = FALSE;
+	s.food = 12.0;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIND_FOOD);
 	s.food_rests = TRUE;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
 	s.meal = TRUE;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_EAT);
+	/* (hurt, it eats up to 18: under that nothing heals; at 14 it stayed so) */
+	s.food = 15.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.health = 14.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_EAT);
+	s.food = 18.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.health = 20.0;
+	s.food = 12.0;
 	/* what it lost comes before the guide; the night before both, a meal before the night */
 	s.lost = TRUE;
 	s.meal = FALSE;
@@ -223,6 +238,258 @@ test_input(void)
 	craft_input_set_controlled(FALSE);
 }
 
+/* a job that never ends by itself */
+static CraftJobState
+step_on(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	(void)self;
+	(void)job;
+	(void)dt;
+	return CRAFT_JOB_GOES_ON;
+}
+
+/* work is put down when something hurts whoever does it, and hunger is no such
+ * thing: it broke off the climb that led to something to eat */
+static void
+test_hurt(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	CraftControl *control = craft_control_new(client);
+	guint i;
+
+	client->health = 20.0;
+	client->food = 0.0;
+	craft_control_begin(control, "surface", NULL, step_on, 1000.0);
+	for (i = 0; i < 19; i++)
+	{
+		client->health -= 1.0;
+		craft_control_frame(control, 0.05);
+		g_assert_nonnull(control->job);
+	}
+	/* (but it is told: the answer goes by what it began with) */
+	g_assert_cmpfloat(control->job->health, ==, 20.0);
+	g_assert_cmpfloat(control->job->hunger, ==, 19.0);
+	/* a bite is one, hungry or not */
+	client->health = 20.0;
+	craft_control_begin(control, "surface", NULL, step_on, 1000.0);
+	client->health = 14.0;
+	craft_control_frame(control, 0.05);
+	g_assert_null(control->job);
+	/* and so is what comes a point at a time to somebody who has eaten: fire, bad air */
+	client->health = 20.0;
+	client->food = 10.0;
+	craft_control_begin(control, "surface", NULL, step_on, 1000.0);
+	for (i = 0; i < 5; i++)
+	{
+		client->health -= 1.0;
+		craft_control_frame(control, 0.05);
+	}
+	g_assert_null(control->job);
+	craft_control_free(control);
+}
+
+static void
+fill(
+	LrgVoxelWorld *w,
+	guint16        id,
+	gint           x0,
+	gint           y0,
+	gint           z0,
+	gint           x1,
+	gint           y1,
+	gint           z1
+){
+	gint x;
+	gint y;
+	gint z;
+
+	for (x = x0; x <= x1; x++)
+		for (y = y0; y <= y1; y++)
+			for (z = z0; z <= z1; z++)
+				lrg_voxel_world_set_voxel(w, x, y, z, id);
+}
+
+/* where a hole for the night can be dug, and which stair is out soonest
+ * (0.98: it began holes on beaches and over caves and walked off again, and
+ * dug its way up into the mountain) */
+static void
+test_ground(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	g_autoptr(LrgVoxelWorld) w = lrg_voxel_world_new();
+	g_autoptr(GError) error = NULL;
+	guint16 stone;
+	guint16 grass;
+	gint x;
+	gint z;
+
+	if (client->registry == NULL)
+		client->registry = craft_blocks_load(NULL, &error);
+	g_assert_no_error(error);
+	stone = lrg_voxel_block_registry_lookup(client->registry, "stone");
+	grass = lrg_voxel_block_registry_lookup(client->registry, "grass");
+	g_object_set(w, "registry", client->registry, NULL);
+	for (x = -3; x <= 3; x++)
+		for (z = -3; z <= 3; z++)
+		{
+			lrg_voxel_world_ensure_chunk(w, x, 0, z);
+			lrg_voxel_world_ensure_chunk(w, x, 1, z);
+		}
+	fill(w, stone, -40, 0, -40, 40, 8, 40);
+	fill(w, grass, -40, 9, -40, 40, 9, 40);
+	client->world = w;
+	client->min_y = 0;
+	client->max_y = 63;
+
+	g_assert_true(craft_brain_sound_ground(client, 0, 10, 0));
+	/* not in the ground, and not in the air */
+	g_assert_false(craft_brain_sound_ground(client, 0, 9, 0));
+	g_assert_false(craft_brain_sound_ground(client, 0, 11, 0));
+	/* water beside the hole */
+	lrg_voxel_world_set_voxel(w, 5, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "water"));
+	g_assert_false(craft_brain_sound_ground(client, 4, 10, 0));
+	g_assert_true(craft_brain_sound_ground(client, 3, 10, 0));
+	/* a cave under it */
+	fill(w, LRG_VOXEL_AIR, 10, 6, 0, 10, 6, 0);
+	g_assert_false(craft_brain_sound_ground(client, 10, 10, 0));
+	/* somebody's floor */
+	lrg_voxel_world_set_voxel(w, -8, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "oak_planks"));
+	g_assert_false(craft_brain_sound_ground(client, -8, 10, 0));
+	/* a roof, but not a tree */
+	lrg_voxel_world_set_voxel(w, -14, 14, 0, stone);
+	g_assert_false(craft_brain_sound_ground(client, -14, 10, 0));
+	lrg_voxel_world_set_voxel(w, -14, 14, 0, lrg_voxel_block_registry_lookup(client->registry, "oak_leaves"));
+	g_assert_true(craft_brain_sound_ground(client, -14, 10, 0));
+
+	/* in a hillside: high rock over all but the west, where it is open soon */
+	fill(w, stone, -40, 10, -40, 40, 30, 40);
+	fill(w, LRG_VOXEL_AIR, -40, 10, -40, -4, 30, 40);
+	client->pos[0] = 0.5;
+	client->pos[1] = 10.0;
+	client->pos[2] = 0.5;
+	fill(w, LRG_VOXEL_AIR, 0, 10, 0, 0, 11, 0);
+	g_assert_cmpuint(craft_control_best_stair(client), ==, 2);
+	/* and to the north, when that side is a lake */
+	fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), -40, 10, -40, -1, 30, 40);
+	fill(w, LRG_VOXEL_AIR, 0, 10, -40, 0, 30, -5);
+	g_assert_cmpuint(craft_control_best_stair(client), ==, 3);
+	client->world = NULL;
+}
+
+/* where a thing can be put down, and a way that only seems to lead nearer
+ * (0.98: "no free ground" in every meadow, and a walk over the land that ended
+ * at the bottom of a mine) */
+static void
+test_ways(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	g_autoptr(LrgVoxelWorld) w = lrg_voxel_world_new();
+	g_autoptr(GError) error = NULL;
+	CraftControl *control = craft_control_new(client);
+	CraftWalk walk;
+	guint16 stone;
+	gint cell[3];
+	gint x;
+	gint z;
+
+	if (client->registry == NULL)
+		client->registry = craft_blocks_load(NULL, &error);
+	g_assert_no_error(error);
+	stone = lrg_voxel_block_registry_lookup(client->registry, "stone");
+	g_object_set(w, "registry", client->registry, NULL);
+	for (x = -3; x <= 3; x++)
+		for (z = -3; z <= 3; z++)
+		{
+			lrg_voxel_world_ensure_chunk(w, x, 0, z);
+			lrg_voxel_world_ensure_chunk(w, x, 1, z);
+		}
+	fill(w, stone, -40, 0, -40, 40, 29, 40);
+	client->world = w;
+	client->min_y = 0;
+	client->max_y = 63;
+	client->pos[0] = 0.5;
+	client->pos[1] = 30.0;
+	client->pos[2] = 0.5;
+
+	/* 1. bare ground, a meadow, one bare place in it, and a lake */
+	g_assert_true(craft_control_free_spot(client, 1, cell));
+	fill(w, lrg_voxel_block_registry_lookup(client->registry, "tall_grass"), -6, 30, -6, 6, 30, 6);
+	g_assert_true(craft_control_free_spot(client, 1, cell));
+	g_assert_cmpint(cell[1], ==, 30);
+	lrg_voxel_world_set_voxel(w, 2, 30, 0, LRG_VOXEL_AIR);
+	g_assert_true(craft_control_free_spot(client, 1, cell));
+	g_assert_cmpint(cell[0], ==, 2);
+	g_assert_cmpint(cell[2], ==, 0);
+	fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), -6, 30, -6, 6, 30, 6);
+	g_assert_false(craft_control_free_spot(client, 1, cell));
+	fill(w, LRG_VOXEL_AIR, -6, 30, -6, 6, 30, 6);
+
+	/* a bed is two long: in a small room its foot goes where its head has room
+	 * as well, and in a cupboard nowhere */
+	{
+		guint16 bed = lrg_voxel_block_registry_lookup(client->registry, "bed");
+		guint nth = 0;
+
+		if (client->parts == NULL)
+			client->parts = craft_parts_new(client->registry);
+		fill(w, stone, -3, 30, -3, 3, 33, 3);
+		fill(w, LRG_VOXEL_AIR, -2, 30, -2, 2, 33, 2);
+		g_assert_true(craft_control_room_for(client, LRG_VOXEL_AIR, &nth, cell));
+		g_assert_cmpuint(nth, ==, 1);
+		g_assert_true(ABS(cell[0]) == 2 || ABS(cell[2]) == 2);
+		nth = 0;
+		g_assert_true(craft_control_room_for(client, bed, &nth, cell));
+		g_assert_cmpuint(nth, >, 1);
+		g_assert_true(ABS(cell[0]) < 2 && ABS(cell[2]) < 2);
+		fill(w, stone, -3, 30, -3, 3, 33, 3);
+		fill(w, LRG_VOXEL_AIR, -1, 30, -1, 1, 33, 1);
+		nth = 0;
+		g_assert_true(craft_control_room_for(client, LRG_VOXEL_AIR, &nth, cell));
+		nth = 0;
+		g_assert_false(craft_control_room_for(client, bed, &nth, cell));
+	}
+	fill(w, LRG_VOXEL_AIR, -6, 30, -6, 6, 33, 6);
+
+	/* 2. on a rock with walls round it, and a stair down through the rock
+	 * towards where it is to go: that is no way there */
+	fill(w, stone, -4, 30, -4, 4, 36, 4);
+	fill(w, LRG_VOXEL_AIR, -3, 30, -3, 3, 36, 3);
+	for (x = 3; x <= 23; x++)
+		fill(w, LRG_VOXEL_AIR, x, 32 - x, 0, x, 35 - x, 0);
+	craft_control_walk_to(&walk, 34.5, 0.0, 0.5, 2.0);
+	walk.level = TRUE;
+	if (craft_control_walk_plan(control, &walk))
+	{
+		const gint *last = &g_array_index(walk.path, gint, walk.path->len - 3);
+
+		g_assert_true(walk.partial);
+		g_assert_cmpint(last[1], >=, 30 - 14);
+	}
+	/* nor by stages, from halfway down */
+	client->pos[0] = 12.5;
+	client->pos[1] = 20.0;
+	g_assert_false(craft_control_walk_plan(control, &walk));
+	/* down a hill in the open is a good way, however far */
+	craft_control_walk_clear(&walk);
+	for (x = 3; x <= 23; x++)
+		fill(w, LRG_VOXEL_AIR, x, 32 - x, -1, x, 40, 1);
+	client->pos[0] = 0.5;
+	client->pos[1] = 30.0;
+	craft_control_walk_to(&walk, 34.5, 0.0, 0.5, 2.0);
+	walk.level = TRUE;
+	g_assert_true(craft_control_walk_plan(control, &walk));
+	g_assert_cmpint(g_array_index(walk.path, gint, walk.path->len - 3), >=, 22);
+	craft_control_walk_clear(&walk);
+	client->world = NULL;
+	craft_control_free(control);
+}
+
 static void
 test_tools(void)
 {
@@ -314,6 +581,9 @@ main(
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);
 	g_test_add_func("/client/control/tools", test_tools);
+	g_test_add_func("/client/control/hurt", test_hurt);
+	g_test_add_func("/client/control/ground", test_ground);
+	g_test_add_func("/client/control/ways", test_ways);
 	g_test_add_func("/client/control/pretty", test_pretty);
 	return g_test_run();
 }

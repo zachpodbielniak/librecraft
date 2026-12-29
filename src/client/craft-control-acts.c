@@ -1859,7 +1859,9 @@ step_use(
  * shows:
  *
  * Which part of somebody can be hit from here: the middle, the head over a
- * wall or the legs under a table.  FALSE: all of them is behind something.
+ * wall or the legs under a table, or a shoulder round a corner (0.98: a zombie
+ * that showed only that bit, and was never hit back).  FALSE: all of them is
+ * behind something.
  */
 static gboolean
 shows(
@@ -1870,18 +1872,23 @@ shows(
 	static const gdouble parts[] = { 0.6, 0.9, 0.25 };
 	gdouble half;
 	gdouble height;
+	gdouble flat;
 	guint i;
 
 	craft_client_creature_size(e->kind, &half, &height);
-	for (i = 0; i < G_N_ELEMENTS(parts); i++)
+	flat = MAX(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 0.01);
+	for (i = 0; i < 3 * G_N_ELEMENTS(parts); i++)
 	{
-		gdouble to[3] = { e->pos[0], e->pos[1] + MAX(height, 0.6) * parts[i], e->pos[2] };
+		/* the middle line first, then a little within either side of them */
+		gdouble aside = ((i < 3) ? 0.0 : (i < 6) ? 0.75 : -0.75) * half;
+		gdouble to[3] = { e->pos[0] - (e->pos[2] - c->pos[2]) / flat * aside, e->pos[1] + MAX(height, 0.6) * parts[i % 3],
+		                  e->pos[2] + (e->pos[0] - c->pos[0]) / flat * aside };
 		gdouble d[3] = { to[0] - c->pos[0], to[1] - (c->pos[1] + EYE), to[2] - c->pos[2] };
 		gdouble far_ = MAX(sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), 0.01);
 		LrgVoxelRayHit hit;
 
 		if (lrg_voxel_world_raycast(c->world, LRG_VOXEL_RAY_COLLIDABLE, c->pos[0], c->pos[1] + EYE, c->pos[2],
-		                            d[0] / far_, d[1] / far_, d[2] / far_, far_, &hit) && hit.distance < far_ - half)
+		                            d[0] / far_, d[1] / far_, d[2] / far_, far_, &hit) && hit.distance < far_ - ((i < 3) ? half : 0.3 * half))
 			continue;
 		memcpy(at, to, sizeof(to));
 		return TRUE;
@@ -4093,8 +4100,23 @@ on_click(
 	else if (item != NULL)
 	{
 		const GArray *slots = craft_input_slots();
+		const gboolean own = lrg_command_call_get_boolean(call, "own", FALSE);
 
-		for (i = 0; slots != NULL && i < slots->len && x < 0; i++)
+		/* (one's own things are drawn below what is in the box: the lowest of
+		 * them.  Five ingots were taken back out of a desk by the click that was
+		 * to put the other three in, 0.98) */
+		for (i = 0; own && slots != NULL && i < slots->len; i++)
+		{
+			const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+			const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
+
+			if (def != NULL && g_strcmp0(def->name, item) == 0 && s->y + s->size / 2 > y)
+			{
+				x = s->x + s->size / 2;
+				y = s->y + s->size / 2;
+			}
+		}
+		for (i = 0; !own && slots != NULL && i < slots->len && x < 0; i++)
 		{
 			const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
 			const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
@@ -4278,6 +4300,7 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "click", "Clicks in a window or a menu: on words it shows, on a stack, or at a place (see screen).", late, on_click);
 	lrg_command_add_param_full(c, "text", string, may, "words the screen shows");
 	lrg_command_add_param_full(c, "item", string, may, "or a stack of this item");
+	lrg_command_add_param_full(c, "own", LRG_COMMAND_PARAM_BOOLEAN, may, "of what one carries, not of what lies in the box that is open");
 	lrg_command_add_param_full(c, "nth", LRG_COMMAND_PARAM_INT, may, "which of several (1)");
 	lrg_command_add_param_full(c, "x", number, may, "or pixels from the left");
 	lrg_command_add_param_full(c, "y", number, may, "and from the top");

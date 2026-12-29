@@ -56,6 +56,7 @@ $ librecraftctl brain lines=4
 | loot | "No room" was said | throws away what it carries too much of |
 | step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
 | step | something is made by a machine (240 V) | sets one up, puts in what it takes, wires a generator to it when its window says it has no power, waits, and takes out what it made |
+| step | a desk holds part of what the research takes | gathers only what is missing, and goes back to that desk with it (0.98) |
 | step | the desk was given more than it used | takes the rest back out once the research is done |
 | step | it leaves a bench or a furnace it put down, for a mine or for anything more than eight blocks away | takes it along; one that stands in a house is somebody's and stays |
 | step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |

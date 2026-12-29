@@ -23,7 +23,7 @@ Lets the game play itself (do=start), stops it (do=stop), or says what it does; 
 
 * click
 #+begin_example
-click [text] [item] [nth] [x] [y] [button] [shift] [times]
+click [text] [item] [own] [nth] [x] [y] [button] [shift] [times]
 #+end_example
 Clicks in a window or a menu: on words it shows, on a stack, or at a place (see screen).
 
@@ -31,6 +31,7 @@ Clicks in a window or a menu: on words it shows, on a stack, or at a place (see 
 |----------+------+---------|
 | =text= | string | words the screen shows |
 | =item= | string | or a stack of this item |
+| =own= | boolean | of what one carries, not of what lies in the box that is open |
 | =nth= | int | which of several (1) |
 | =x= | number | or pixels from the left |
 | =y= | number | and from the top |

@@ -84,6 +84,9 @@ struct _CraftBrain
 	gboolean         leftover;    /* a whole stack went into the desk, and only some of it is used */
 	gboolean         emptying;    /* it opened the desk to take that back */
 	guint            taken;       /* clicks spent on that */
+	gint             fed_node;    /* the node whose samples lie in a desk, not all of them yet: -1 none (0.98) */
+	guint            fed[8];      /* so many of each */
+	gint             fed_desk[3]; /* in this desk */
 	guint            dark_for;    /* the node the desk stood still for */
 	gint             gate[3];     /* the lowest corner of the portal frame it raises */
 	gboolean         gate_set;
@@ -514,6 +517,11 @@ on_completed(
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
 		b->slow = 0;
+	/* (each pickaxe has its own goes: they were counted over a whole life, and
+	 * from the third on it scratched its way up by hand with the makings of one
+	 * in the bag, two minutes each time, 0.98) */
+	if (ok && b->key != NULL && g_str_has_prefix(b->key, "make ") && g_str_has_suffix(b->key, "_pickaxe"))
+		b->climb_kit = 0;
 	if (ok)
 		b->done++;
 	else
@@ -1308,11 +1316,29 @@ mine_towards(
 ){
 	CraftClient *c = b->control->client;
 	GPtrArray *ways = craft_recipe_index_making(c->recipe_index, item);
+	gboolean open = FALSE;
 	guint i;
 	guint k;
 
 	if (c->grid_on || resting(b, "mine") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
+	/* (some of it comes of blocks that lie in no layer, like a seep of oil: it is
+	 * looked for up here.  It dug to y -27 after oil shale, and starved, 0.98) */
+	for (i = 0; ways != NULL && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+
+		if (e->kind == CRAFT_RECIPE_KIND_DROP && e->inputs->len > 0)
+		{
+			GPtrArray *found = craft_recipe_index_making(c->recipe_index, ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name);
+			gboolean layer = FALSE;
+
+			for (k = 0; found != NULL && k < found->len; k++)
+				layer |= ((const CraftRecipeEntry *)g_ptr_array_index(found, k))->kind == CRAFT_RECIPE_KIND_FOUND &&
+				         g_str_has_prefix(((const CraftRecipeEntry *)g_ptr_array_index(found, k))->note, "overworld: y ");
+			open |= !layer;
+		}
+	}
 	for (i = 0; ways != NULL && i < ways->len; i++)
 	{
 		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
@@ -1334,6 +1360,8 @@ mine_towards(
 			JsonObject *o;
 
 			if (f->kind != CRAFT_RECIPE_KIND_FOUND || sscanf(f->note, "overworld: y %d to %d", &low, &high) != 2)
+				continue;
+			if (open && high < (gint)floor(c->pos[1]) - 60)
 				continue;
 			if (id == LRG_VOXEL_AIR)
 				return FALSE;
@@ -2885,6 +2913,7 @@ work_window(
 			JsonObject *o = with_string("item", name);
 
 			json_object_set_boolean_member(o, "shift", TRUE);
+			json_object_set_boolean_member(o, "own", TRUE);
 			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 			return TRUE;
 		}
@@ -3015,6 +3044,8 @@ study(
 ){
 	CraftClient *c = b->control->client;
 	const CraftResearchNode *n = to_study(c, title);
+	gboolean fed;
+	gdouble away = 0.0;
 	gint cell[3];
 	guint i;
 
@@ -3071,13 +3102,38 @@ study(
 	/* (whatever is in the way of the power: not the samples a second time) */
 	if (b->dark)
 		return FALSE;
+	/* (what lies in a desk that is gone, or that no way leads to, is lost) */
+	fed = b->fed_node == (gint)n->index;
+	if (fed)
+	{
+		away = hypot(hypot(b->fed_desk[0] - c->pos[0], b->fed_desk[2] - c->pos[2]), b->fed_desk[1] - c->pos[1]);
+		if (resting(b, "to the desk") || (away < 24.0 && !craft_control_nearest(b->control, "research_desk", 32, FALSE, cell)))
+		{
+			b->fed_node = -1;
+			fed = FALSE;
+		}
+	}
 	for (i = 0; i < n->n_samples; i++)
 	{
 		const gchar *name;
 		guint held = sample_held(c, &n->samples[i], &name);
+		guint in = (fed && i < G_N_ELEMENTS(b->fed)) ? MIN(b->fed[i], n->samples[i].count) : 0;
 
-		if (held < n->samples[i].count)
-			return obtain(b, rule, (n->samples[i].any != NULL) ? sample_tag(c, &n->samples[i]) : name, n->samples[i].count - (n->samples[i].any != NULL ? held : 0));
+		if (held + in < n->samples[i].count)
+			return obtain(b, rule, (n->samples[i].any != NULL) ? sample_tag(c, &n->samples[i]) : name,
+			              n->samples[i].count - in - (n->samples[i].any != NULL ? held : 0));
+	}
+	/* (the rest goes to where the first part is) */
+	if (fed && away > 28.0)
+	{
+		JsonObject *o = json_object_new();
+
+		json_object_set_double_member(o, "x", b->fed_desk[0]);
+		json_object_set_double_member(o, "z", b->fed_desk[2]);
+		json_object_set_double_member(o, "within", 4.0);
+		json_object_set_double_member(o, "seconds", 180.0);
+		act(b, rule, "to the desk", "walk", o);
+		return TRUE;
 	}
 	if (craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
 	{
@@ -3153,9 +3209,25 @@ at_the_desk(
 			b->put++;
 			o = with_string("item", name);
 			json_object_set_boolean_member(o, "shift", TRUE);
+			json_object_set_boolean_member(o, "own", TRUE);
 			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 			return TRUE;
 		}
+	}
+	/* what lies in it now, for when not all of it was carried (0.98: it put six
+	 * of eight ingots in, and went to mine another eight) */
+	b->fed_node = -1;
+	if (waits)
+	{
+		guint i;
+		guint k;
+
+		b->fed_node = b->study;
+		memcpy(b->fed_desk, b->desk, sizeof(b->fed_desk));
+		for (i = 0; i < n->n_samples && i < G_N_ELEMENTS(b->fed); i++)
+			for (b->fed[i] = 0, k = 0; k < c->container_size && k < 9; k++)
+				if (!craft_item_stack_is_empty(&c->container[k]) && craft_research_sample_takes(&n->samples[i], c->container[k].item))
+					b->fed[i] += c->container[k].count;
 	}
 	/* (what it says of its power, "not connected" or "no power": none) */
 	b->dark = dark;
@@ -3288,6 +3360,7 @@ forget_place(
 	CraftBrain *b
 ){
 	b->pool_known = FALSE;
+	b->fed_node = -1;
 	forget_trail(b);
 	b->homeward = FALSE;
 	b->pit = G_MININT;
@@ -3435,7 +3508,7 @@ climb(
 			if (++b->climb_kit > 6)
 			{
 				b->climb_kit = 0;
-				rest(b, "pickaxe to climb", RESTS);
+				rest(b, "pickaxe to climb", RESTS / 3);
 			}
 			else if (obtain(b, rule, "stone_pickaxe", 1))
 				return;
@@ -3604,7 +3677,8 @@ hunt(
 		const gdouble *p = &g_array_index(b->grounds, gdouble, i);
 		gdouble d = hypot(p[0] - c->pos[0], p[1] - c->pos[2]);
 
-		if (d < near)
+		/* (it stands there: a dozen walks of no length went to it, 0.98) */
+		if (d < near && d > 10.0)
 		{
 			near = d;
 			best = p;
@@ -4812,6 +4886,7 @@ craft_brain_frame(
 
 		b->stoking = FALSE;
 		json_object_set_boolean_member(o, "shift", TRUE);
+		json_object_set_boolean_member(o, "own", TRUE);
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 		return;
 	}
@@ -4834,6 +4909,7 @@ craft_brain_frame(
 			}
 		b->emptying = FALSE;
 		b->taken = 0;
+		b->fed_node = -1;
 	}
 	/* and a machine */
 	if ((b->work_phase == WORK_LOAD || b->work_phase == WORK_COLLECT) && s.window && g_strcmp0(c->container_kind, "processor") == 0 && work_window(b))
@@ -5186,6 +5262,7 @@ craft_brain_new(
 
 	b->control = control;
 	b->study = -1;
+	b->fed_node = -1;
 	b->hole = G_MININT;
 	b->cancellable = g_cancellable_new();
 	b->known = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, read_free);

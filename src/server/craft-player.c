@@ -2387,6 +2387,7 @@ use_prospector(
 	{
 		line = g_strdup_printf("Oil right below: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
 		                       craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
+		craft_guide_oil_found(self, s, r.center[0], r.center[2]);
 	}
 	else if (craft_oil_reservoir_nearest(self->level->seed, x, z, range, self->level->min_y, &r))
 	{
@@ -2394,6 +2395,7 @@ use_prospector(
 		gint dz = r.center[2] - z;
 		g_autofree gchar *way = compass_words(dx, dz);
 
+		craft_guide_oil_found(self, s, r.center[0], r.center[2]);
 		line = g_strdup_printf("Oil %d blocks %s: %s crude, %d blocks down, about %" G_GUINT64_FORMAT " buckets.",
 		                       (gint)sqrt((gdouble)dx * dx + (gdouble)dz * dz), way, craft_oil_grade_to_string(r.grade), (gint)floor(s->pos[1]) - r.center[1], r.volume / 1000);
 	}

@@ -169,6 +169,8 @@ gboolean    craft_control_room_for     (CraftClient   *c,
                                         guint         *nth,
                                         gint          *cell);
 void        craft_control_add_acts     (CraftControl  *self);
+gboolean    craft_control_drop_ahead   (CraftClient   *c,
+                                        const gdouble *goal);
 guint       craft_control_best_stair   (CraftClient   *c);
 gboolean    craft_control_dry_above    (CraftClient   *c,
                                         gint           x,

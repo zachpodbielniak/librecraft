@@ -686,6 +686,14 @@ setup(
 	           "  - id: two\n    title: Two\n    aside: true\n    steps:\n      - { id: b, title: Step B, text: X, goal: { break: [bedrock] } }\n"
 	           "  - id: three\n    title: Three\n    steps:\n      - { id: c, title: Step C, text: X, goal: { research: [research] } }\n"
 	           "      - { id: d, title: Step D, text: X, goal: { break: [bedrock] } }\n");
+	/* machines that have to run */
+	write_file(w->mods, "gmode/modes/guide-run.yaml", "extends: guide-test\nlabel: Guide run\ndescription: a guide\nguide: guide-run\n");
+	write_file(w->mods, "gmode/guides/guide-run.yaml",
+	           "chapters:\n"
+	           "  - id: power\n    title: Power\n    steps:\n"
+	           "      - { id: lamp, title: A lamp, text: X, goal: { run: [incandescent_lamp] } }\n"
+	           "      - { id: jack, title: Pump, text: X, goal: { run: [pumpjack] } }\n"
+	           "      - { id: end, title: The end, text: X, goal: { break: [bedrock] } }\n");
 	/* a world of cities, with the old trading villages between them */
 	write_file(w->mods, "gmode/modes/guide-city.yaml",
 	           "extends: guide-test\nlabel: Guide city\ndescription: a guide\nworld: { generator: city3 }\nguide: guide-city\n");
@@ -700,7 +708,7 @@ setup(
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
-	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : g_strcmp0(data, "aside") == 0 ? "guide-aside" : "guide-test", NULL);
+	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : g_strcmp0(data, "aside") == 0 ? "guide-aside" : g_strcmp0(data, "run") == 0 ? "guide-run" : "guide-test", NULL);
 	craft_config_set_string(w->config, "server.world.seed", g_strcmp0(data, "city") == 0 ? "12" : "5", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
@@ -1007,6 +1015,72 @@ test_aside(
 	BOT_WAIT(b, AT("Step B"));
 }
 
+/* fill: one block at @x, @y, @z, and the client has it */
+static void
+put_block(
+	World       *w,
+	gint         x,
+	gint         y,
+	gint         z,
+	const gchar *block
+){
+	g_autofree gchar *line = g_strdup_printf("/fill %d %d %d %d %d %d %s", x, y, z, x, y, z, block);
+
+	command(w, line);
+	BOT_WAIT(w->bot, bot_block(w->bot, x, y, z) == (gint)ITEM(block));
+}
+
+/* run (0.100): a machine that only stands there is not enough; the prospector's
+ * marker leads to the oil */
+static void
+test_run(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	CraftOilReservoir r;
+	gint x = w->x + 3;
+	gint z = w->z + 3;
+	const guint32 seed = 5;
+	g_autofree gchar *tp = NULL;
+
+	(void)data;
+	BOT_WAIT(b, AT("A lamp"));
+	/* a lamp in the dark */
+	put_block(w, x, 65, z, "incandescent_lamp");
+	put_block(w, x + 1, 65, z, "cable");
+	put_block(w, x + 2, 65, z, "combustion_generator");
+	bot_pump(b, 1500);
+	g_assert_true(AT("A lamp"));
+	{
+		g_autofree gchar *put = g_strdup_printf("/put %d 65 %d coal 8", x + 2, z);
+
+		command(w, put);
+	}
+	BOT_WAIT(b, AT("Pump"));
+	g_assert_false(b->guide_place);
+
+	/* a pumpjack with power, but no oil below: the step waits */
+	g_assert_false(craft_oil_reservoir_under(seed, x + 2, z + 2, -256, &r));
+	put_block(w, x + 2, 65, z + 1, "cable");
+	put_block(w, x + 2, 65, z + 2, "pumpjack");
+	bot_pump(b, 1500);
+	g_assert_true(AT("Pump"));
+
+	/* the prospector shows the way, on the screen as well */
+	g_assert_true(craft_oil_reservoir_nearest(seed, w->x, w->z, 1024, -256, &r));
+	tp = g_strdup_printf("/tp %d 65 %d", r.center[0] - 40, r.center[2]);
+	command(w, tp);
+	BOT_WAIT(b, bot_block(b, r.center[0] - 40, 64, r.center[2]) > 0);
+	command(w, "/give Hero prospector 1");
+	hold(w, "prospector");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0));
+	BOT_WAIT(b, b->guide_place);
+	g_assert_true(AT("Pump"));
+	g_assert_cmpfloat(fabs(b->guide_at[0] - (r.center[0] + 0.5)), <, 0.01);
+	g_assert_cmpfloat(fabs(b->guide_at[1] - (r.center[2] + 0.5)), <, 0.01);
+}
+
 /* no tech tree: its steps are passed over */
 static void
 test_no_research(
@@ -1244,6 +1318,7 @@ main(
 	g_test_add("/guide/slow-host", World, NULL, setup, test_slow_host, teardown);
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
 	g_test_add("/guide/aside", World, "aside", setup, test_aside, teardown);
+	g_test_add("/guide/run", World, "run", setup, test_run, teardown);
 	g_test_add("/guide/hamlet", World, "city", setup, test_hamlet, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);

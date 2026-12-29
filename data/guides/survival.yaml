@@ -133,27 +133,27 @@ chapters:
       - id: lamp
         title: Light a lamp
         text: "Incandescent lamps take glass, copper and iron. Put one against the wire and coal in the generator. No light? Use a multimeter on the wire: it says what is wrong."
-        goal: { place: [incandescent_lamp, led_lamp, floodlight] }
+        goal: { run: [incandescent_lamp, led_lamp, floodlight] }
 
   - id: oil
     title: Oil
     steps:
       - id: prospect
         title: Make a prospector
-        text: "Use it as you walk: it tells you where the nearest reservoir is, within 96 blocks."
+        text: "It finds the nearest reservoir within 96 blocks. Use it as you walk; for the pumpjack that comes next it sets a marker too."
         goal: { have: [prospector] }
       - id: pumpjack
-        title: Place a pumpjack
-        text: "Over the reservoir, with 3 kW from your generator. Crude is what you will spend everything on from here."
-        goal: { place: [pumpjack] }
+        title: Pump oil
+        text: "Use the prospector: the marker then leads to the oil. Place a pumpjack there, with a generator next to it, wire between them and coal in it. It has to pump: 3 kW, over the reservoir."
+        goal: { run: [pumpjack] }
       - id: tank
         title: Give the crude somewhere to go
         text: "Place a tank near the pumpjack: four iron ingots in the corners and four glass between them. Then join the two with pipe: three iron ingots in a row make eight."
         goal: { place: [tank] }
       - id: refinery
-        title: Place a refinery
-        text: "Pipe crude into it and give it 5 kW. With the pumpjack that is more than AC wire carries, and it would melt: use industrial cable, or a second generator. Press {use} on it with an empty canister to take fuel out."
-        goal: { place: [refinery] }
+        title: Run a refinery
+        text: "Pipe crude into a refinery and give it 5 kW. With the pumpjack that is more than AC wire carries, and it would melt: use industrial cable, or a second generator. Press {use} on it with an empty canister to take fuel out."
+        goal: { run: [refinery] }
 
   - id: computers
     title: Computers

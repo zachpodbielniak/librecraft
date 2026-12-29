@@ -444,6 +444,21 @@ test_ground(void)
 		fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), 0, 22, 0, 0, 22, 0);
 		g_assert_false(craft_control_dry_above(client, 0, 11, 0));
 		memset(client->inv, 0, sizeof client->inv);
+		/* (0.100) a river beside a shaft: not straight on into it, but along the
+		 * river, and out over a ledge one can climb down */
+		{
+			gdouble shaft[3] = { 2.5, 0.0, 0.5 };
+			gdouble along[3] = { 0.5, 11.0, 3.5 };
+
+			fill(w, lrg_voxel_block_registry_lookup(client->registry, "stone"), -4, 0, -4, 4, 10, 4);
+			fill(w, LRG_VOXEL_AIR, -4, 11, -4, 4, 26, 4);
+			fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), -2, 9, -4, 1, 11, 4);
+			fill(w, LRG_VOXEL_AIR, 2, 1, -4, 4, 11, 4);
+			g_assert_true(craft_control_drop_ahead(client, shaft));
+			g_assert_false(craft_control_drop_ahead(client, along));
+			fill(w, lrg_voxel_block_registry_lookup(client->registry, "stone"), 2, 1, -4, 4, 8, 4);
+			g_assert_false(craft_control_drop_ahead(client, shaft));
+		}
 	}
 	client->world = NULL;
 }
@@ -468,6 +483,8 @@ test_ways(void)
 	if (client->registry == NULL)
 		client->registry = craft_blocks_load(NULL, &error);
 	g_assert_no_error(error);
+	/* (setting a goal lets go of the way there was: with none it freed whatever lay on the stack) */
+	memset(&walk, 0, sizeof walk);
 	stone = lrg_voxel_block_registry_lookup(client->registry, "stone");
 	g_object_set(w, "registry", client->registry, NULL);
 	for (x = -3; x <= 3; x++)

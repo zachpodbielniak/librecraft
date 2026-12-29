@@ -11,6 +11,7 @@
 /* ── dropped items ───────────────────────────────────────────────────── */
 
 #define ITEM_DESPAWN_TICKS  (20 * 300)
+#define ITEM_OF_DEAD_TICKS  (CRAFT_LYING_DAYS * 24000)
 #define ITEM_PICKUP_DELAY   (10)
 
 struct _CraftItemEntity
@@ -84,7 +85,10 @@ craft_item_entity_tick(
 	if (ctx != NULL)
 		ride_belt(entity, ctx);
 	craft_entity_physics(entity, ctx, 24.0, 0.0);
-	if (craft_entity_get_age(entity) > ITEM_DESPAWN_TICKS)
+	/* (what somebody lost by dying waits its days with somebody near as well: who
+	 * came back to life close by and sat out the night, nine minutes, found
+	 * nothing of it in the morning, 0.100) */
+	if (craft_entity_get_age(entity) > ((CRAFT_ITEM_ENTITY(entity)->of_dead != 0) ? ITEM_OF_DEAD_TICKS : ITEM_DESPAWN_TICKS))
 		craft_entity_remove(entity);
 }
 

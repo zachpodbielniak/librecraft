@@ -597,6 +597,41 @@ test_death(
 	g_assert_cmpuint(b->teleports, >=, 1);
 }
 
+/* what somebody lost by dying waits longer than the five minutes of a thing
+ * dropped, with them close by all the while (0.100) */
+static void
+test_lost_waits(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = g_build_filename(w->dir, "lying.yaml", NULL);
+	g_autofree gchar *text = NULL;
+
+	(void)data;
+	bot_free(w->bot);
+	w->bot = NULL;
+	craft_server_stop(w->server, NULL);
+	g_object_unref(w->server);
+	/* both have lain there for longer than that; one is a dead player's */
+	text = g_strdup_printf("lying:\n  - [%d.5, 65.0, %d.5, 7000, 100000, cobblestone, 10, 0, 0, 1]\n"
+	                       "  - [%d.5, 65.0, %d.5, 7000, 100000, dirt, 3, 0, 0, 0]\n", w->x + 5, w->z, w->x - 5, w->z);
+	g_assert_true(g_file_set_contents(path, text, -1, NULL));
+
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	g_assert_true(craft_server_start(w->server, FALSE, &error));
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, bot_count_kind(w->bot, "item") >= 1);
+	bot_pump(w->bot, 1500);
+	g_assert_cmpuint(bot_count_kind(w->bot, "item"), ==, 1);
+	/* and it is the dead player's */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 5.5, 65.0, w->z + 0.5, 0.0, 0.0, TRUE));
+	BOT_WAIT(w->bot, bot_count(w->bot, ITEM("cobblestone")) == 10);
+	g_assert_cmpuint(bot_count(w->bot, ITEM("dirt")), ==, 0);
+}
+
 /* the inventory and health persist */
 static void
 test_persistence(
@@ -5414,6 +5449,7 @@ main(
 	g_test_add("/survival/mobs", World, NULL, world_setup, test_mobs, world_teardown);
 	g_test_add("/survival/peaceful", World, NULL, world_setup, test_peaceful, world_teardown);
 	g_test_add("/survival/death", World, NULL, world_setup, test_death, world_teardown);
+	g_test_add("/survival/lost-waits", World, NULL, world_setup, test_lost_waits, world_teardown);
 	g_test_add("/survival/persistence", World, NULL, world_setup, test_persistence, world_teardown);
 	g_test_add("/survival/creative-slots", World, NULL, world_setup, test_creative_slots, world_teardown);
 	g_test_add("/survival/tnt", World, NULL, world_setup, test_tnt, world_teardown);

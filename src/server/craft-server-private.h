@@ -325,6 +325,8 @@ struct _CraftSession
 	const CraftGuideStep *guide_near_step; /* (unowned) (nullable): the step all this is for, only compared */
 	guint             guide_been_n;
 	guint             guide_near_for;     /* looks they have been at the one it leads to */
+	gdouble           guide_oil[2];       /* x and z of what their prospector found last (0.100) */
+	gboolean          guide_has_oil;
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
 	/* cutscenes (0.89, craft-cutscenes.c) */
 	gboolean          watches;          /* their client plays them */
@@ -509,6 +511,10 @@ void           craft_guide_event             (CraftServer       *self,
                                               CraftGuideGoal     goal,
                                               const gchar       *name,
                                               guint              count);
+void           craft_guide_oil_found         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               z);
 void           craft_guide_event_item        (CraftServer       *self,
                                               CraftSession      *s,
                                               CraftGuideGoal     goal,

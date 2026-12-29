@@ -96,6 +96,7 @@ chapters:
 | =drive: [train, truck, ...]= | they drove it =count= blocks (0.97; =train= is any locomotive, the others names of =data/vehicles.yaml=) |
 | =fuel: [train, truck, ...]= | they put fuel in one (0.97) |
 | =cars: N= | they, or their party, have a train of N cars, engines counted (0.97) |
+| =run: [machines]= | =count= of them work within 32 blocks of the player: a lamp is lit, a pumpjack pumps, a refinery refines (0.100). One that only stands there, without power or without oil below, does not count. The marker of a step about a =pumpjack= leads to what the player's prospector found last |
 
 A step may also say =near: [lava_pool]= (an open one in volcanic country, looked for up to two thousand blocks away), =near: [oil_seep]= (0.99, the same for a seep on dry land: the step /Find bitumen/ has it, for a seep is a single black block; it leads to none higher than 64 blocks over the sea, and on after a minute and a half there, in case somebody dug it up already) or =near: [gas_station, garage]=, beside its goal (0.97): the marker then leads to the nearest building of one of these kinds, the names of =data/worldgen/city2.yaml='s blueprints, up to some four hundred blocks away. It is looked for a little further out every second. Who has been there for a bit over a minute with the step still open is led on to the next one. It does not go with =reach= or =meet=, which have a marker of their own.
 

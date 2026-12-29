@@ -9,7 +9,7 @@
  * game with things lying about.  Now it is parked like vehicles, animals and
  * bodies: its five minutes stand still until somebody is near again, and
  * lying.yaml keeps it over a restart.  What somebody lost by dying is kept
- * for KEEP_DAYS game days, everything else for one; and when there is too
+ * for KEEP_DAYS game days, with somebody near as well (0.100), everything else for one; and when there is too
  * much, what nobody died for goes first, so that no litter, dropped on
  * purpose or not, pushes out anybody's belongings.
  *

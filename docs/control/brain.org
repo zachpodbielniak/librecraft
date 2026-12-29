@@ -64,6 +64,9 @@ $ librecraftctl brain lines=4
 | step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |
 | step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers from the last place in the open; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
 | step | wants something that lies on the ground somewhere (bitumen of an oil seep) and sees none (0.99) | comes up if it is below, goes to the seep the guide's marker shows, and otherwise looks about. It does not mine for what else that could be made of: two dug for oil shale for three quarters of an hour |
+| step | wants a lamp alight (0.100) | sets it two blocks from the generator it has, a wire between them, coal in the generator |
+| step | wants oil pumped (0.100) | packs prospector, pumpjack, generator, wire and coal, uses the prospector, goes where the guide's marker leads, sets the pumpjack down there and wires it up |
+| step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
 | roam | four ways in a row led nowhere | digs a stair up and out, or by hand goes up on a pillar of its rubble |

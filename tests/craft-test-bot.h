@@ -131,6 +131,7 @@ typedef struct
 	guint            guide_number;
 	guint            guide_total;
 	gboolean         guide_place;
+	gdouble          guide_at[2];     /* and where its marker is, x and z */
 	guint            guide_cheers;    /* packets that said "just done" */
 	guint            party_packets;   /* PARTY packets (0.72); the last one: */
 	gboolean         party_in;
@@ -706,7 +707,8 @@ bot_pump(
 				g_free(b->guide_title);
 				g_free(b->guide_progress);
 				g_variant_get(body, "(ssssuuubddb)", &b->guide_chapter, &b->guide_title, NULL, &b->guide_progress,
-				              &b->guide_number, &b->guide_total, &b->guide_state, &cheer, NULL, NULL, &b->guide_place);
+				              &b->guide_number, &b->guide_total, &b->guide_state, &cheer, &b->guide_at[0],
+				              &b->guide_at[1], &b->guide_place);
 				b->guide_cheers += cheer ? 1 : 0;
 				b->guide_packets++;
 				break;

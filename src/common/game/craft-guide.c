@@ -32,7 +32,7 @@
 
 static const gchar *const goal_names[CRAFT_GUIDE_N_GOALS] = {
 	"have", "craft", "place", "break", "use", "consume", "wear", "secure", "kill", "meet", "reach", "research", "nights",
-	"drive", "fuel", "cars"
+	"drive", "fuel", "cars", "run"
 };
 
 static void

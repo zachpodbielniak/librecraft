@@ -132,6 +132,10 @@ struct _CraftBrain
 	GHashTable      *wrong;       /* (owned) (element-type utf8): what the step was taken for and does not want */
 	gchar           *wrong_for;   /* (owned) (nullable): that step */
 	guint            uses;        /* how often what the step names was used, and it still waits */
+	gint             well[3];     /* where the pumpjack it set up stands (0.100) */
+	gboolean         has_well;
+	guint            rig_tries;   /* legs back to it in a row */
+	gdouble          no_site[2];  /* a marker with nowhere to stand one: a lake, a cliff */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
@@ -2904,9 +2908,11 @@ wire_up(
 		return FALSE;
 	}
 	b->wire_side = (guint)best;
-	/* the generator first, unless there is nothing under it to put it on: then
-	 * against the wire */
-	order = blocked(c, at[0] + side[best][0] * 2, at[1] - 1, at[2] + side[best][1] * 2) ? 0 : 1;
+	/* the wire first (0.100): between two machines that stood already no side was
+	 * to be seen to put it against.  Where there is no ground for it, the
+	 * generator, and the wire against that */
+	order = blocked(c, at[0] + side[best][0], at[1] - 1, at[2] + side[best][1]) ||
+	        !blocked(c, at[0] + side[best][0] * 2, at[1] - 1, at[2] + side[best][1] * 2) ? 1 : 0;
 	for (k = 0; k < 2; k++)
 	{
 		gint part_at = (k == order) ? 2 : 1;
@@ -2943,6 +2949,432 @@ wire_up(
 	far[1] = at[1];
 	far[2] = at[2] + side[best][1] * 2;
 	return stoke(b, rule, far);
+}
+
+/* ── oil ─────────────────────────────────────────────────────────────── */
+
+static void roam (CraftBrain *b, CraftBrainRule rule);
+static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
+static gboolean deep_down (CraftClient *c);
+
+/* the four sides of a machine */
+static const gint beside[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+
+/* one act towards having all of @parts (name, count, ... NULL) with it: what is
+ * built at the well is brought there, not dug for beside it */
+static gboolean
+packs(
+	CraftBrain         *b,
+	CraftBrainRule      rule,
+	const gchar *const *parts,
+	const gint         *counts
+){
+	guint i;
+
+	for (i = 0; parts[i] != NULL; i++)
+	{
+		gint have = craft_control_count(b->control, parts[i]);
+
+		if (have >= counts[i])
+			continue;
+		b->lacks = parts[i];
+		if (strcmp(parts[i], "coal") == 0 && (dig_for(b, rule, "firing", "coal", 4) || mine_towards(b, rule, "coal")))
+			return TRUE;
+		if (!obtain(b, rule, parts[i], (guint)(counts[i])))
+		{
+			/* (nothing of it here: elsewhere) */
+			rest(b, "step", RESTS / 9);
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+		}
+		return TRUE;
+	}
+	b->lacks = NULL;
+	return FALSE;
+}
+
+/* a while, for what was just set going */
+static void
+waits(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	JsonObject *o = json_object_new();
+
+	json_object_set_double_member(o, "seconds", 5.0);
+	act(b, rule, NULL, "wait", o);
+}
+
+/* walks to a block it knows of, as near as @within; FALSE when it is there */
+static gboolean
+walks_to(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	gdouble         x,
+	gdouble         z,
+	gdouble         within
+){
+	CraftClient *c = b->control->client;
+	gdouble d = hypot(x - c->pos[0], z - c->pos[2]);
+	JsonObject *o;
+
+	if (d <= within + 1.0)
+		return FALSE;
+	/* (out of the mine first: from down there it dug the whole way through the
+	 * rock, and was not there after two goes) */
+	if (d > 12.0 && (deep_down(c) || under_ground(c)) && !resting(b, "surface"))
+	{
+		climb(b, rule, "surface");
+		return TRUE;
+	}
+	o = json_object_new();
+	json_object_set_double_member(o, "x", x);
+	json_object_set_double_member(o, "z", z);
+	json_object_set_double_member(o, "within", within);
+	json_object_set_double_member(o, "seconds", CLAMP(20.0 + d / 2.5, 45.0, 180.0));
+	json_object_set_boolean_member(o, "dig", TRUE);
+	act(b, rule, "to the well", "walk", o);
+	return TRUE;
+}
+
+/* whether @id is of a tree, or of a house: no ground for a machine */
+static gboolean
+grows_up(
+	CraftClient *c,
+	guint16      id
+){
+	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+	return name == NULL || strstr(name, "leaves") != NULL || strstr(name, "_log") != NULL || strstr(name, "planks") != NULL ||
+	       strstr(name, "roof") != NULL || strstr(name, "glass") != NULL || strcmp(name, "cactus") == 0;
+}
+
+/*
+ * level_site:
+ *
+ * Where a pumpjack goes at (@x, @z): on real ground, not in a tree top, with
+ * as many sides as can be had that have room for a machine two blocks on, for
+ * the generator, the tank and the refinery.  A reservoir is eight blocks across
+ * to every side at the least, so any place this near is over it.
+ *
+ * Returns: whether there is one with a side for the generator
+ */
+static gboolean
+level_site(
+	CraftBrain *b,
+	gdouble     x,
+	gdouble     z,
+	gint       *cell
+){
+	CraftClient *c = b->control->client;
+	/* (it may stand in a cave below, or on a cliff above) */
+	const gint high = (gint)floor(c->pos[1]) + 40;
+	const gint low = (gint)floor(c->pos[1]) - 24;
+	gdouble best = 0.0;
+	gint dx;
+	gint dz;
+
+	for (dz = -6; dz <= 6; dz++)
+		for (dx = -6; dx <= 6; dx++)
+		{
+			gint at[3] = { (gint)floor(x) + dx, 0, (gint)floor(z) + dz };
+			gdouble score;
+			guint i;
+
+			if (dx * dx + dz * dz > 40)
+				continue;
+			/* the ground there: the first solid thing from above that is of the land */
+			for (at[1] = high; at[1] > low; at[1]--)
+				if (blocked(c, at[0], at[1] - 1, at[2]) && !grows_up(c, lrg_voxel_world_get_voxel(c->world, at[0], at[1] - 1, at[2])))
+					break;
+			if (at[1] <= low)
+				continue;
+			score = 0.0;
+			for (i = 0; i < 5; i++)
+			{
+				/* (its own cell first, then the four sides) */
+				gint k;
+				gboolean fine = TRUE;
+
+				for (k = (i == 0) ? 0 : 1; k <= ((i == 0) ? 0 : 2) && fine; k++)
+				{
+					gint p[2] = { at[0] + (i > 0 ? beside[i - 1][0] * k : 0), at[2] + (i > 0 ? beside[i - 1][1] * k : 0) };
+					guint16 here = lrg_voxel_world_get_voxel(c->world, p[0], at[1], p[1]);
+
+					fine = (here == LRG_VOXEL_AIR || (of_the_land(c, here) && !blocked(c, p[0], at[1], p[1]))) &&
+					       !blocked(c, p[0], at[1] + 1, p[1]) && (k == 1 || blocked(c, p[0], at[1] - 1, p[1]));
+				}
+				if (i == 0 && !fine)
+					break;
+				score += (i > 0 && fine) ? 10.0 : 0.0;
+			}
+			/* (near the middle rather than at the edge) */
+			if (score > 0.0)
+				score -= hypot(dx, dz) * 0.5;
+			if (score > best)
+			{
+				best = score;
+				memcpy(cell, at, sizeof(at));
+			}
+		}
+	return best > 0.0;
+}
+
+/* takes up a generator that stands about, to set it where it is wanted; FALSE
+ * when there is none, or that was just tried */
+static gboolean
+takes_engine(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	const CraftItemDef *with = tool_for(b->control->client, "combustion_generator");
+	JsonObject *o;
+	gint cell[3];
+
+	if (craft_control_count(b->control, "combustion_generator") > 0 || resting(b, "take engine") ||
+	    !craft_control_nearest(b->control, "combustion_generator", 40, TRUE, cell))
+		return FALSE;
+	rest(b, "take engine", RESTS);
+	o = with_string("block", "combustion_generator");
+	json_object_set_int_member(o, "count", 1);
+	json_object_set_double_member(o, "seconds", 40.0);
+	if (with != NULL)
+		json_object_set_string_member(o, "with", with->name);
+	act(b, rule, NULL, "dig", o);
+	return TRUE;
+}
+
+/* @what at @cell; wire_up() begins afresh there */
+static void
+sets_at(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *key,
+	const gchar    *what,
+	const gint     *cell
+){
+	JsonObject *o = with_string("with", what);
+
+	json_object_set_double_member(o, "x", cell[0]);
+	json_object_set_double_member(o, "y", cell[1]);
+	json_object_set_double_member(o, "z", cell[2]);
+	b->bad_sides = 0;
+	g_hash_table_remove(b->rests, "stoke");
+	g_hash_table_remove(b->rests, "wire up");
+	act(b, rule, key, "place", o);
+}
+
+/*
+ * drill:
+ *
+ * One act towards a pumpjack that pumps (0.100): everything for it in the bag
+ * first, then the prospector, the way to where its marker leads, the pumpjack
+ * there, and power for it.
+ */
+static void
+drill(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	gboolean        there,
+	gdouble         x,
+	gdouble         z
+){
+	static const gchar *const parts[] = { "prospector", "pumpjack", "combustion_generator", "cable", "coal", NULL };
+	static const gint counts[] = { 1, 1, 1, 1, 2 };
+	CraftClient *c = b->control->client;
+	gint cell[3];
+
+	/* (nowhere to stand one there: as if nothing were known) */
+	if (there && x == b->no_site[0] && z == b->no_site[1])
+		there = FALSE;
+	/* 1. it stands: power is what it wants */
+	if (b->has_well && lrg_voxel_world_get_voxel(c->world, b->well[0], b->well[1], b->well[2]) == lrg_voxel_block_registry_lookup(c->registry, "pumpjack") &&
+	    craft_control_nearest(b->control, "pumpjack", 32, TRUE, cell))
+	{
+		if (!wire_up(b, rule, "pumpjack"))
+			waits(b, rule);
+		return;
+	}
+	/* 2. the generator that lit the lamp is as good as another */
+	if (takes_engine(b, rule))
+		return;
+	if (packs(b, rule, parts, counts))
+		return;
+	/* 3. where to */
+	if (!there)
+	{
+		JsonObject *o;
+
+		if (resting(b, "prospect"))
+		{
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+			return;
+		}
+		rest(b, "prospect", 20 * G_USEC_PER_SEC);
+		o = with_string("with", "prospector");
+		json_object_set_boolean_member(o, "up", TRUE);
+		act(b, rule, NULL, "use", o);
+		return;
+	}
+	/* (no way to there: from another side in a while) */
+	if (hypot(x - c->pos[0], z - c->pos[2]) > 5.0)
+	{
+		if (resting(b, "to the well") || !walks_to(b, rule, x, z, 3.0))
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+		return;
+	}
+	/* 4. and down with it */
+	if (!resting(b, "place well") && level_site(b, x, z, cell))
+	{
+		memcpy(b->well, cell, sizeof(b->well));
+		b->has_well = TRUE;
+		sets_at(b, rule, "place well", "pumpjack", cell);
+		return;
+	}
+	b->no_site[0] = x;
+	b->no_site[1] = z;
+	note(b, "no level ground over the oil at %.0f %.0f", x, z);
+	roam(b, CRAFT_BRAIN_RULE_ROAM);
+}
+
+/*
+ * pipe_up:
+ *
+ * One act towards @what two blocks from the pumpjack, with a pipe between
+ * (0.100): the tank, and the refinery, which gets power as well.
+ *
+ * Returns: whether there is a well to do that at
+ */
+static gboolean
+pipe_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *what
+){
+	static const gchar *const tank[] = { "tank", "pipe", NULL };
+	static const gchar *const plant[] = { "refinery", "pipe", "combustion_generator", "cable", "coal", NULL };
+	static const gint counts[] = { 1, 1, 1, 1, 2 };
+	CraftClient *c = b->control->client;
+	const gboolean refines = g_strcmp0(what, "refinery") == 0;
+	guint16 pipe = lrg_voxel_block_registry_lookup(c->registry, "pipe");
+	guint16 it = (what != NULL) ? lrg_voxel_block_registry_lookup(c->registry, what) : LRG_VOXEL_AIR;
+	guint i;
+	gint k;
+
+	if (what == NULL || !b->has_well || hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) > 600.0 || resting(b, "pipe up"))
+		return FALSE;
+	/* (something stood in the way of it: in a moment, and there; set down
+	 * anywhere else it is of no use) */
+	if (resting(b, "place pipes"))
+	{
+		waits(b, rule);
+		return TRUE;
+	}
+	/* it stands: what is left is its power */
+	for (i = 0; i < 4 && refines; i++)
+		if (lrg_voxel_world_get_voxel(c->world, b->well[0] + beside[i][0] * 2, b->well[1], b->well[2] + beside[i][1] * 2) == it)
+		{
+			if (!wire_up(b, rule, what))
+				waits(b, rule);
+			return TRUE;
+		}
+	if (packs(b, rule, refines ? plant : tank, counts))
+		return TRUE;
+	if (hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) > 6.0)
+	{
+		if (b->rig_tries++ > 8 || resting(b, "to the well") || !walks_to(b, rule, b->well[0] + 0.5, b->well[2] + 0.5, 3.0))
+		{
+			b->rig_tries = 0;
+			rest(b, "pipe up", RESTS);
+			return FALSE;
+		}
+		return TRUE;
+	}
+	b->rig_tries = 0;
+	/* a side with a pipe and nothing behind it, else one with room for both */
+	for (k = 0; k < 8; k++)
+	{
+		const gint *s = beside[k % 4];
+		gint one[3] = { b->well[0] + s[0], b->well[1], b->well[2] + s[1] };
+		gint two[3] = { b->well[0] + s[0] * 2, b->well[1], b->well[2] + s[1] * 2 };
+		guint16 a = lrg_voxel_world_get_voxel(c->world, one[0], one[1], one[2]);
+		guint16 z = lrg_voxel_world_get_voxel(c->world, two[0], two[1], two[2]);
+		const gint *at = (a == pipe) ? two : one;
+		JsonObject *o;
+
+		if ((k < 4) != (a == pipe) || (a != pipe && a != LRG_VOXEL_AIR && !of_the_land(c, a)) ||
+		    (z != LRG_VOXEL_AIR && !of_the_land(c, z)) || !blocked(c, two[0], two[1] - 1, two[2]))
+			continue;
+		/* (the ground is not level: what is in the way goes) */
+		o = (z != LRG_VOXEL_AIR || (a != pipe && a != LRG_VOXEL_AIR)) ? json_object_new() : with_string("with", (a == pipe) ? what : "pipe");
+		if (z != LRG_VOXEL_AIR)
+			at = two;
+		json_object_set_double_member(o, "x", at[0]);
+		json_object_set_double_member(o, "y", at[1]);
+		json_object_set_double_member(o, "z", at[2]);
+		if (z != LRG_VOXEL_AIR || (a != pipe && a != LRG_VOXEL_AIR))
+		{
+			json_object_set_double_member(o, "seconds", 30.0);
+			act(b, rule, "place pipes", "dig", o);
+		}
+		else
+		{
+			b->bad_sides = 0;
+			g_hash_table_remove(b->rests, "stoke");
+			g_hash_table_remove(b->rests, "wire up");
+			act(b, rule, "place pipes", "place", o);
+		}
+		return TRUE;
+	}
+	rest(b, "pipe up", RESTS);
+	return FALSE;
+}
+
+/*
+ * light_up:
+ *
+ * One act towards @lamp alight (0.100): on level ground, with the generator
+ * that stands about taken up and set beside it.  Where the generator stood
+ * first there was often no room left for a wire and a lamp in a row.
+ *
+ * Returns: whether it did one; else it is set down anywhere
+ */
+static gboolean
+light_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *lamp
+){
+	static const gchar *const parts[] = { "combustion_generator", "cable", "coal", NULL };
+	static const gint counts[] = { 1, 1, 2 };
+	CraftClient *c = b->control->client;
+	gint cell[3];
+
+	if (craft_control_nearest(b->control, lamp, 24, TRUE, cell))
+	{
+		if (wire_up(b, rule, lamp))
+			return TRUE;
+		/* (coal is in it: a moment.  Else no side of it will do: elsewhere) */
+		if (resting(b, "stoke") || resting(b, "take lamp"))
+			waits(b, rule);
+		else
+		{
+			JsonObject *o = with_string("block", lamp);
+
+			rest(b, "take lamp", RESTS);
+			json_object_set_int_member(o, "count", 1);
+			json_object_set_double_member(o, "seconds", 20.0);
+			act(b, rule, NULL, "dig", o);
+		}
+		return TRUE;
+	}
+	if (craft_control_count(b->control, lamp) == 0 || resting(b, "light up"))
+		return FALSE;
+	if (takes_engine(b, rule) || packs(b, rule, parts, counts))
+		return TRUE;
+	if (!level_site(b, c->pos[0], c->pos[2], cell))
+		return FALSE;
+	sets_at(b, rule, "light up", lamp, cell);
+	return TRUE;
 }
 
 /* ── the machines ────────────────────────────────────────────────────── */
@@ -4575,6 +5007,19 @@ follow(
 			return;
 		}
 	}
+	/* what has to run and not only stand there (0.100) */
+	if (t != NULL && b->read != NULL && !c->grid_on)
+	{
+		if (strcmp(t, "pumpjack") == 0 && strstr(b->read, "ump oil") != NULL)
+		{
+			drill(b, rule, there, x, z);
+			return;
+		}
+		if (pipe_up(b, rule, strstr(b->read, "Run a refinery") != NULL ? "refinery" : strcmp(t, "tank") == 0 ? "tank" : NULL))
+			return;
+		if (strstr(t, "_lamp") != NULL && b->step == CRAFT_BRAIN_STEP_PLACE && light_up(b, rule, t))
+			return;
+	}
 	/* (a step that speaks of pumps wants what is in them) */
 	if (b->read != NULL && strstr(b->read, "pump") != NULL && strstr(b->read, "canister") != NULL && at_the_pump(b, rule))
 		return;
@@ -5236,6 +5681,7 @@ craft_brain_frame(
 	switch (craft_brain_decide(&s))
 	{
 	case CRAFT_BRAIN_RULE_RESPAWN:
+		note(b, "it died: %s", c->died_of != NULL ? c->died_of : "nobody knows of what");
 		b->fetches = 0;
 		b->pit = G_MININT;
 		/* (0.98: the second before it had its things back; a day later in the same mine it

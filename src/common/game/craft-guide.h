@@ -34,6 +34,7 @@ G_BEGIN_DECLS
  * @CRAFT_GUIDE_GOAL_DRIVE: drive the vehicles (or `train`), blocks (0.97)
  * @CRAFT_GUIDE_GOAL_FUEL: put fuel in the vehicles (or `train`) (0.97)
  * @CRAFT_GUIDE_GOAL_CARS: have a train this long, cars (0.97)
+ * @CRAFT_GUIDE_GOAL_RUN: stand near the machines while they work (0.100)
  *
  * What finishes a step.
  */
@@ -55,6 +56,7 @@ typedef enum
 	CRAFT_GUIDE_GOAL_DRIVE,
 	CRAFT_GUIDE_GOAL_FUEL,
 	CRAFT_GUIDE_GOAL_CARS,
+	CRAFT_GUIDE_GOAL_RUN,
 	CRAFT_GUIDE_N_GOALS
 } CraftGuideGoal;
 

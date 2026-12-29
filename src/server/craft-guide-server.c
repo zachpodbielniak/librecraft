@@ -25,6 +25,7 @@
 #include <math.h>
 #include <string.h>
 
+#define RUN_NEAR (32.0)        /* blocks: a machine a `run` step is about has to work this near (0.100) */
 #define DONE       (G_MAXUINT)
 #define MAX_KEPT   (256)      /* steps a player's file may name */
 #define HAMLET      (28)      /* blocks from an old village's middle that are still in it */
@@ -277,6 +278,7 @@ finish(
 	s->guide_near_cell = 0;
 	s->guide_near_for = 0;
 	s->guide_been_n = 0;
+	s->guide_has_oil = FALSE;
 }
 
 /**
@@ -459,6 +461,70 @@ in_settlement(
 	        fabs(s->pos[0] - cx) <= half && fabs(s->pos[2] - cz) <= half) || hamlet(self, s, step, HAMLET, at);
 }
 
+/* running: how many of @step's machines work within RUN_NEAR blocks of @s (0.100):
+ * a pumpjack away from oil and power was as good as one that pumps */
+static guint
+running(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	if (s->region == NULL)
+		return 0;
+	g_hash_table_iter_init(&iter, s->region->block_entities);
+	while (n < step->count && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		CraftBlockEntity *be = v;
+		CraftBlockEntityClass *klass = CRAFT_BLOCK_ENTITY_GET_CLASS(be);
+		const gchar *what;
+		gint x;
+		gint y;
+		gint z;
+
+		if (klass->block_state == NULL)
+			continue;
+		craft_block_entity_get_position(be, &x, &y, &z);
+		if (fabs(x + 0.5 - s->pos[0]) > RUN_NEAR || fabs(y + 0.5 - s->pos[1]) > RUN_NEAR || fabs(z + 0.5 - s->pos[2]) > RUN_NEAR ||
+		    (klass->block_state(be) & CRAFT_MACHINE_STATE_RUNNING) == 0)
+			continue;
+		/* (by its block: every lamp and generator is of one kind of entity) */
+		what = lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(s->region->world, x, y, z));
+		if (what != NULL && g_strv_contains((const gchar *const *)step->names, what))
+			n++;
+	}
+	return n;
+}
+
+/**
+ * craft_guide_oil_found: (skip)
+ * @self: the server
+ * @s: a player whose prospector found oil (their region's thread)
+ * @x: where, block X
+ * @z: block Z
+ *
+ * The marker of a step about a running pumpjack leads there (0.100).
+ */
+void
+craft_guide_oil_found(
+	CraftServer  *self,
+	CraftSession *s,
+	gint          x,
+	gint          z
+){
+	const CraftGuideStep *step = (self->guide != NULL && s->guide_on) ? current(self, s) : NULL;
+
+	if (step == NULL || step->goal != CRAFT_GUIDE_GOAL_RUN || !g_strv_contains((const gchar *const *)step->names, "pumpjack"))
+		return;
+	s->guide_oil[0] = x + 0.5;
+	s->guide_oil[1] = z + 0.5;
+	s->guide_has_oil = TRUE;
+	s->guide_dirty = TRUE;
+}
+
 /* look: how far @s is with @step now, for the goals no event tells of */
 static guint
 look(
@@ -502,6 +568,8 @@ look(
 		return in_settlement(self, s, step) ? step->count : 0;
 	case CRAFT_GUIDE_GOAL_CARS:
 		return craft_railway_longest(self, s);
+	case CRAFT_GUIDE_GOAL_RUN:
+		return running(self, s, step);
 	default:
 		return progress_of(s, step);
 	}
@@ -801,6 +869,7 @@ craft_guide_send(
 	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
 	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET || step->near != NULL) &&
 	                 s->guide_has_place;
+	gboolean oil = step != NULL && step->goal == CRAFT_GUIDE_GOAL_RUN && s->guide_has_oil && g_strv_contains((const gchar *const *)step->names, "pumpjack");
 
 	s->guide_dirty = FALSE;
 	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)
@@ -809,7 +878,8 @@ craft_guide_send(
 	                                              step != NULL ? step->chapter_title : "", step != NULL ? step->title : "",
 	                                              step != NULL ? step->text : "", progress, step != NULL ? step->number : 0,
 	                                              step != NULL ? step->chapter_steps : 0, state, s->guide_cheer,
-	                                              where ? s->guide_place[0] : 0.0, where ? s->guide_place[2] : 0.0, where));
+	                                              oil ? s->guide_oil[0] : where ? s->guide_place[0] : 0.0,
+	                                              oil ? s->guide_oil[1] : where ? s->guide_place[2] : 0.0, where || oil));
 	s->guide_cheer = FALSE;
 	/* told that it is over, once */
 	if (state == 2)

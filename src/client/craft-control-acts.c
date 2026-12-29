@@ -552,6 +552,13 @@ craft_control_walk(
 			{
 				craft_control_look_at(c, w->goal);
 				c->pitch = 0.0;
+				/* (not over the edge: a river ran beside a shaft fifty blocks
+				 * deep, and it swam into it, twice, 0.100) */
+				if (craft_control_drop_ahead(c, w->goal))
+				{
+					*why = g_strdup_printf("no way there from %.0f %.0f %.0f: there is a drop", c->pos[0], c->pos[1], c->pos[2]);
+					return CRAFT_JOB_FAILED;
+				}
 				craft_control_action(c, CRAFT_KEY_FORWARD, 0.2);
 				if (c->swim_fluid != 0 || (w->replans % 3) == 0)
 					craft_control_action(c, CRAFT_KEY_JUMP, 0.2);
@@ -778,6 +785,31 @@ drops_off(
 			return !g_str_has_prefix(lrg_voxel_block_registry_get_name(c->registry, id), "water");
 	}
 	return TRUE;
+}
+
+/**
+ * craft_control_drop_ahead: (skip)
+ * @c: the client
+ * @goal: where to, straight on
+ *
+ * Returns: whether the next step or the one after it goes over an edge
+ */
+gboolean
+craft_control_drop_ahead(
+	CraftClient   *c,
+	const gdouble *goal
+){
+	gdouble dx = goal[0] - c->pos[0];
+	gdouble dz = goal[2] - c->pos[2];
+	gdouble d = hypot(dx, dz);
+	gdouble on;
+
+	if (d < 0.01)
+		return FALSE;
+	for (on = 0.7; on <= MIN(d, 1.9) + 0.01; on += 0.4)
+		if (drops_off(c, (gint)floor(c->pos[0] + dx / d * on), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2] + dz / d * on)))
+			return TRUE;
+	return FALSE;
 }
 
 /*

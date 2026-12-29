@@ -54,16 +54,18 @@ $ librecraftctl brain lines=4
 | step | it needs coal and sees none | burns logs to charcoal, as the guide says |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
+| loot | fewer than five empty slots, more than one stack of cobblestone, dirt or the like | throws a stack of it away (0.98.2) |
 | step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
 | step | something is made by a machine (240 V) | sets one up, puts in what it takes, wires a generator to it when its window says it has no power, waits, and takes out what it made |
 | step | a desk holds part of what the research takes | gathers only what is missing, and goes back to that desk with it (0.98) |
+| step | the desk is open | puts in each sample it still lacks and the player has, in any order (0.98.2) |
 | step | the desk was given more than it used | takes the rest back out once the research is done |
 | step | it leaves a bench or a furnace it put down, for a mine or for anything more than eight blocks away | takes it along; one that stands in a house is somebody's and stays |
 | step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |
-| step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
+| step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers from the last place in the open; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
-| roam | four ways in a row led nowhere | digs a stair up and out |
+| roam | four ways in a row led nowhere | digs a stair up and out, or by hand goes up on a pillar of its rubble |
 
 *A decision model only judges.* What a step of the guide asks for is written for people, and takes a reader: "Keep the best safe" means putting something into the secure container. TypeSafe's Jev answers three small questions about a step, once for each text:
 

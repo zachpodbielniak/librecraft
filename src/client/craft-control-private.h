@@ -170,6 +170,7 @@ gboolean    craft_control_room_for     (CraftClient   *c,
                                         gint          *cell);
 void        craft_control_add_acts     (CraftControl  *self);
 guint       craft_control_best_stair   (CraftClient   *c);
+gboolean    craft_control_pillars      (CraftClient   *c);
 /* craft-brain.c */
 typedef struct _CraftBrain CraftBrain;
 CraftBrain *craft_brain_new            (CraftControl  *control);

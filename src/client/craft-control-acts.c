@@ -659,6 +659,43 @@ static CraftJobState step_hold (CraftControl *self,
                                 CraftJob     *job,
                                 gdouble       dt);
 
+/* sends @job off to get @name out of the pack into the hand; it goes on where
+ * it was after that */
+static void
+fetches(
+	CraftClient *c,
+	CraftJob    *job,
+	const gchar *name
+){
+	guint i;
+
+	craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+	/* into a place without a tool: pickaxe and shovel pushed each other out */
+	for (i = 0; i < 9; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[(c->selected + i) % 9])
+		                          ? NULL : craft_item_registry_get(c->items, c->inv[(c->selected + i) % 9].item);
+
+		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
+		{
+			if (i > 0)
+				craft_input_hold(KEY_ONE + (gint)((c->selected + i) % 9), 0.0);
+			break;
+		}
+	}
+	job->then = job->step;
+	job->then_what = g_steal_pointer(&job->what);
+	job->then_phase = job->phase;
+	job->then_tries = job->tries;
+	job->then_midway = TRUE;
+	job->fetches = step_hold;
+	job->phase = 0;
+	job->tries = 0;
+	job->timer = 0.0;
+	job->step = step_hold;
+	job->what = g_strdup(name);
+}
+
 /*
  * ready_tool:
  *
@@ -716,31 +753,7 @@ ready_tool(
 	}
 	if (fetch == NULL)
 		return FALSE;
-	craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
-	/* into a place without a tool: pickaxe and shovel pushed each other out */
-	for (i = 0; i < 9; i++)
-	{
-		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[(c->selected + i) % 9])
-		                          ? NULL : craft_item_registry_get(c->items, c->inv[(c->selected + i) % 9].item);
-
-		if (def == NULL || def->tool == CRAFT_TOOL_NONE)
-		{
-			if (i > 0)
-				craft_input_hold(KEY_ONE + (gint)((c->selected + i) % 9), 0.0);
-			break;
-		}
-	}
-	job->then = job->step;
-	job->then_what = g_steal_pointer(&job->what);
-	job->then_phase = job->phase;
-	job->then_tries = job->tries;
-	job->then_midway = TRUE;
-	job->fetches = step_hold;
-	job->phase = 0;
-	job->tries = 0;
-	job->timer = 0.0;
-	job->step = step_hold;
-	job->what = g_strdup(fetch->name);
+	fetches(c, job, fetch->name);
 	return TRUE;
 }
 
@@ -1130,11 +1143,140 @@ craft_control_best_stair(
 	return best;
 }
 
+/* the rubble carried that a pillar can be made of; NULL: none */
+static const CraftItemDef *
+pillar_of(
+	CraftClient *c
+){
+	static const gchar *const kinds[] = { "cobblestone", "dirt", "granite", "marble", "limestone", "sandstone", "basalt" };
+	guint k;
+	guint i;
+
+	for (k = 0; k < G_N_ELEMENTS(kinds); k++)
+	{
+		guint16 item = craft_item_registry_lookup(c->items, kinds[k]);
+
+		for (i = 0; item != CRAFT_ITEM_NONE && i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
+			if (!craft_item_stack_is_empty(&c->inv[i]) && c->inv[i].item == item)
+				return craft_item_registry_get(c->items, item);
+	}
+	return NULL;
+}
+
+/**
+ * craft_control_pillars: (skip)
+ * @c: a client in a world
+ *
+ * Whether the way up from here is a pillar: the block overhead goes, and one
+ * from the bag comes under the feet.  By hand every block takes seconds, and a
+ * stair has three to a step: one who climbed forty blocks like that starved on
+ * the way (0.98).  Not into what flows or falls, and not in the open, where
+ * there would be nothing to step off onto.
+ *
+ * Returns: whether it is
+ */
+gboolean
+craft_control_pillars(
+	CraftClient *c
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	gint x = (gint)floor(c->pos[0]);
+	gint y = (gint)floor(c->pos[1] + 0.05);
+	gint z = (gint)floor(c->pos[2]);
+	gboolean walled = solid(c, x, y + 2, z) || solid(c, x, y + 3, z);
+	gint k;
+
+	if (has_pickaxe(c) || pillar_of(c) == NULL || c->swim_fluid != 0 || !solid(c, x, y - 1, z))
+		return FALSE;
+	for (k = 2; k <= 3; k++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, x, y + k, z);
+		const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : "";
+
+		if (id != LRG_VOXEL_AIR && (lrg_voxel_block_registry_is_fluid(c->registry, id) || g_str_has_suffix(name, "sand") ||
+		                            g_str_has_suffix(name, "gravel") || strcmp(name, "bedrock") == 0))
+			return FALSE;
+	}
+	for (k = 0; k < 4; k++)
+		walled |= solid(c, x + side[k][0], y + 1, z + side[k][1]);
+	return walled;
+}
+
+/*
+ * pillar:
+ *
+ * One frame of that: into the middle of the cell, the block overhead away, a
+ * jump, and at the top of it one is put under the feet.
+ */
+static CraftJobState
+pillar(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	const CraftItemDef *of = pillar_of(c);
+	gint feet[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2]) };
+	gdouble at[3] = { feet[0] + 0.5, 0.0, feet[2] + 0.5 };
+
+	(void)self;
+	/* in the air: down at what it stood on, and the block onto it once the feet
+	 * are over the cell it goes into */
+	if (job->phase == 1)
+	{
+		job->timer += dt;
+		at[1] = job->step_to[1] - 0.01;
+		craft_control_look_at(c, at);
+		if (c->pos[1] > job->step_to[1] + 1.02 && job->number[1] <= 0.0)
+		{
+			craft_control_action(c, CRAFT_KEY_USE, 0.0);
+			job->number[1] = 0.15;
+		}
+		job->number[1] -= dt;
+		if (job->timer > 0.3 && c->on_ground)
+			job->phase = 0;
+		return CRAFT_JOB_GOES_ON;
+	}
+	if (!c->on_ground)
+		return CRAFT_JOB_GOES_ON;
+	/* the middle, or the block overhead is not the only one in the way */
+	if (hypot(at[0] - c->pos[0], at[2] - c->pos[2]) > 0.18 && job->number[2] < 1.5)
+	{
+		job->number[2] += dt;
+		at[1] = c->pos[1] + EYE;
+		craft_control_look_at(c, at);
+		craft_control_action(c, CRAFT_KEY_FORWARD, 0.02);
+		return CRAFT_JOB_GOES_ON;
+	}
+	if (solid(c, feet[0], feet[1] + 2, feet[2]))
+	{
+		at[1] = feet[1] + 2.5;
+		craft_control_look_at(c, at);
+		craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
+		return CRAFT_JOB_GOES_ON;
+	}
+	craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+	if (craft_client_held(c) != of)
+	{
+		fetches(c, job, of->name);
+		return CRAFT_JOB_GOES_ON;
+	}
+	job->step_to[1] = feet[1];
+	job->phase = 1;
+	job->timer = 0.0;
+	job->number[1] = 0.0;
+	job->number[2] = 0.0;
+	at[1] = feet[1] - 0.01;
+	craft_control_look_at(c, at);
+	craft_control_action(c, CRAFT_KEY_JUMP, 0.05);
+	return CRAFT_JOB_GOES_ON;
+}
+
 /*
  * step_surface:
  *
  * Up a stair of one's own to where nothing is overhead and one can walk
- * away: out of a mine, and out of an open pit.
+ * away: out of a mine, and out of an open pit.  By hand it is a pillar.
  */
 static CraftJobState
 step_surface(
@@ -1165,6 +1307,8 @@ step_surface(
 	/* (a canyon walled all round is under the sky too: `rise` goes up its side) */
 	if (y <= feet[1] + 1 && c->on_ground && leads_out(c, feet) && c->pos[1] >= job->number[0])
 		return CRAFT_JOB_DONE;
+	if (job->phase == 1 || (job->then == NULL && !job->then_failed && job->stepping <= 0.0 && craft_control_pillars(c)))
+		return pillar(self, job, dt);
 	/* a stair rises as far as it goes: along the way it began, and another way
 	 * where that ends at a cliff, or in something that does not break */
 	{
@@ -4253,7 +4397,7 @@ craft_control_add_acts(
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "how many (1)");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (120)");
 	WITH(c);
-	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on.", late, on_surface);
+	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.", late, on_surface);
 	lrg_command_add_param_full(c, "rise", number, may, "and at least so many blocks higher: out of a canyon with walls all round");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (240)");
 	c = craft_control_tool(self, "use", "Walks to a block or a creature and presses use on it (opens a window, a door, a body; talks, trades, gets in). Without any: uses what is held.", late, on_use);

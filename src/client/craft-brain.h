@@ -136,6 +136,15 @@ craft_brain_rule_to_string(
 	CraftBrainRule rule
 );
 
+guint
+craft_brain_next_sample(
+	const guint *wants,
+	const guint *inside,
+	const guint *held,
+	guint        n,
+	guint        from
+);
+
 CraftBrainStep
 craft_brain_read_step(
 	const gchar *title,

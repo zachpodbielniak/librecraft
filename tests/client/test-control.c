@@ -87,6 +87,34 @@ test_decide(void)
 	g_assert_cmpstr(craft_brain_rule_to_string(CRAFT_BRAIN_RULE_ROAM), ==, "roam");
 }
 
+/* what goes into the research desk next, whatever lies in it already */
+static void
+test_samples(void)
+{
+	static const guint wants[2] = { 8, 8 };
+	static const guint none[2] = { 0, 0 };
+	static const guint iron_in[2] = { 8, 0 };
+	static const guint some_in[2] = { 5, 8 };
+	static const guint all[2] = { 8, 8 };
+	static const guint coal[2] = { 0, 8 };
+	static const guint more[2] = { 3, 8 };
+
+	/* one after the other */
+	g_assert_cmpuint(craft_brain_next_sample(wants, none, all, 2, 0), ==, 0);
+	g_assert_cmpuint(craft_brain_next_sample(wants, iron_in, coal, 2, 1), ==, 1);
+	/* the iron is in and none is left, the coal is in the bag (0.98.1: it stood
+	 * before the desk for half an hour) */
+	g_assert_cmpuint(craft_brain_next_sample(wants, iron_in, coal, 2, 0), ==, 1);
+	g_assert_cmpuint(craft_brain_next_sample(wants, none, coal, 2, 0), ==, 1);
+	/* what it has enough of stays in the bag, what is short is filled up */
+	g_assert_cmpuint(craft_brain_next_sample(wants, iron_in, more, 2, 0), ==, 1);
+	g_assert_cmpuint(craft_brain_next_sample(wants, some_in, more, 2, 0), ==, 0);
+	/* nothing to put in */
+	g_assert_cmpuint(craft_brain_next_sample(wants, all, all, 2, 0), ==, 2);
+	g_assert_cmpuint(craft_brain_next_sample(wants, none, none, 2, 0), ==, 2);
+	g_assert_cmpuint(craft_brain_next_sample(wants, none, all, 2, 2), ==, 2);
+}
+
 /* what steps mean by their words alone */
 static void
 test_words(void)
@@ -378,6 +406,32 @@ test_ground(void)
 	fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), -40, 10, -40, -1, 30, 40);
 	fill(w, LRG_VOXEL_AIR, 0, 10, -40, 0, 30, -5);
 	g_assert_cmpuint(craft_control_best_stair(client), ==, 3);
+	/* by hand it is a pillar, of what is carried: not with a pickaxe, not of
+	 * nothing, not up into water, and not in the open */
+	{
+		guint16 rubble;
+		guint16 pick;
+
+		if (client->items == NULL)
+			client->items = craft_item_registry_load(client->registry, NULL, &error);
+		g_assert_no_error(error);
+		rubble = craft_item_registry_lookup(client->items, "cobblestone");
+		pick = craft_item_registry_lookup(client->items, "stone_pickaxe");
+		memset(client->inv, 0, sizeof client->inv);
+		g_assert_false(craft_control_pillars(client));
+		client->inv[12].item = rubble;
+		client->inv[12].count = 20;
+		g_assert_true(craft_control_pillars(client));
+		client->inv[3].item = pick;
+		client->inv[3].count = 1;
+		g_assert_false(craft_control_pillars(client));
+		memset(&client->inv[3], 0, sizeof client->inv[3]);
+		fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), 0, 13, 0, 0, 13, 0);
+		g_assert_false(craft_control_pillars(client));
+		fill(w, LRG_VOXEL_AIR, -40, 10, -40, 40, 30, 40);
+		g_assert_false(craft_control_pillars(client));
+		memset(client->inv, 0, sizeof client->inv);
+	}
 	client->world = NULL;
 }
 
@@ -578,6 +632,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/client/control/decide", test_decide);
 	g_test_add_func("/client/control/words", test_words);
+	g_test_add_func("/client/control/samples", test_samples);
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);
 	g_test_add_func("/client/control/tools", test_tools);

@@ -713,6 +713,43 @@ carried_one(
 	return best;
 }
 
+/* rubble there is more than one stack of, and that is not @wanted; NULL: none */
+static const CraftItemDef *
+rubble(
+	CraftClient *c,
+	const gchar *wanted
+){
+	static const gchar *const kinds[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sandstone", "sand", NULL };
+	guint i;
+	guint k;
+
+	for (k = 0; kinds[k] != NULL; k++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, kinds[k]));
+		guint stacks = 0;
+
+		for (i = 0; def != NULL && i < CRAFT_CLIENT_INV_SLOTS; i++)
+			stacks += (!craft_item_stack_is_empty(&c->inv[i]) && craft_item_registry_get(c->items, c->inv[i].item) == def) ? 1 : 0;
+		if (stacks > 1 && g_strcmp0(kinds[k], wanted) != 0)
+			return def;
+	}
+	return NULL;
+}
+
+/* how many pockets are empty (the slots after them are a grid player's, and
+ * never filled here) */
+static guint
+pockets_free(
+	CraftClient *c
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
+		n += craft_item_stack_is_empty(&c->inv[i]) ? 1 : 0;
+	return n;
+}
+
 /* what is carried for nothing when the pockets are full; NULL: nothing is */
 static const CraftItemDef *
 surplus(
@@ -729,18 +766,10 @@ surplus(
 
 	/* (rubble by the stack, before a gun or a coat goes, 0.97) */
 	{
-		static const gchar *const rubble[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sandstone", "sand", NULL };
+		const CraftItemDef *def = rubble(c, wanted);
 
-		for (k = 0; rubble[k] != NULL; k++)
-		{
-			const CraftItemDef *def = craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, rubble[k]));
-			guint stacks = 0;
-
-			for (i = 0; def != NULL && i < CRAFT_CLIENT_INV_SLOTS; i++)
-				stacks += (!craft_item_stack_is_empty(&c->inv[i]) && craft_item_registry_get(c->items, c->inv[i].item) == def) ? 1 : 0;
-			if (stacks > 1 && g_strcmp0(rubble[k], wanted) != 0)
-				return def;
-		}
+		if (def != NULL)
+			return def;
 	}
 
 	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
@@ -2529,6 +2558,50 @@ sample_held(
 	return n;
 }
 
+/* how many of @sample lie in the desk that is open */
+static guint
+sample_inside(
+	CraftClient                *c,
+	const CraftResearchSample  *sample
+){
+	guint n = 0;
+	guint k;
+
+	for (k = 0; k < c->container_size && k < 9; k++)
+		if (!craft_item_stack_is_empty(&c->container[k]) && craft_research_sample_takes(sample, c->container[k].item))
+			n += c->container[k].count;
+	return n;
+}
+
+/**
+ * craft_brain_next_sample:
+ * @wants: (array length=n): how many of each sample the research takes
+ * @inside: (array length=n): how many of each lie in the desk
+ * @held: (array length=n): how many of each are carried
+ * @n: how many samples there are
+ * @from: the first that was not put in yet on this visit
+ *
+ * Which sample goes into the open research desk next: the first the desk still
+ * lacks and the player has.
+ *
+ * Returns: its index, or @n when there is nothing to put in
+ */
+guint
+craft_brain_next_sample(
+	const guint *wants,
+	const guint *inside,
+	const guint *held,
+	guint        n,
+	guint        from
+){
+	guint i;
+
+	for (i = from; i < n; i++)
+		if (inside[i] < wants[i] && held[i] > 0)
+			return i;
+	return n;
+}
+
 /* something to burn, into the generator at @at; FALSE when that was just done */
 static gboolean
 stoke(
@@ -3198,15 +3271,30 @@ at_the_desk(
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", "Stop"));
 		return TRUE;
 	}
-	if (waits && b->put < n->n_samples)
+	/* (all of them are looked at, not only the first: with the iron in it already
+	 * and none left in the bag, the coal beside it never went in, 0.98.1) */
+	if (waits)
 	{
 		const gchar *name;
 		JsonObject *o;
+		guint wants[G_N_ELEMENTS(b->fed)];
+		guint inside[G_N_ELEMENTS(b->fed)];
+		guint held[G_N_ELEMENTS(b->fed)];
+		guint n_samples = MIN(n->n_samples, G_N_ELEMENTS(b->fed));
+		guint next;
 
-		if (sample_held(c, &n->samples[b->put], &name) > 0)
+		for (next = 0; next < n_samples; next++)
 		{
-			b->leftover |= sample_held(c, &n->samples[b->put], &name) > n->samples[b->put].count;
-			b->put++;
+			wants[next] = n->samples[next].count;
+			inside[next] = sample_inside(c, &n->samples[next]);
+			held[next] = sample_held(c, &n->samples[next], &name);
+		}
+		next = craft_brain_next_sample(wants, inside, held, n_samples, b->put);
+		if (next < n_samples)
+		{
+			b->leftover |= inside[next] + held[next] > wants[next];
+			sample_held(c, &n->samples[next], &name);
+			b->put = next + 1;
 			o = with_string("item", name);
 			json_object_set_boolean_member(o, "shift", TRUE);
 			json_object_set_boolean_member(o, "own", TRUE);
@@ -3220,14 +3308,11 @@ at_the_desk(
 	if (waits)
 	{
 		guint i;
-		guint k;
 
 		b->fed_node = b->study;
 		memcpy(b->fed_desk, b->desk, sizeof(b->fed_desk));
 		for (i = 0; i < n->n_samples && i < G_N_ELEMENTS(b->fed); i++)
-			for (b->fed[i] = 0, k = 0; k < c->container_size && k < 9; k++)
-				if (!craft_item_stack_is_empty(&c->container[k]) && craft_research_sample_takes(&n->samples[i], c->container[k].item))
-					b->fed[i] += c->container[k].count;
+			b->fed[i] = sample_inside(c, &n->samples[i]);
 	}
 	/* (what it says of its power, "not connected" or "no power": none) */
 	b->dark = dark;
@@ -3406,6 +3491,11 @@ remember(
 		return;
 	if (!deep_down(c) && !under_ground(c))
 		forget_trail(b);
+	/* (a way that begins down here leads nowhere.  It walked one from halfway up
+	 * back to the seam it began at, twelve blocks further down, and starved
+	 * there; and took it for a way out, so that no pickaxe was spared for one) */
+	else if (b->trail->len == 0)
+		return;
 	/* (round in a circle: the way is the short one) */
 	for (i = 0; i + 2 < b->trail->len; i += 3)
 	{
@@ -4961,6 +5051,19 @@ craft_brain_frame(
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
 			{
+				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
+				return;
+			}
+		}
+		/* (and rubble before they are full: fourteen stacks of it were carried
+		 * about, and the ore lay at the feet with no room for it, 0.98.1) */
+		else if (!full && !s.window && !s.dead && s.foe < 0.0 && !c->grid_on && !resting(b, "drop") && pockets_free(c) < 5)
+		{
+			const CraftItemDef *out = rubble(c, b->target);
+
+			if (out != NULL)
+			{
+				rest(b, "drop", G_USEC_PER_SEC);
 				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
 				return;
 			}

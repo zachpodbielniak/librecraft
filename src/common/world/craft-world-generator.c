@@ -1058,6 +1058,61 @@ craft_world_generator_lava_pool_in(
 }
 
 /**
+ * craft_world_generator_oil_seep_in:
+ * @self: a generator
+ * @x: the square's least block X
+ * @z: its least block Z
+ * @size: how long its sides are
+ * @out_x: (out): the X of the seep
+ * @out_z: (out): the Z of it
+ *
+ * Asks for an oil seep on dry land (0.99): a single black block, which the
+ * guide sends everybody out for.  What place_oil() draws, without drawing it.
+ *
+ * Returns: whether the overworld has one in this square
+ */
+gboolean
+craft_world_generator_oil_seep_in(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 size,
+	gint                *out_x,
+	gint                *out_z
+){
+	guint32 seed;
+	gint cx;
+	gint cz;
+
+	g_return_val_if_fail(CRAFT_IS_WORLD_GENERATOR(self), FALSE);
+	g_return_val_if_fail(out_x != NULL && out_z != NULL && size > 0, FALSE);
+	/* (a flat world has reservoirs as well, but is asked only where there is land
+	 * to tell from sea) */
+	if (self->overworld == NULL || self->oil_seep == 0 || self->crude_oil == 0 || craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	seed = lrg_voxel_generator_get_seed(LRG_VOXEL_GENERATOR(self));
+	for (cz = (gint)floor((gdouble)z / CRAFT_OIL_CELL); cz <= (gint)floor((gdouble)(z + size - 1) / CRAFT_OIL_CELL); cz++)
+		for (cx = (gint)floor((gdouble)x / CRAFT_OIL_CELL); cx <= (gint)floor((gdouble)(x + size - 1) / CRAFT_OIL_CELL); cx++)
+		{
+			CraftOilReservoir r;
+
+			if (!craft_oil_reservoir_in_cell(seed, cx, cz, self->min_y, &r) || !r.seep ||
+			    r.center[0] < x || r.center[0] >= x + size || r.center[2] < z || r.center[2] >= z + size)
+				continue;
+			/* a pool takes its place, a town or a railway is built over it, and
+			 * under the sea nobody finds it */
+			if (craft_world_generator_pool(self, &r, NULL) ||
+			    (self->overworld->city != NULL && craft_overworld_city_claims(self->overworld, r.center[0], r.center[2], 0)) ||
+			    craft_world_generator_surface_height(self, r.center[0], r.center[2]) < craft_world_generator_get_sea_level(self))
+				continue;
+			*out_x = r.center[0];
+			*out_z = r.center[2];
+			return TRUE;
+		}
+	return FALSE;
+}
+
+/**
  * craft_world_generator_kind_has_pools:
  * @kind: (nullable): a generator kind
  *

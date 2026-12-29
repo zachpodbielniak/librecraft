@@ -1083,6 +1083,83 @@ has_pickaxe(
 	return FALSE;
 }
 
+/* sand and gravel: one block less below, and what lay on it comes down */
+static gboolean
+falls(
+	CraftClient *c,
+	guint16      id
+){
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : NULL;
+
+	return name != NULL && (g_str_has_suffix(name, "sand") || g_str_has_suffix(name, "gravel"));
+}
+
+/**
+ * craft_control_dry_above: (skip)
+ * @c: a client in a world
+ * @x: block X
+ * @y: the feet's block Y
+ * @z: block Z
+ *
+ * Whether nothing falls or flows down on who digs straight up from here.  One
+ * came up under a river (0.99): its gravel filled the shaft again as fast as it
+ * was dug, and then came the water.
+ *
+ * Returns: %TRUE when there is neither, up to the sky
+ */
+gboolean
+craft_control_dry_above(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	gint h;
+
+	for (h = y + 2; h <= MIN(c->max_y, y + 96); h++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, x, h, z);
+
+		if (id != LRG_VOXEL_AIR && (lrg_voxel_block_registry_is_fluid(c->registry, id) || falls(c, id)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/*
+ * aside:
+ *
+ * From under a river or loose ground to where one can dig straight up: the
+ * nearest such column along the four ways, as the cell a level tunnel leads to.
+ *
+ * Returns: whether there is one within some twenty blocks
+ */
+static gboolean
+aside(
+	CraftClient *c,
+	CraftJob    *job,
+	const gint   feet[3]
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	gint k;
+	guint i;
+
+	for (k = 1; k <= 20; k++)
+		for (i = 0; i < 4; i++)
+		{
+			/* (a way that ended at a drop or at water is not tried again) */
+			if ((job->sides & (1u << i)) != 0 || !craft_control_dry_above(c, feet[0] + side[i][0] * k, feet[1], feet[2] + side[i][1] * k))
+				continue;
+			job->count = i;
+			/* (no nearer than two, or it would be a stair on the spot) */
+			job->cell[0] = feet[0] + side[i][0] * MAX(k, 2);
+			job->cell[1] = feet[1];
+			job->cell[2] = feet[2] + side[i][1] * MAX(k, 2);
+			return TRUE;
+		}
+	return FALSE;
+}
+
 /**
  * craft_control_best_stair: (skip)
  * @c: a client in a world
@@ -1125,6 +1202,8 @@ craft_control_best_stair(
 
 				if (lrg_voxel_block_registry_is_fluid(c->registry, id))
 					cost += 60;
+				else if (falls(c, id))
+					cost += 12;
 				else if (solid(c, px, y + k + h, pz))
 					cost += 3;
 			}
@@ -1188,13 +1267,13 @@ craft_control_pillars(
 
 	if (has_pickaxe(c) || pillar_of(c) == NULL || c->swim_fluid != 0 || !solid(c, x, y - 1, z))
 		return FALSE;
+	if (!craft_control_dry_above(c, x, y, z))
+		return FALSE;
 	for (k = 2; k <= 3; k++)
 	{
 		guint16 id = lrg_voxel_world_get_voxel(c->world, x, y + k, z);
-		const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : "";
 
-		if (id != LRG_VOXEL_AIR && (lrg_voxel_block_registry_is_fluid(c->registry, id) || g_str_has_suffix(name, "sand") ||
-		                            g_str_has_suffix(name, "gravel") || strcmp(name, "bedrock") == 0))
+		if (id != LRG_VOXEL_AIR && strcmp(lrg_voxel_block_registry_get_name(c->registry, id), "bedrock") == 0)
 			return FALSE;
 	}
 	for (k = 0; k < 4; k++)
@@ -1309,6 +1388,22 @@ step_surface(
 		return CRAFT_JOB_DONE;
 	if (job->phase == 1 || (job->then == NULL && !job->then_failed && job->stepping <= 0.0 && craft_control_pillars(c)))
 		return pillar(self, job, dt);
+	/* by hand, and under a river or loose gravel: out from under it first (0.99) */
+	if (!has_pickaxe(c) && pillar_of(c) != NULL && c->swim_fluid == 0 && job->sides != 15u && y > feet[1] + 1 &&
+	    !craft_control_dry_above(c, feet[0], feet[1], feet[2]) && aside(c, job, feet))
+	{
+		CraftJobState s = tunnel(self, job, dt);
+
+		if (s != CRAFT_JOB_FAILED)
+			return s;
+		g_clear_pointer(&job->why, g_free);
+		craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+		job->sides |= 1u << job->count;
+		job->number[2] = 0.0;
+		job->number[3] = 0.0;
+		job->stepping = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	}
 	/* a stair rises as far as it goes: along the way it began, and another way
 	 * where that ends at a cliff, or in something that does not break */
 	{
@@ -1472,6 +1567,60 @@ off_it(
 	return FALSE;
 }
 
+/* whether anything carried, or the bare hand, breaks a block of @id so that it
+ * is no work of minutes */
+static gboolean
+breaks(
+	CraftClient *c,
+	guint16      id
+){
+	guint i;
+
+	if (c->materials == NULL || craft_material_table_harvests(c->materials, id, NULL))
+		return TRUE;
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		if (!craft_item_stack_is_empty(&c->inv[i]) &&
+		    craft_material_table_harvests(c->materials, id, craft_item_registry_get(c->items, c->inv[i].item)))
+			return TRUE;
+	return FALSE;
+}
+
+/*
+ * round_it:
+ *
+ * What stands before the block to dig does not break (0.99: the steel leg of a
+ * derrick, before the seep beside it): on to the next place next to it, on its
+ * level or a step up, that has room for a body.
+ *
+ * Returns: whether there is one left
+ */
+static gboolean
+round_it(
+	CraftClient *c,
+	CraftJob    *job
+){
+	static const gint next[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } };
+
+	while (job->sides < 16)
+	{
+		gint x = job->cell[0] + next[job->sides & 7u][0];
+		gint y = job->cell[1] + ((job->sides < 8) ? 1 : 0);
+		gint z = job->cell[2] + next[job->sides & 7u][1];
+
+		job->sides++;
+		if (solid(c, x, y, z) || solid(c, x, y + 1, z) || !solid(c, x, y - 1, z) ||
+		    lrg_voxel_block_registry_is_fluid(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z)))
+			continue;
+		craft_control_walk_to(&job->walk, x + 0.5, y, z + 0.5, 0.4);
+		job->closer = TRUE;
+		job->phase = 1;
+		job->tries = 0;
+		job->timer = 0.0;
+		return TRUE;
+	}
+	return FALSE;
+}
+
 /*
  * step_dig:
  *
@@ -1540,7 +1689,7 @@ step_dig(
 			return CRAFT_JOB_GOES_ON;
 		}
 	case 1:
-		if (in_arm(c, job->cell))
+		if (!job->closer && in_arm(c, job->cell))
 		{
 			job->phase = 2;
 			if (stands_on(c, job->cell) && over_lava(c, job->cell))
@@ -1563,6 +1712,7 @@ step_dig(
 			{
 				g_clear_pointer(&job->why, g_free);
 				job->phase = 5;
+				job->closer = FALSE;
 				job->number[2] = 0.0;
 				job->stepping = 0.0;
 			}
@@ -1590,6 +1740,8 @@ step_dig(
 		}
 		if (job->tries >= AIM_POINTS)
 		{
+			if (job->tries < 100 && c->has_target && !breaks(c, c->target.id) && breaks(c, job->block) && round_it(c, job))
+				return CRAFT_JOB_GOES_ON;
 			/* what is in front of it goes first, as a player would */
 			if (job->tries < 100 && c->has_target && in_arm(c, (gint[3]){ c->target.x, c->target.y, c->target.z }))
 			{

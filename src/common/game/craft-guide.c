@@ -228,6 +228,22 @@ read_goal(
 	return TRUE;
 }
 
+/**
+ * craft_guide_near_is_far:
+ * @kind: what a step's `near` names
+ *
+ * Whether it is a thing of the land, looked for far and wide: every other is
+ * a building.
+ *
+ * Returns: %TRUE for `lava_pool` and `oil_seep`
+ */
+gboolean
+craft_guide_near_is_far(
+	const gchar *kind
+){
+	return g_strcmp0(kind, "lava_pool") == 0 || g_strcmp0(kind, "oil_seep") == 0;
+}
+
 /* read_chapter: its steps at the end of @out */
 static gboolean
 read_chapter(
@@ -282,11 +298,11 @@ read_chapter(
 				if (yaml_sequence_get_string_element(q, k) != NULL)
 					g_ptr_array_add(near, g_strdup(yaml_sequence_get_string_element(q, k)));
 			if (near->len == 0)
-				return bad(error, guide, s->id, "`near` is a list of buildings, or lava_pool");
+				return bad(error, guide, s->id, "`near` is a list of buildings, or lava_pool, or oil_seep");
 			/* (the one is looked for close by, the other far and wide) */
 			for (k = 1; k < near->len; k++)
-				if (strcmp(g_ptr_array_index(near, k), "lava_pool") == 0 || strcmp(g_ptr_array_index(near, 0), "lava_pool") == 0)
-					return bad(error, guide, s->id, "`near` has buildings or a lava_pool, not both");
+				if (craft_guide_near_is_far(g_ptr_array_index(near, k)) || craft_guide_near_is_far(g_ptr_array_index(near, 0)))
+					return bad(error, guide, s->id, "`near` has buildings, or a lava_pool or an oil_seep alone");
 			/* (these have a marker of their own) */
 			if (s->goal == CRAFT_GUIDE_GOAL_REACH || s->goal == CRAFT_GUIDE_GOAL_MEET)
 				return bad(error, guide, s->id, "`near` does not go with a goal to reach or meet");

@@ -307,7 +307,7 @@ Puts a stack into a part of the grid inventory (zombie and haul modes): the secu
 #+begin_example
 surface [rise]
 #+end_example
-Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.
+Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three. Under a river, sand or gravel it digs aside first, to where nothing falls or flows down the shaft (0.99).
 
 | Argument | Type | Meaning |
 |----------+------+---------|

@@ -71,7 +71,7 @@ typedef enum
  * @names: (array zero-terminated=1): what the goal counts, tags expanded
  * @count: how many
  * @near: (nullable): kinds of building (a city's blueprints), or
- *   `lava_pool`, the marker leads to the nearest of (0.97)
+ *   `lava_pool` or `oil_seep`, the marker leads to the nearest of (0.97)
  * @aside: of a chapter beside the way (0.97, `aside: true`): who is further on
  *   already is not led back to it, and gets it at the end
  *
@@ -133,6 +133,11 @@ const CraftGuideStep *
 craft_guide_find(
 	const CraftGuide *self,
 	const gchar      *id
+);
+
+gboolean
+craft_guide_near_is_far(
+	const gchar *kind
 );
 
 gboolean

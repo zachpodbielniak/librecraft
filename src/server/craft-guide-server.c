@@ -34,6 +34,8 @@
 #define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
 #define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
 #define POOL_RINGS  (63)      /* out to two thousand blocks, */
+#define SEEP_HIGH   (64)      /* blocks over the sea a seep may be: nobody is sent up a peak for one */
+#define SEEP_WORKED (90)      /* ... and at a seep: one block, unless somebody had it already */
 #define POOL_WORKED (300)     /* looks at one before it leads on: eight obsidian take a while to dig */
 #define POOL_LOOK   (128)     /* and so many squares a look (some 10 ms): most are found within half a minute, the farthest in two or three */
 #define NEAR_THERE  (30.0)    /* blocks from where the marker stands that count as being there */
@@ -532,7 +534,8 @@ look_along(
 	const CraftGuideStep *step,
 	gint                  ring
 ){
-	const gboolean pool = strcmp(step->near[0], "lava_pool") == 0;
+	const gboolean pool = craft_guide_near_is_far(step->near[0]);
+	const gboolean seep = strcmp(step->near[0], "oil_seep") == 0;
 	const gint pace = pool ? POOL_STEP : NEAR_STEP;
 	const gint end = MAX(1, ring * 8);
 	gint k = pool ? (gint)s->guide_near_cell : 0;
@@ -550,12 +553,15 @@ look_along(
 		gint x = s->guide_near_from[0] + dx * pace;
 		gint z = s->guide_near_from[1] + dz * pace;
 		g_autofree gchar *what = pool ? NULL : craft_world_generator_city_at(self->generator, x, z);
-		const gchar *kind = pool ? (craft_world_generator_lava_pool_in(self->generator, x, z, POOL_STEP, &x, &z) ? ":lava_pool" : NULL)
+		const gchar *kind = seep ? (craft_world_generator_oil_seep_in(self->generator, x, z, POOL_STEP, &x, &z) ? ":oil_seep" : NULL)
+		                    : pool ? (craft_world_generator_lava_pool_in(self->generator, x, z, POOL_STEP, &x, &z) ? ":lava_pool" : NULL)
 		                    : (what != NULL && strstr(what, " lot:") != NULL) ? strrchr(what, ':') : NULL;
 		gboolean been = FALSE;
 		guint i;
 
 		if (kind == NULL || !g_strv_contains((const gchar *const *)step->near, kind + 1))
+			continue;
+		if (seep && craft_world_generator_surface_height(self->generator, x, z) > craft_world_generator_get_sea_level(self->generator) + SEEP_HIGH)
 			continue;
 		for (i = 0; i < MIN(s->guide_been_n, G_N_ELEMENTS(s->guide_been)); i++)
 			/* (the clinic two doors on is another matter) */
@@ -590,7 +596,8 @@ look_along(
  * there for a while, and then the search begins anew round the player.  A lava
  * pool is looked for in the same way, further out: the obsidian and the magma
  * the Deep takes are there, in patches of volcanic country of some tens of
- * blocks that nothing pointed to, and many of those have no pool.
+ * blocks that nothing pointed to, and many of those have no pool.  So is an
+ * oil seep (0.99): one black block, and one cell of 128 blocks in six has it.
  */
 static void
 look_for_building(
@@ -598,9 +605,10 @@ look_for_building(
 	CraftSession         *s,
 	const CraftGuideStep *step
 ){
-	const gboolean pool = strcmp(step->near[0], "lava_pool") == 0;
+	const gboolean pool = craft_guide_near_is_far(step->near[0]);
 	const gint pace = pool ? POOL_STEP : NEAR_STEP;
 	const guint rings = pool ? POOL_RINGS : NEAR_RINGS;
+	const guint worked = (strcmp(step->near[0], "oil_seep") == 0) ? SEEP_WORKED : pool ? POOL_WORKED : NEAR_SEARCHED;
 
 	/* another step with buildings of its own begins afresh; a meal or a night in
 	 * between does not make this one begin again */
@@ -624,7 +632,7 @@ look_for_building(
 	/* been there for a while, and the step still waits: it was not to be had
 	 * there, so on to the next */
 	if (s->guide_has_place && hypot(s->guide_place[0] - s->pos[0], s->guide_place[2] - s->pos[2]) < NEAR_THERE &&
-	    ++s->guide_near_for >= (pool ? POOL_WORKED : NEAR_SEARCHED))
+	    ++s->guide_near_for >= worked)
 	{
 		guint slot = s->guide_been_n++ % G_N_ELEMENTS(s->guide_been);
 

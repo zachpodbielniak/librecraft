@@ -60,6 +60,16 @@ craft_world_generator_surface_height(
 );
 
 gboolean
+craft_world_generator_oil_seep_in(
+	CraftWorldGenerator *self,
+	gint                 x,
+	gint                 z,
+	gint                 size,
+	gint                *out_x,
+	gint                *out_z
+);
+
+gboolean
 craft_world_generator_lava_pool_in(
 	CraftWorldGenerator *self,
 	gint                 x,

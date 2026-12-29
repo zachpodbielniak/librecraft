@@ -436,6 +436,49 @@ test_lava_pools(
 	g_assert_cmpuint(found, >=, 3);
 }
 
+/* (0.99) the same for the oil seeps: each one the guide leads to is there, dry
+ * and on top, and there are enough of them for a player on foot */
+static void
+test_oil_seeps(
+	Fixture       *f,
+	gconstpointer  data
+){
+	guint16 seep = lrg_voxel_block_registry_lookup(f->reg, "oil_seep");
+	guint found = 0;
+	guint seed;
+
+	(void)data;
+	for (seed = 1; seed <= 4; seed++)
+	{
+		g_autoptr(GError) error = NULL;
+		g_autoptr(CraftWorldGenerator) g = craft_world_generator_new(f->reg, "overworld4", seed * 7919u, -256, 511, &error);
+		gint i;
+		gint j;
+
+		g_assert_no_error(error);
+		for (i = -32; i < 32; i++)
+			for (j = -32; j < 32; j++)
+			{
+				gint x;
+				gint z;
+
+				if (craft_world_generator_oil_seep_in(g, i * 32, j * 32, 32, &x, &z))
+				{
+					gint y = craft_world_generator_surface_height(g, x, z);
+					g_autoptr(LrgVoxelChunk) c = lrg_voxel_generator_generate(LRG_VOXEL_GENERATOR(g), x >> 5, y >> 5, z >> 5);
+
+					g_assert_true(x >= i * 32 && x < i * 32 + 32 && z >= j * 32 && z < j * 32 + 32);
+					g_assert_cmpint(y, >=, craft_world_generator_get_sea_level(g));
+					if (lrg_voxel_chunk_get(c, (guint)(x & 31), (guint)(y & 31), (guint)(z & 31)) != seep)
+						g_error("seed %u: no seep at %d %d %d", seed * 7919u, x, y, z);
+					found++;
+				}
+			}
+	}
+	g_test_message("%u seeps", found);
+	g_assert_cmpuint(found, >=, 40);
+}
+
 int
 main(
 	int    argc,
@@ -451,5 +494,6 @@ main(
 	g_test_add("/overworld/speed", Fixture, NULL, fixture_setup, test_speed, fixture_teardown);
 	g_test_add("/overworld/overworld2", Fixture, NULL, fixture_setup, test_overworld2, fixture_teardown);
 	g_test_add("/overworld/lava-pools", Fixture, NULL, fixture_setup, test_lava_pools, fixture_teardown);
+	g_test_add("/overworld/oil-seeps", Fixture, NULL, fixture_setup, test_oil_seeps, fixture_teardown);
 	return g_test_run();
 }

@@ -26,6 +26,7 @@
 #define KEPT_LINES   (400)
 #define SPENT        (30)                    /* blocks its pickaxes still break: then they are as good as gone */
 #define HUNGRY       (12.0)                  /* with nothing to eat it looks for some from here on */
+#define FAMISHED     (3.0)                   /* ... and does not wait for the morning */
 #define HUNGRY_BELOW (10.0)                  /* ... and leaves a mine for it */
 #define LARDER       (12)                    /* points of food carried: enough not to hunt what it passes */
 #define RESTS        (90 * G_USEC_PER_SEC)   /* what failed is left alone this long */
@@ -104,6 +105,10 @@ struct _CraftBrain
 	guint            work_taken;
 	gboolean         work_got;    /* something came out of it */
 	gboolean         pool_known;  /* where the guide's marker showed a lava pool */
+	gdouble          seep[2];     /* the oil seep it is on its way to (0.99), */
+	gdouble          seep_away;   /* and how far that was when it last set out */
+	guint            broken_off;  /* acts in a row an enemy put an end to */
+	gboolean         climbing;    /* it is about to climb: what that takes is made of what it carries */
 	gdouble          pool[2];
 	guint            dressed;     /* pieces of armour tried on in a row */
 	gboolean         counted;      /* what it sets down now is in @uses already */
@@ -523,6 +528,8 @@ on_completed(
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "make ") && g_str_has_suffix(b->key, "_pickaxe"))
 		b->climb_kit = 0;
 	if (ok)
+		b->broken_off = 0;
+	if (ok)
 		b->done++;
 	else
 	{
@@ -578,7 +585,10 @@ on_completed(
 				 * 0.98; nor is one cow behind a fence all there is to eat) */
 				rest(b, b->key, (g_str_has_prefix(b->key, "place") || strcmp(b->key, "night") == 0) ? RESTS / 6 :
 				                (strcmp(b->key, "fight") == 0 || strcmp(b->key, "food") == 0) ? RESTS / 30 :
-				                (strcmp(b->key, "fetch") == 0 && b->buried) ? RESTS / 6 : RESTS);
+				                (strcmp(b->key, "fetch") == 0 && b->buried) ? RESTS / 6 :
+				                /* (nothing is wrong with the way: on with it after the fight.  It
+				                 * stood four blocks from the seep and went somewhere else, 0.99) */
+				                (g_str_has_prefix(why, "an enemy") && b->broken_off++ < 5) ? RESTS / 30 : RESTS);
 			}
 		}
 		/* a box one cannot get to: the others about it are behind the same wall */
@@ -1117,6 +1127,9 @@ dig_for(
 	 * first (an axe scratched at stone for a day) */
 	if (strstr(best, "_log") != NULL && tool_for(c, "stone") == NULL && (deep_down(c) || under_ground(c)))
 	{
+		/* (it is on its way up, and asks what for: round and round, 0.99) */
+		if (b->climbing)
+			return FALSE;
 		climb(b, rule, NULL);
 		return TRUE;
 	}
@@ -1329,6 +1342,41 @@ takes_along(
 }
 
 /*
+ * lies_open:
+ *
+ * Whether some of @item comes of blocks that lie in no layer, like a seep of
+ * oil: it is looked for up here.  It dug to y -27 after oil shale, and
+ * starved (0.98).
+ */
+static gboolean
+lies_open(
+	CraftClient *c,
+	const gchar *item
+){
+	GPtrArray *ways = craft_recipe_index_making(c->recipe_index, item);
+	guint i;
+	guint k;
+
+	for (i = 0; ways != NULL && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+
+		if (e->kind == CRAFT_RECIPE_KIND_DROP && e->inputs->len > 0)
+		{
+			GPtrArray *found = craft_recipe_index_making(c->recipe_index, ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name);
+			gboolean layer = FALSE;
+
+			for (k = 0; found != NULL && k < found->len; k++)
+				layer |= ((const CraftRecipeEntry *)g_ptr_array_index(found, k))->kind == CRAFT_RECIPE_KIND_FOUND &&
+				         g_str_has_prefix(((const CraftRecipeEntry *)g_ptr_array_index(found, k))->note, "overworld: y ");
+			if (!layer)
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+/*
  * mine_towards:
  *
  * An ore that is nowhere in sight lies deeper (0.97).  The recipe book says
@@ -1345,29 +1393,13 @@ mine_towards(
 ){
 	CraftClient *c = b->control->client;
 	GPtrArray *ways = craft_recipe_index_making(c->recipe_index, item);
-	gboolean open = FALSE;
+	gboolean open;
 	guint i;
 	guint k;
 
 	if (c->grid_on || resting(b, "mine") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
-	/* (some of it comes of blocks that lie in no layer, like a seep of oil: it is
-	 * looked for up here.  It dug to y -27 after oil shale, and starved, 0.98) */
-	for (i = 0; ways != NULL && i < ways->len; i++)
-	{
-		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
-
-		if (e->kind == CRAFT_RECIPE_KIND_DROP && e->inputs->len > 0)
-		{
-			GPtrArray *found = craft_recipe_index_making(c->recipe_index, ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name);
-			gboolean layer = FALSE;
-
-			for (k = 0; found != NULL && k < found->len; k++)
-				layer |= ((const CraftRecipeEntry *)g_ptr_array_index(found, k))->kind == CRAFT_RECIPE_KIND_FOUND &&
-				         g_str_has_prefix(((const CraftRecipeEntry *)g_ptr_array_index(found, k))->note, "overworld: y ");
-			open |= !layer;
-		}
-	}
+	open = lies_open(c, item);
 	for (i = 0; ways != NULL && i < ways->len; i++)
 	{
 		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
@@ -1578,6 +1610,79 @@ quench(
 }
 
 /*
+ * to_the_seep:
+ *
+ * One act towards the oil seep the guide's marker leads to (0.99), when that is
+ * what @item is dug from.
+ *
+ * Returns: whether it goes there
+ */
+static gboolean
+to_the_seep(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *item
+){
+	CraftClient *c = b->control->client;
+	const gchar *text;
+	gdouble x;
+	gdouble z;
+	gdouble away;
+	gboolean there;
+	JsonObject *o;
+
+	if (c->guide == NULL || strcmp(item, "bitumen") != 0)
+		return FALSE;
+	g_variant_get(c->guide, "(&s&s&s&suuubddb)", NULL, NULL, &text, NULL, NULL, NULL, NULL, NULL, &x, &z, &there);
+	if (!there || strstr(text, "Oil seeps") == NULL)
+		return FALSE;
+	away = hypot(x - c->pos[0], z - c->pos[2]);
+	/* (another seep, or nearer than last time: on at once) */
+	if (x != b->seep[0] || z != b->seep[1] || away < b->seep_away - 16.0)
+		g_hash_table_remove(b->rests, "to the seep");
+	if (resting(b, "to the seep"))
+		return FALSE;
+	/* (near enough to see how high it is: that very block.  The marker has no
+	 * height, and one stood in a cave below it and went to and fro) */
+	if (away < 32.0)
+	{
+		guint16 seep = lrg_voxel_block_registry_lookup(c->registry, "oil_seep");
+		const CraftItemDef *with = tool_for(c, "oil_seep");
+		gint y;
+
+		for (y = c->max_y; seep != LRG_VOXEL_AIR && y >= c->min_y; y--)
+			if (lrg_voxel_world_get_voxel(c->world, (gint)floor(x), y, (gint)floor(z)) == seep)
+			{
+				b->seep[0] = x;
+				b->seep[1] = z;
+				b->seep_away = away;
+				o = json_object_new();
+				json_object_set_double_member(o, "x", floor(x));
+				json_object_set_double_member(o, "y", y);
+				json_object_set_double_member(o, "z", floor(z));
+				json_object_set_double_member(o, "seconds", 90.0);
+				if (with != NULL)
+					json_object_set_string_member(o, "with", with->name);
+				act(b, rule, "to the seep", "dig", o);
+				return TRUE;
+			}
+	}
+	if (away < 6.0)
+		return FALSE;
+	b->seep[0] = x;
+	b->seep[1] = z;
+	b->seep_away = away;
+	o = json_object_new();
+	json_object_set_double_member(o, "x", x);
+	json_object_set_double_member(o, "z", z);
+	json_object_set_double_member(o, "within", 4.0);
+	json_object_set_double_member(o, "seconds", 180.0);
+	json_object_set_boolean_member(o, "dig", TRUE);
+	act(b, rule, "to the seep", "walk", o);
+	return TRUE;
+}
+
+/*
  * obtain:
  *
  * One act towards having @count more of @item: what is missing of its raw
@@ -1761,9 +1866,10 @@ obtain(
 
 		if (r->need <= r->have)
 			continue;
-		if (dig_for(b, rule, item, r->name, r->need - r->have))
+		/* (wood it carries, of whatever tree, before another tree: with two logs of
+		 * birch in the bag it wanted oak for the bench, and starved, 0.99) */
+		if (!g_str_has_suffix(r->name, "_log") && dig_for(b, rule, item, r->name, r->need - r->have))
 			return TRUE;
-		/* no oak about: any tree will do, the recipes take every wood */
 		if (g_str_has_suffix(r->name, "_log"))
 		{
 			const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, "logs");
@@ -1773,7 +1879,11 @@ obtain(
 			for (k = 0; m != NULL && k < m->len; k++)
 				held += craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, k));
 			/* (those it has already count, whatever the plan calls them) */
-			if (held < (gint)r->need ? dig_for(b, rule, item, "#logs", r->need - (guint)held) : obtain(b, rule, "#planks", 4))
+			if (held >= (gint)r->need && obtain(b, rule, "#planks", 4))
+				return TRUE;
+			/* no oak about: any tree will do, the recipes take every wood */
+			if (dig_for(b, rule, item, r->name, r->need - r->have) ||
+			    (held < (gint)r->need && dig_for(b, rule, item, "#logs", r->need - (guint)held)))
 				return TRUE;
 		}
 	}
@@ -1788,7 +1898,22 @@ obtain(
 		if (r->need > r->have && quench(b, rule, r->name))
 			return TRUE;
 	}
-	/* 4. or deeper than one sees from here */
+	/* 4. what lies on the ground somewhere is not mined for, not even what else
+	 * it can be made of: both dug for the shale under a seep of oil, for three
+	 * quarters of an hour (0.99).  Where it is, the guide's marker may know */
+	if (lies_open(c, item) && !c->grid_on && !g_str_has_suffix(item, "_log"))
+	{
+		if (to_the_seep(b, rule, item))
+			return TRUE;
+		if (!resting(b, "up to look") && (deep_down(c) || under_ground(c)))
+		{
+			rest(b, "up to look", RESTS);
+			climb(b, rule, "surface");
+			return TRUE;
+		}
+		return FALSE;
+	}
+	/* 5. or deeper than one sees from here */
 	for (i = 0; i < plan->raw->len; i++)
 	{
 		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
@@ -3600,8 +3725,16 @@ climb(
 				b->climb_kit = 0;
 				rest(b, "pickaxe to climb", RESTS / 3);
 			}
-			else if (obtain(b, rule, "stone_pickaxe", 1))
-				return;
+			else
+			{
+				gboolean made;
+
+				b->climbing = TRUE;
+				made = obtain(b, rule, "stone_pickaxe", 1);
+				b->climbing = FALSE;
+				if (made)
+					return;
+			}
 		}
 	}
 	else
@@ -4901,18 +5034,21 @@ craft_brain_frame(
 		gboolean afoot = c->mode == CRAFT_GAME_MODE_SURVIVAL && c->vehicle == 0 && c->train == 0 && !c->flying && !c->grid_on;
 		gboolean out_to_fight = b->step == CRAFT_BRAIN_STEP_FIGHT && s.health >= 16.0;
 
+		/* (nobody sits out nine minutes on an empty stomach: it took no four of
+		 * them to starve in the hole, 0.99) */
+		gboolean starves = c->food <= FAMISHED && larder(c) == 0;
 		gboolean too_long = b->night_since != 0 && g_get_monotonic_time() - b->night_since > NIGHT_MOST;
 
 		/* (the other worlds have no such night; a floor under a roof is
 		 * somebody's, and that of a camper or a car is no block of the world) */
-		s.night = dark && afoot && !deep_down(c) && !out_to_fight && !resting(b, "night") &&
+		s.night = dark && !starves && afoot && !deep_down(c) && !out_to_fight && !resting(b, "night") &&
 		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
 		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
 		if (!dark)
 			b->hole = b->hid ? b->hole : G_MININT;
 		if (too_long && b->hid)
 			rest(b, "night", 5 * 60 * G_USEC_PER_SEC);
-		if ((!dark || too_long) && b->hid && !s.dead && !s.window && s.foe < 0.0)
+		if ((!dark || too_long || starves) && b->hid && !s.dead && !s.window && s.foe < 0.0)
 		{
 			b->hid = FALSE;
 			b->pit = b->hole;

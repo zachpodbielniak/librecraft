@@ -430,6 +430,19 @@ test_ground(void)
 		g_assert_false(craft_control_pillars(client));
 		fill(w, LRG_VOXEL_AIR, -40, 10, -40, 40, 30, 40);
 		g_assert_false(craft_control_pillars(client));
+		/* (0.99) nor up under what falls or flows, however far up it is: the
+		 * gravel of a river filled a shaft again as fast as it was dug */
+		fill(w, lrg_voxel_block_registry_lookup(client->registry, "stone"), -4, 10, -4, 4, 26, 4);
+		fill(w, LRG_VOXEL_AIR, 0, 11, 0, 0, 12, 0);
+		client->pos[1] = 11.0;
+		g_assert_true(craft_control_dry_above(client, 0, 11, 0));
+		g_assert_true(craft_control_pillars(client));
+		fill(w, lrg_voxel_block_registry_lookup(client->registry, "gravel"), 0, 22, 0, 0, 22, 0);
+		g_assert_false(craft_control_dry_above(client, 0, 11, 0));
+		g_assert_false(craft_control_pillars(client));
+		g_assert_true(craft_control_dry_above(client, 1, 11, 0));
+		fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), 0, 22, 0, 0, 22, 0);
+		g_assert_false(craft_control_dry_above(client, 0, 11, 0));
 		memset(client->inv, 0, sizeof client->inv);
 	}
 	client->world = NULL;

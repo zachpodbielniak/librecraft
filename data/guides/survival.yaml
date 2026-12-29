@@ -115,7 +115,8 @@ chapters:
         goal: { research: [electricity] }
       - id: bitumen
         title: Find bitumen
-        text: "Oil seeps out of the ground above some reservoirs: a single black block, often beside an abandoned derrick of steel. Dig it up with a shovel. Its four bitumen research oil at the desk, which brings the generators."
+        text: "Oil seeps out of the ground above some reservoirs: a single black block, often beside an abandoned derrick. The marker leads to the nearest. Dig it up with a shovel: its four bitumen research oil, which brings the generators."
+        near: [oil_seep]
         goal: { have: [bitumen], count: 4 }
       - id: oil-research
         title: Research oil

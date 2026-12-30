@@ -91,6 +91,7 @@ struct _CraftBrain
 	gboolean         kiln_on;
 	gint64           kiln_done;   /* when all of it should be ready */
 	guint            kiln_tries;
+	guint            kiln_back;   /* ways back to it from far off (0.107) */
 	gchar           *kiln_item;
 	gint             shut[3];     /* its desk or furnace that no way led to: one is dug (0.106) */
 	gboolean         shut_on;
@@ -2176,6 +2177,7 @@ obtain(
 				g_free(b->kiln_item);
 				b->kiln_item = g_strdup(s->name);
 				b->kiln_tries = 0;
+				b->kiln_back = 0;
 				b->kiln_done = g_get_monotonic_time() + (gint64)((SMELT_SECONDS * CLAMP(s->makes, 1u, 8u) + 4.0) * G_USEC_PER_SEC);
 				act(b, rule, "fill the furnace", "smelt", o);
 				return TRUE;
@@ -4119,17 +4121,45 @@ tends_kiln(
 	};
 	CraftClient *c = b->control->client;
 	gdouble left = (gdouble)(b->kiln_done - g_get_monotonic_time()) / G_USEC_PER_SEC;
+	gdouble away;
 	JsonObject *o;
 	gint cell[3];
 	guint i;
 
 	if (!b->kiln_on)
 		return FALSE;
+	away = hypot(hypot(b->kiln[0] - c->pos[0], b->kiln[2] - c->pos[2]), b->kiln[1] - c->pos[1]);
 	/* (called far away by something else: what is in it is let go) */
-	if (hypot(b->kiln[0] - c->pos[0], b->kiln[2] - c->pos[2]) > 60.0 || craft_dimension_at(c->pos[0], c->pos[2]) != craft_dimension_at(b->kiln[0], b->kiln[2]))
+	if (away > 120.0 || craft_dimension_at(c->pos[0], c->pos[2]) != craft_dimension_at(b->kiln[0], b->kiln[2]))
 	{
 		b->kiln_on = FALSE;
 		return FALSE;
+	}
+	/* (it is gone: dug up with what was in it, or blown up.  Three times it
+	 * waited and asked for it, 0.106) */
+	if (away < 24.0 && !craft_control_nearest(b->control, "furnace", 32, FALSE, cell))
+	{
+		b->kiln_on = FALSE;
+		return FALSE;
+	}
+	/* (supper or an enemy took it out of reach: back to it.  Eight ingots stayed
+	 * in a furnace forty blocks off, and it dug for as many again, 0.106) */
+	if (away > 24.0)
+	{
+		if (++b->kiln_back > 3)
+		{
+			b->kiln_on = FALSE;
+			return FALSE;
+		}
+		o = json_object_new();
+		json_object_set_double_member(o, "x", b->kiln[0]);
+		json_object_set_double_member(o, "y", b->kiln[1]);
+		json_object_set_double_member(o, "z", b->kiln[2]);
+		json_object_set_double_member(o, "within", 3.0);
+		json_object_set_double_member(o, "seconds", 120.0);
+		json_object_set_boolean_member(o, "dig", TRUE);
+		act(b, rule, NULL, "walk", o);
+		return TRUE;
 	}
 	if (left > 0.0)
 	{
@@ -5577,6 +5607,15 @@ digs_there(
 		rest(b, "old desk", 10 * 60 * (gint64)G_USEC_PER_SEC);
 		return FALSE;
 	}
+	/* (it stands over it, up in the open: out first, and there over the ground.
+	 * Straight at it there was no digging, and with the desk ten blocks overhead
+	 * it went 250 blocks away and made another, 0.106) */
+	if (b->shut[1] - b->control->client->pos[1] > 4.0 && pickaxe_left(b->control->client) >= SPENT &&
+	    (craft_brain_deep_down(b->control->client) || under_ground(b->control->client)))
+	{
+		climb(b, rule, NULL);
+		return TRUE;
+	}
 	o = json_object_new();
 	json_object_set_double_member(o, "x", b->shut[0]);
 	json_object_set_double_member(o, "y", b->shut[1]);
@@ -5623,9 +5662,19 @@ arms_itself(
 		const CraftArmourSpec *worn = (def != NULL) ? craft_combat_table_armour(c->combat, def->id) : NULL;
 		gint has = craft_control_count(b->control, arms[i].of) + ((arms[i].ore != NULL) ? craft_control_count(b->control, arms[i].ore) : 0);
 		const CraftItemDef *with = weapon(c);
+		const CraftResearchNode *n = (c->research != NULL && c->research_done != NULL && def != NULL)
+		                             ? craft_research_table_unlocked_by(c->research, def->id) : NULL;
 
+		/* (not known yet: it stood at the bench for it fourteen times, 0.106) */
+		if (n != NULL && c->research_done[n->index] == 0)
+			continue;
 		if (def == NULL || craft_control_count(b->control, arms[i].item) > 0 ||
 		    has < arms[i].takes + ((arms[i].ore != NULL) ? MAX(arms[i].spares, ingots_kept(b)) : 0))
+			continue;
+		/* (what lies ready for the desk goes there first: a chestplate out of the
+		 * eight for steel put that off by four minutes, 0.107) */
+		if (arms[i].ore != NULL && ingots_kept(b) > 0 && craft_control_count(b->control, arms[i].of) >= ingots_kept(b) &&
+		    craft_control_count(b->control, arms[i].of) < ingots_kept(b) + arms[i].takes)
 			continue;
 		if ((worn != NULL) ? !craft_item_stack_is_empty(&c->armour[worn->slot]) : (with != NULL && with->damage >= def->damage))
 			continue;

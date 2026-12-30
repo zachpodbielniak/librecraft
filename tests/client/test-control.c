@@ -478,6 +478,23 @@ test_ground(void)
 		client->inv[12].item = rubble;
 		client->inv[12].count = 20;
 		g_assert_true(craft_control_pillars(client));
+		/* (0.107) what the use key opens is told from what a block goes onto:
+		 * one stood on its furnace for twelve minutes and opened it */
+		{
+			GHashTable *before = client->usable;
+			guint16 furnace = lrg_voxel_block_registry_lookup(client->registry, "furnace");
+
+			client->usable = g_hash_table_new(NULL, NULL);
+			g_hash_table_add(client->usable, GUINT_TO_POINTER((guint)furnace));
+			g_assert_false(craft_control_opens(client, 0, 9, 0));
+			lrg_voxel_world_set_voxel(w, 0, 9, 0, furnace);
+			g_assert_true(craft_control_opens(client, 0, 9, 0));
+			g_assert_true(craft_control_pillars(client));
+			lrg_voxel_world_set_voxel(w, 0, 9, 0, stone);
+			g_hash_table_unref(client->usable);
+			client->usable = before;
+			g_assert_false(craft_control_opens(client, 0, 9, 0));
+		}
 		client->inv[3].item = pick;
 		client->inv[3].count = 1;
 		g_assert_false(craft_control_pillars(client));

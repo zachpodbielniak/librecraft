@@ -81,8 +81,9 @@ $ librecraftctl brain lines=4
 | step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
-| step | no way leads to its own desk, or to the furnace it filled (0.106) | digs one to the very place: the desk may be in a cave right under it. After two that came to nothing it makes another desk |
-| step | it carries iron over what the step takes, or leather, and has an iron pickaxe (0.106) | makes an iron sword, then a chestplate, a helmet and what the leather is enough for, and puts them on. Eight pieces of iron stay for the desk |
+| step | no way leads to its own desk, or to the furnace it filled (0.106) | digs one to the very place: the desk may be in a cave right under it. After two that came to nothing it makes another desk. With the desk over it, and itself under the ground, it comes out into the open first (0.107) |
+| step | it is more than 24 blocks from the furnace it filled, up to 120 (0.107) | goes back to it, digging where it must, three times at most. A furnace that is gone is forgotten at once |
+| step | it carries iron over what the step takes, or leather, and has an iron pickaxe (0.106) | makes an iron sword, then a chestplate, a helmet and what the leather is enough for, and puts them on. Eight pieces of iron stay for the desk. Nothing it has not researched yet, and nothing out of the ingots that lie ready for the desk (0.107) |
 | any | climbs out with its pickaxe worn out (0.105) | makes one of stone, or of wood where it has no three cobblestones; the bench goes into a niche at the height of its eyes and comes along again. With no room for a bench it goes up by hand |
 | roam | four ways in a row led nowhere | digs a stair up and out, or by hand goes up on a pillar of its rubble |
 

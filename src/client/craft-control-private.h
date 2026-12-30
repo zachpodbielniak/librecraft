@@ -191,6 +191,10 @@ gboolean    craft_control_dry_above    (CraftClient   *c,
                                         gint           y,
                                         gint           z);
 gboolean    craft_control_pillars      (CraftClient   *c);
+gboolean    craft_control_opens        (CraftClient   *c,
+                                        gint           x,
+                                        gint           y,
+                                        gint           z);
 /* craft-brain.c */
 typedef struct _CraftBrain CraftBrain;
 CraftBrain *craft_brain_new            (CraftControl  *control);

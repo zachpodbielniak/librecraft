@@ -1530,6 +1530,30 @@ craft_control_pillars(
 	return walled;
 }
 
+/**
+ * craft_control_opens: (skip)
+ * @c: a client in a world
+ * @x: the block's cell
+ * @y: its height
+ * @z: and z
+ *
+ * Whether the use key works that block (a furnace, a bench, a door) rather
+ * than putting what is in the hand against it: then one crouches for that.
+ *
+ * Returns: whether it does
+ */
+gboolean
+craft_control_opens(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
+
+	return c->usable != NULL && g_hash_table_contains(c->usable, GUINT_TO_POINTER((guint)craft_parts_whole(c->parts, id)));
+}
+
 /*
  * pillar:
  *
@@ -1589,6 +1613,11 @@ pillar(
 		fetches(c, job, of->name);
 		return CRAFT_JOB_GOES_ON;
 	}
+	/* (off its own furnace or bench: crouched, or the key opens that instead of
+	 * putting the block on it.  It hopped on its furnace for twelve minutes with
+	 * the bag full of cobblestone, 0.106) */
+	if (craft_control_opens(c, feet[0], feet[1] - 1, feet[2]))
+		craft_control_action(c, CRAFT_KEY_SNEAK, 1.2);
 	job->step_to[1] = feet[1];
 	job->phase = 1;
 	job->timer = 0.0;

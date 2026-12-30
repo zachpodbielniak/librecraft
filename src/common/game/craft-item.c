@@ -554,6 +554,33 @@ craft_item_registry_lookup(
 }
 
 /**
+ * craft_item_registry_cooked:
+ * @self: a registry
+ * @raw: (nullable): an item
+ *
+ * What a piece of raw food becomes over a fire: raw_NAME and cooked_NAME, by
+ * their names, so that a mod's meat is known as well.
+ *
+ * Returns: (transfer none) (nullable): the cooked one, when it feeds better;
+ *   %NULL for anything else
+ */
+const CraftItemDef *
+craft_item_registry_cooked(
+	CraftItemRegistry  *self,
+	const CraftItemDef *raw
+){
+	g_autofree gchar *name = NULL;
+	const CraftItemDef *done;
+
+	g_return_val_if_fail(CRAFT_IS_ITEM_REGISTRY(self), NULL);
+	if (raw == NULL || raw->food <= 0 || !g_str_has_prefix(raw->name, "raw_"))
+		return NULL;
+	name = g_strconcat("cooked_", raw->name + strlen("raw_"), NULL);
+	done = craft_item_registry_get(self, craft_item_registry_lookup(self, name));
+	return (done != NULL && done->food > raw->food) ? done : NULL;
+}
+
+/**
  * craft_item_registry_for_block:
  * @self: a registry
  * @block: a block id

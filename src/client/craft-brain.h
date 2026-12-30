@@ -164,6 +164,12 @@ craft_brain_named_in(
 	guint                most
 );
 
+const gchar *
+craft_brain_titled(
+	const gchar         *title,
+	const gchar * const *names
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_BRAIN_H */

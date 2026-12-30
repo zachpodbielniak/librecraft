@@ -239,6 +239,7 @@ struct _CraftSession
 	gboolean          hidden;            /* (0.91) wears a stealth suit: seen at half the distance */
 	guint             rad_ticks;
 	gboolean          rad_told;
+	gboolean          raw_told;       /* (0.108) that raw food is better cooked: once a visit */
 	gboolean          digging;
 	gint              dig[3];
 	guint             dig_ticks;     /* this player's ticks since the dig started */

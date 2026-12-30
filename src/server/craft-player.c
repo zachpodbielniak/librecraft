@@ -3143,6 +3143,18 @@ craft_player_handle(
 			{
 				s->food = MIN(20.0, s->food + def->food);
 				s->saturation = MIN(s->food, s->saturation + def->saturation);
+				/* (0.108) the guide says to cook it and not what that is worth:
+				 * who eats it raw is told so, once */
+				if (!s->raw_told && craft_item_registry_cooked(self->items, def) != NULL)
+				{
+					const CraftItemDef *done = craft_item_registry_cooked(self->items, def);
+					g_autofree gchar *raw = craft_recipe_humanize(def->name);
+					g_autofree gchar *line = g_strdup_printf("%s feeds %g. Cooked in a furnace it feeds %g, and you stay full for longer.",
+					                                         raw, (gdouble)def->food, (gdouble)done->food);
+
+					s->raw_told = TRUE;
+					craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+				}
 				/* a bowl or a bucket comes back (0.42) */
 				if (g_str_has_suffix(def->name, "_stew") || g_strcmp0(def->name, "milk_bucket") == 0)
 				{

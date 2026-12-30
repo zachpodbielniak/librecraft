@@ -178,6 +178,18 @@ test_words(void)
 
 		g_assert_cmpuint(a->len, ==, 2);
 	}
+	/* (0.108) one thing in the title is what the step is about, whatever its
+	 * text goes on to speak of; two, none and research leave it open */
+	{
+		static const gchar *const oil[] = { "canister", "refinery", "pumpjack", "cable", "coal", "copper_ore", "tin_ore", NULL };
+
+		g_assert_cmpstr(craft_brain_titled("Run a refinery", oil), ==, "refinery");
+		g_assert_cmpstr(craft_brain_titled("Find coal", oil), ==, "coal");
+		g_assert_null(craft_brain_titled("Give the crude somewhere to go", oil));
+		g_assert_null(craft_brain_titled("A pumpjack and a refinery", oil));
+		g_assert_null(craft_brain_titled("Research coal", oil));
+		g_assert_null(craft_brain_titled(NULL, oil));
+	}
 }
 
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */
@@ -556,6 +568,24 @@ test_ground(void)
 		lrg_voxel_world_set_voxel(w, -16, 24, 0, ore);
 		g_assert_true(craft_control_nearest(control, "copper_ore", 40, TRUE, cell));
 		g_assert_cmpint(cell[0], ==, -16);
+		/* (0.108) the sand of a beach, and not that of the lake bed beside it */
+		lrg_voxel_world_set_voxel(w, 5, 17, 0, lrg_voxel_block_registry_lookup(client->registry, "sand"));
+		g_assert_false(craft_control_nearest(control, "sand", 40, TRUE, cell));
+		lrg_voxel_world_set_voxel(w, -18, 24, 0, lrg_voxel_block_registry_lookup(client->registry, "sand"));
+		g_assert_true(craft_control_nearest(control, "sand", 40, TRUE, cell));
+		g_assert_cmpint(cell[0], ==, -18);
+		/* (0.108) what a fire makes of raw meat, and of nothing else */
+		{
+			const CraftItemDef *raw = craft_item_registry_get(client->items, craft_item_registry_lookup(client->items, "raw_beef"));
+			const CraftItemDef *done = craft_item_registry_cooked(client->items, raw);
+
+			g_assert_nonnull(done);
+			g_assert_cmpstr(done->name, ==, "cooked_beef");
+			g_assert_cmpuint(done->food, >, raw->food);
+			g_assert_null(craft_item_registry_cooked(client->items, done));
+			g_assert_null(craft_item_registry_cooked(client->items, NULL));
+			g_assert_null(craft_item_registry_cooked(client->items, craft_item_registry_get(client->items, craft_item_registry_lookup(client->items, "raw_iron"))));
+		}
 		/* (water itself is still found from its top, for a bucket) */
 		g_assert_true(craft_control_nearest(control, "water", 40, TRUE, cell));
 		craft_control_free(control);

@@ -497,6 +497,35 @@ craft_brain_named_in(
 	return out;
 }
 
+/**
+ * craft_brain_titled:
+ * @title: a step's title
+ * @names: (array zero-terminated=1): what the step may be about
+ *
+ * The one thing a title names outright.  "Run a refinery" was taken for a step
+ * about canisters, since its text ends with one, and four were made and set
+ * down in a meadow, a mile from the oil (0.107).
+ *
+ * Returns: (transfer none) (nullable): that of @names, or %NULL when the title
+ *   names none or several, or is about research
+ */
+const gchar *
+craft_brain_titled(
+	const gchar         *title,
+	const gchar * const *names
+){
+	g_autoptr(GPtrArray) said = NULL;
+	guint i;
+
+	if (title == NULL || g_str_has_prefix(title, "Research "))
+		return NULL;
+	said = craft_brain_named_in(title, names, 2);
+	for (i = 0; said->len == 1 && names[i] != NULL; i++)
+		if (strcmp(names[i], g_ptr_array_index(said, 0)) == 0)
+			return names[i];
+	return NULL;
+}
+
 /* ── the journal ─────────────────────────────────────────────────────── */
 
 G_GNUC_PRINTF(2, 3)
@@ -958,6 +987,61 @@ ballast(
 	return NULL;
 }
 
+/*
+ * oddment:
+ *
+ * With hardly a pocket free: what it picked up in passing, and tools it has a
+ * better one of (0.108).  Thirty-six stacks, of seeds and flowers and a wooden
+ * pickaxe, and the sticks it made found no room.
+ * @read is the guide's step: what that speaks of stays.
+ *
+ * Returns: (nullable): what goes next
+ */
+static const CraftItemDef *
+oddment(
+	CraftClient *c,
+	const gchar *wanted,
+	const gchar *read
+){
+	static const gchar *const kinds[] = { "bluebell", "poppy", "dandelion", "fern", "dead_bush", "sapling", "flint", "sandstone", "limestone",
+	                                      "red_mushroom", "brown_mushroom", "feather", "dirt", NULL };
+	guint pass;
+	guint i;
+	guint k;
+
+	for (pass = 0; pass < 2; pass++)
+		for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		{
+			const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+			g_autofree gchar *label = NULL;
+			g_autofree gchar *low = NULL;
+			gboolean goes = FALSE;
+
+			if (def == NULL || g_strcmp0(def->name, wanted) == 0)
+				continue;
+			/* the wooden pickaxe beside one of iron, the stone sword beside that */
+			if (pass == 0)
+				for (k = 0; k < CRAFT_CLIENT_INV_SLOTS && !goes; k++)
+				{
+					const CraftItemDef *other = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_item_registry_get(c->items, c->inv[k].item);
+
+					if (other == NULL || other == def)
+						continue;
+					goes = (def->tool != CRAFT_TOOL_NONE && other->tool == def->tool && other->tier > def->tier && g_str_has_prefix(def->name, "wooden_")) ||
+					       (g_strcmp0(def->name, "stone_sword") == 0 && g_strcmp0(other->name, "iron_sword") == 0);
+				}
+			else
+				goes = g_strv_contains(kinds, def->name) || g_str_has_suffix(def->name, "_seeds");
+			if (!goes)
+				continue;
+			label = craft_recipe_humanize(def->name);
+			low = g_ascii_strdown(label, -1);
+			if (read == NULL || strstr(read, low) == NULL)
+				return def;
+		}
+	return NULL;
+}
+
 /* the best weapon carried (a gun only with rounds is the game's to say: melee) */
 static const CraftItemDef *
 weapon(
@@ -1043,6 +1127,25 @@ pickaxe_left(
 		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
 
 		if (def != NULL && def->tool == CRAFT_TOOL_PICKAXE)
+			left += (guint)MAX((gint)def->durability - (gint)c->inv[i].damage, 0);
+	}
+	return left;
+}
+
+/* how many blocks of @id the tools carried still break */
+static guint
+left_for(
+	CraftClient *c,
+	guint16      id
+){
+	guint left = 0;
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && def->durability > 0 && craft_material_table_harvests(c->materials, id, def))
 			left += (guint)MAX((gint)def->durability - (gint)c->inv[i].damage, 0);
 	}
 	return left;
@@ -1554,7 +1657,9 @@ fetches_bed(
  *
  * Whether some of @item comes of blocks that lie in no layer, like a seep of
  * oil: it is looked for up here.  It dug to y -27 after oil shale, and
- * starved (0.98).
+ * starved (0.98).  What is put together of other things does not count: a
+ * circuit board comes out of a security core as well, and for one of those it
+ * walked about a whole day instead of going for the gold (0.108).
  */
 static gboolean
 lies_open(
@@ -1565,6 +1670,13 @@ lies_open(
 	guint i;
 	guint k;
 
+	for (i = 0; ways != NULL && i < ways->len; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
+
+		if (e->kind == CRAFT_RECIPE_KIND_SHAPED || e->kind == CRAFT_RECIPE_KIND_SHAPELESS)
+			return FALSE;
+	}
 	for (i = 0; ways != NULL && i < ways->len; i++)
 	{
 		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
@@ -1682,6 +1794,20 @@ mine_towards(
 
 				return least != NULL && g_strcmp0(least->name, item) != 0 && !resting(b, made) && craft_control_count(b->control, least->name) == 0 &&
 				       obtain(b, rule, least->name, 1);
+			}
+			/* (0.108) nor with the last of what breaks it: its iron pickaxe had one
+			 * block left in it when it set out for gold, forty blocks down */
+			if (left_for(c, id) < SPENT)
+			{
+				const CraftItemDef *least = craft_material_table_needs(c->materials, id, c->items);
+				g_autofree gchar *made = (least != NULL) ? g_strdup_printf("make %s", least->name) : NULL;
+
+				if (least != NULL && g_strcmp0(least->name, item) != 0 && !resting(b, made) && !resting(b, "fresh pickaxe"))
+				{
+					rest(b, "fresh pickaxe", 5 * G_USEC_PER_SEC);
+					if (obtain(b, rule, least->name, (guint)craft_control_count(b->control, least->name) + 1))
+						return TRUE;
+				}
 			}
 			/* a stair begins on open, natural ground: not in somebody's kitchen */
 			below = craft_brain_deep_down(c) || under_ground(c) || craft_brain_shut_in(c);
@@ -2297,6 +2423,21 @@ all_names(
 	return (GStrv)g_ptr_array_free(a, FALSE);
 }
 
+/* what the title names outright, of what was found in the whole of it */
+static const gchar *
+outright(
+	const gchar *title,
+	GPtrArray   *names
+){
+	g_autoptr(GPtrArray) all = g_ptr_array_new();
+	guint i;
+
+	for (i = 0; i < names->len; i++)
+		g_ptr_array_add(all, g_ptr_array_index(names, i));
+	g_ptr_array_add(all, NULL);
+	return craft_brain_titled(title, (const gchar * const *)all->pdata);
+}
+
 /* a step is understood: keep it, and use it if it is still the one shown */
 static void
 understood(
@@ -2363,6 +2504,7 @@ on_judged(
 		CraftBrain *b = a->brain;
 		const gchar *kind = ok ? craft_judge_get_choice(judge, "kind") : NULL;
 		const gchar *target = ok ? craft_judge_get_choice(judge, "thing") : NULL;
+		const gchar *plain = outright(a->title, a->names);
 		CraftBrainStep step = CRAFT_BRAIN_STEP_NONE;
 		guint i;
 
@@ -2374,7 +2516,7 @@ on_judged(
 		{
 			/* no answer is no answer: the words decide, and the journal says so */
 			note(b, "no judgment (%s): by its words", (error != NULL) ? error->message : "nothing chosen");
-			understood(b, a->text, craft_brain_read_step(a->title, a->text), a->names->len > 0 ? g_ptr_array_index(a->names, 0) : NULL, "words");
+			understood(b, a->text, craft_brain_read_step(a->title, a->text), (plain != NULL) ? plain : a->names->len > 0 ? g_ptr_array_index(a->names, 0) : NULL, "words");
 		}
 		else
 		{
@@ -2382,6 +2524,9 @@ on_judged(
 			 * of those its text speaks of, even as an example) */
 			if (craft_judge_get_probability(judge, "named") < 0.5 && step != CRAFT_BRAIN_STEP_GATHER && step != CRAFT_BRAIN_STEP_CRAFT)
 				target = NULL;
+			/* (one thing in the title, and no judging about it) */
+			if (plain != NULL)
+				target = plain;
 			/* (what its title says outright is named: "Set up a workstation") */
 			if (target == NULL)
 			{
@@ -2553,7 +2698,7 @@ think(
 		}
 		note(b, "the step cannot be asked about: %s", error != NULL ? error->message : "?");
 	}
-	understood(b, text, craft_brain_read_step(title, text), said->len > 0 ? g_ptr_array_index(said, 0) : NULL, "words");
+	understood(b, text, craft_brain_read_step(title, text), outright(title, said) != NULL ? outright(title, said) : said->len > 0 ? g_ptr_array_index(said, 0) : NULL, "words");
 	g_ptr_array_unref(said);
 }
 
@@ -3020,6 +3165,46 @@ lost_at(
 		memcpy(at, p, sizeof(gdouble) * 3);
 	}
 	return best < 600.0;
+}
+
+/*
+ * piece_near:
+ *
+ * What it lost lies scattered round the mark, and only what is within two
+ * blocks comes to it (0.108): the nearest piece it has not gone to yet.
+ *
+ * Returns: its number, 0 for none
+ */
+static guint
+piece_near(
+	CraftBrain    *b,
+	const gdouble  lost[3]
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+	gdouble best = 8.0;
+	guint found = 0;
+
+	if (hypot(lost[0] - c->pos[0], lost[2] - c->pos[2]) > 8.0 || ABS(lost[1] - c->pos[1]) > 6.0)
+		return 0;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		g_autofree gchar *key = NULL;
+		gdouble d;
+
+		if (g_strcmp0(e->kind, "item") != 0)
+			continue;
+		d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), e->pos[1] - c->pos[1]);
+		key = g_strdup_printf("piece %u", e->id);
+		if (d >= best || resting(b, key))
+			continue;
+		best = d;
+		found = e->id;
+	}
+	return found;
 }
 
 /* ── research ────────────────────────────────────────────────────────── */
@@ -3680,6 +3865,26 @@ drill(
 }
 
 /*
+ * knows_well:
+ *
+ * The pumpjack it works with: the one it set up, or after a new start the one
+ * that stands about (0.108: beside its own it made another).
+ *
+ * Returns: whether there is one
+ */
+static gboolean
+knows_well(
+	CraftBrain *b
+){
+	if (!b->has_well && !resting(b, "look for the well"))
+	{
+		rest(b, "look for the well", 15 * G_USEC_PER_SEC);
+		b->has_well = craft_control_nearest(b->control, "pumpjack", 64, FALSE, b->well);
+	}
+	return b->has_well;
+}
+
+/*
  * pipe_up:
  *
  * One act towards @what two blocks from the pumpjack, with a pipe between
@@ -3703,7 +3908,7 @@ pipe_up(
 	guint i;
 	gint k;
 
-	if (what == NULL || !b->has_well || hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) > 600.0 || resting(b, "pipe up"))
+	if (what == NULL || !knows_well(b) || hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) > 600.0 || resting(b, "pipe up"))
 		return FALSE;
 	/* (something stood in the way of it: in a moment, and there; set down
 	 * anywhere else it is of no use) */
@@ -5691,6 +5896,69 @@ arms_itself(
 	return FALSE;
 }
 
+/*
+ * cooks:
+ *
+ * Meat goes over the fire before it is eaten (0.108): raw beef feeds three and
+ * cooked eight, and with raw meat alone it never came to the eighteen at which
+ * wounds heal.  In twenty-seven plays it carried the furnace, the coal and the
+ * meat about, hungry and at half its health.
+ *
+ * @least is how many pieces are worth the stop.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+cooks(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	guint           least
+){
+	CraftClient *c = b->control->client;
+	const CraftItemDef *raw = NULL;
+	const CraftItemDef *done;
+	JsonObject *o;
+	gint cell[3];
+	guint n;
+	guint i;
+
+	/* (the furnace is full of metal, the hole too small for a fire, or the
+	 * smoke stayed just now) */
+	if (resting(b, "cook") || b->kiln_on || c->grid_on || c->vehicle != 0 || c->train != 0 || craft_brain_shut_in(c) ||
+	    (resting(b, "smelt below") && (craft_brain_deep_down(c) || under_ground(c))))
+		return FALSE;
+	/* the kind that gains most by it */
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (craft_item_registry_cooked(c->items, def) != NULL && (raw == NULL || def->food > raw->food) &&
+		    craft_control_count(b->control, def->name) >= (gint)least)
+			raw = def;
+	}
+	done = craft_item_registry_cooked(c->items, raw);
+	if (done == NULL || craft_control_count(b->control, "coal") + craft_control_count(b->control, "charcoal") < 1)
+		return FALSE;
+	if (!craft_control_nearest(b->control, "furnace", 6, TRUE, cell))
+	{
+		if (resting(b, "place furnace"))
+			return FALSE;
+		/* (one is made for two pieces and more, at a bench it has, of the rubble
+		 * it would throw away; none is walked to) */
+		if (craft_control_count(b->control, "furnace") == 0)
+			return craft_control_count(b->control, raw->name) >= 2 && craft_control_count(b->control, "cobblestone") >= 8 &&
+			       (craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell)) &&
+			       !resting(b, "make furnace") && obtain(b, rule, "furnace", 1);
+		sets_down(b, rule, "place furnace", "furnace");
+		return TRUE;
+	}
+	n = (guint)craft_control_count(b->control, raw->name);
+	o = with_string("item", done->name);
+	json_object_set_int_member(o, "count", CLAMP(n, 1u, 6u));
+	act(b, rule, "cook", "smelt", o);
+	return TRUE;
+}
+
 /* one act for the guide's step */
 static void
 follow(
@@ -5718,6 +5986,9 @@ follow(
 		return;
 	/* a bed as soon as there is the wool and the wood: the night is over in a moment then */
 	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->vehicle == 0 && c->train == 0 && !craft_brain_deep_down(c) && !under_ground(c) && makes_bed(b, rule))
+		return;
+	/* what it hunted, cooked (0.108) */
+	if (cooks(b, rule, 2))
 		return;
 	/* before dark the wood for the night's work: no tree grows where it digs in
 	 * (0.101) */
@@ -6303,6 +6574,11 @@ craft_brain_frame(
 	s.medicine = !resting(b, "heal") && carried_one(c, is_medicine) != NULL;
 	s.drink = !resting(b, "drink") && carried_one(c, is_drink) != NULL;
 	s.meal = !resting(b, "eat") && carried_one(c, is_meal) != NULL;
+	/* (0.108) raw meat waits for the furnace while that is full of metal: two
+	 * pieces of mutton went down raw, and it died with seven of health hours
+	 * later.  Who is really hungry does not wait */
+	if (s.meal && b->kiln_on && c->food > HUNGRY_BELOW - 2.0 && craft_item_registry_cooked(c->items, carried_one(c, is_meal)) != NULL)
+		s.meal = FALSE;
 	/* (at night there is nothing to hunt from down there: it is as hungry by
 	 * morning whether it digs or sits, and sat through two nights, 0.101) */
 	s.food_rests = resting(b, "food") ||
@@ -6490,6 +6766,8 @@ craft_brain_frame(
 
 			if (out == NULL && !c->grid_on)
 				out = ballast(c, b->target);
+			if (out == NULL && !c->grid_on)
+				out = oddment(c, b->target, b->read);
 			rest(b, "drop", 8 * G_USEC_PER_SEC);
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
@@ -6509,6 +6787,8 @@ craft_brain_frame(
 
 			if (out == NULL)
 				out = ballast(c, b->target);
+			if (out == NULL && pockets_free(c) < 3u)
+				out = oddment(c, b->target, b->read);
 			if (out != NULL)
 			{
 				rest(b, "drop", G_USEC_PER_SEC);
@@ -6548,7 +6828,10 @@ craft_brain_frame(
 				b->homeward = FALSE;
 			if (b->homeward && goes_back(b, rule))
 				return;
-			if (stranded(b, rule))
+			/* (0.108: down to its things without a pickaxe, and up again for want
+			 * of one before it had touched any of them, thirteen times.  There is
+			 * one among them) */
+			if (rule != CRAFT_BRAIN_RULE_FETCH && stranded(b, rule))
 				return;
 		}
 	}
@@ -6660,7 +6943,21 @@ craft_brain_frame(
 	{
 		JsonObject *o;
 		gdouble d = hypot(lost[0] - c->pos[0], lost[2] - c->pos[2]);
+		guint piece = piece_near(b, lost);
 
+		/* there: from one piece to the next */
+		if (piece != 0)
+		{
+			g_autofree gchar *id = g_strdup_printf("%u", piece);
+			g_autofree gchar *key = g_strdup_printf("piece %u", piece);
+
+			rest(b, key, 2 * RESTS);
+			o = with_string("entity", id);
+			json_object_set_double_member(o, "within", 1.0);
+			json_object_set_double_member(o, "seconds", 12.0);
+			act(b, CRAFT_BRAIN_RULE_FETCH, NULL, "walk", o);
+			break;
+		}
 		/* it lies in the rock: a pickaxe first (the server keeps for days what
 		 * somebody lost by dying, so there is time for one) */
 		if (b->buried && pickaxe_left(c) < 2 * SPENT)
@@ -6725,6 +7022,9 @@ craft_brain_frame(
 		take_in(b, CRAFT_BRAIN_RULE_DRINK, "drink", carried_one(c, is_drink));
 		break;
 	case CRAFT_BRAIN_RULE_EAT:
+		/* (one that starves does not wait for the fire) */
+		if (c->food > STARVING && craft_item_registry_cooked(c->items, carried_one(c, is_meal)) != NULL && cooks(b, CRAFT_BRAIN_RULE_EAT, 1))
+			break;
 		take_in(b, CRAFT_BRAIN_RULE_EAT, "eat", carried_one(c, is_meal));
 		break;
 	case CRAFT_BRAIN_RULE_FIND_FOOD:
@@ -6742,6 +7042,19 @@ craft_brain_frame(
 		if (id == 0)
 			id = nearest_of(b, game, 48.0, &away);
 
+		/* (0.108) from down in a mine it saw them over its head, and no way led
+		 * there: up first */
+		if (id != 0 && under_ground(c) && !resting(b, "up to the game"))
+		{
+			const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(id));
+
+			if (e != NULL && e->pos[1] > c->pos[1] + 3.0)
+			{
+				rest(b, "up to the game", RESTS / 2);
+				climb(b, CRAFT_BRAIN_RULE_FIND_FOOD, NULL);
+				break;
+			}
+		}
 		if (id != 0)
 		{
 			b->hunts = 0;

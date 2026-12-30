@@ -251,6 +251,12 @@ craft_item_registry_lookup(
 	const gchar       *name
 );
 
+const CraftItemDef *
+craft_item_registry_cooked(
+	CraftItemRegistry  *self,
+	const CraftItemDef *raw
+);
+
 guint16
 craft_item_registry_for_block(
 	CraftItemRegistry *self,

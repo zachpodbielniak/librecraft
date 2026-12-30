@@ -61,6 +61,7 @@ $ librecraftctl brain lines=4
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
 | loot | fewer than five empty slots, more than one stack of cobblestone, dirt or the like | throws a stack of it away (0.98.2); then what it never uses, down to the last stack: deepslate, basalt, moss, mud, the terracottas (0.104) |
+| loot | fewer than three empty slots and no rubble left to throw away (0.108) | throws away what it picked up in passing (flowers, seeds, mushrooms, feathers) and tools it has a better one of, but nothing the guide's step names |
 | heal | its head aches from fumes (0.104) | puts down what it does there, breaks the furnace beside it, digs its way up, and smelts nothing below for six minutes |
 | step | metal or coal lies open within nine blocks of its tunnel (0.104) | digs it before it digs on, the whole vein, up to two dozen of iron and copper |
 | step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
@@ -78,10 +79,14 @@ $ librecraftctl brain lines=4
 | step | wants a lamp alight (0.100) | sets it two blocks from the generator it has, a wire between them, coal in the generator. For the generator it set down last it goes back up to 200 blocks before it builds another (0.102): over the ground, up out of a mine first, and on again after a fight, six goes in all (0.104) |
 | fight | an enemy no way leads to (0.103) | is let be for a minute, and for five when that happens again within eight; one that bites is fought all the same |
 | step | wants oil pumped (0.100) | packs prospector, pumpjack, generator, wire and coal, uses the prospector, goes where the guide's marker leads, sets the pumpjack down there and wires it up |
-| step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
+| step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own. After a new start it takes the pumpjack that stands within 64 blocks for its own (0.108) |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
 | step | no way leads to its own desk, or to the furnace it filled (0.106) | digs one to the very place: the desk may be in a cave right under it. After two that came to nothing it makes another desk. With the desk over it, and itself under the ground, it comes out into the open first (0.107) |
+| step, eat | it carries raw meat and coal, and a furnace stands within six blocks, is carried, or can be made at a bench of eight cobblestones (0.108) | cooks up to six pieces before it goes on or eats: cooked beef feeds eight and raw beef three, and wounds only heal from eighteen up. With the furnace full of metal the meat waits for it, unless food is at eight or less |
+| step | the pickaxe an ore takes has fewer than 30 blocks left in it, and the ore lies deep (0.108) | makes another before it goes down for it |
+| fetch | it stands where it died (0.108) | goes to each piece within eight blocks: they lie scattered, and only what is within two comes to it. It does not climb out for want of a pickaxe before that |
+| find-food | it is under the ground and the animal is over its head (0.108) | comes up first |
 | step | it is more than 24 blocks from the furnace it filled, up to 120 (0.107) | goes back to it, digging where it must, three times at most. A furnace that is gone is forgotten at once |
 | step | it carries iron over what the step takes, or leather, and has an iron pickaxe (0.106) | makes an iron sword, then a chestplate, a helmet and what the leather is enough for, and puts them on. Eight pieces of iron stay for the desk. Nothing it has not researched yet, and nothing out of the ingots that lie ready for the desk (0.107) |
 | any | climbs out with its pickaxe worn out (0.105) | makes one of stone, or of wood where it has no three cobblestones; the bench goes into a niche at the height of its eyes and comes along again. With no room for a bench it goes up by hand |
@@ -94,6 +99,8 @@ $ librecraftctl brain lines=4
 | What does this step ask the player to do? | choice | gather, craft, place, use, search, consume, keep safe, fight, drive, go, wait |
 | Which of these things does it have to end with? | choice | the items and blocks its text names |
 | Is that thing named in the text at all? | yes or no | below one half, the choice is not used |
+
+Where the title itself names exactly one thing ("Run a refinery"), that is the thing, whatever is answered (0.108): the text of that step ends with a canister, and canisters were made for it.
 
 The wording of all of them is in one place, at the top of =src/client/craft-brain.c= and in =think()=.
 

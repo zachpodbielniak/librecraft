@@ -577,8 +577,11 @@ look_for(
 	g_autofree gboolean *fits = g_new0(gboolean, n);
 	gboolean any = FALSE;
 	/* (rock on the bed of a lake lies open to the water only: one who digs went
-	 * for it thirteen times, and each stair ended in the lake, 0.101) */
-	gboolean dry = what != NULL && (strstr(what, "_ore") != NULL || strcmp(what, "stone") == 0);
+	 * for it thirteen times, and each stair ended in the lake, 0.101.  Sand and
+	 * the like as well: at the shore it asked for that of the lake bed, and went
+	 * eighty blocks for another beach, 0.107) */
+	gboolean dry = what != NULL && (strstr(what, "_ore") != NULL || strcmp(what, "stone") == 0 || strcmp(what, "sand") == 0 ||
+	                                strcmp(what, "gravel") == 0 || strcmp(what, "dirt") == 0);
 	gint base[3];
 	gint x;
 	gint y;

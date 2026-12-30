@@ -928,6 +928,49 @@ craft_control_dry_way(
 	return TRUE;
 }
 
+/**
+ * craft_control_keeps: (skip)
+ * @c: the client
+ * @id: a block
+ *
+ * Whether a block is something set up to be used, or part of its wiring: no
+ * way is dug through it (0.105).  A desk went that way with its research half
+ * done, twice in one play.
+ *
+ * Returns: %TRUE when a way goes round it
+ */
+gboolean
+craft_control_keeps(
+	CraftClient *c,
+	guint16      id
+){
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : NULL;
+
+	if (name == NULL)
+		return FALSE;
+	if (c->usable != NULL && g_hash_table_contains(c->usable, GUINT_TO_POINTER((guint)craft_parts_whole(c->parts, id))))
+		return TRUE;
+	return strstr(name, "cable") != NULL || strstr(name, "pipe") != NULL || strstr(name, "lamp") != NULL;
+}
+
+/* whether the next step that way would go through such a thing */
+static gboolean
+step_keeps(
+	CraftClient *c,
+	const gint  *feet,
+	const gint  *go,
+	gint         step
+){
+	gint k;
+
+	if (step > 0 && craft_control_keeps(c, lrg_voxel_world_get_voxel(c->world, feet[0], feet[1] + 2, feet[2])))
+		return TRUE;
+	for (k = MIN(step, 0); k <= ((step > 0) ? 2 : 1); k++)
+		if (!(step > 0 && k == 0) && craft_control_keeps(c, lrg_voxel_world_get_voxel(c->world, feet[0] + go[0], feet[1] + k, feet[2] + go[1])))
+			return TRUE;
+	return FALSE;
+}
+
 /*
  * tunnel:
  *
@@ -1032,6 +1075,23 @@ tunnel(
 		go[1] = round[(guint)feet[1] & 3u][1];
 	}
 	step = (dy < 0) ? -1 : (dy > 1) ? 1 : 0;
+	/* (round what somebody set up: a step to the side, that of the goal first) */
+	if (step_keeps(c, feet, go, step))
+	{
+		gint side = (go[0] != 0) ? ((dz < 0) ? -1 : 1) : ((dx < 0) ? -1 : 1);
+		gint first[2] = { go[1] != 0 ? side : 0, go[0] != 0 ? side : 0 };
+		gint other[2] = { -first[0], -first[1] };
+
+		if (!step_keeps(c, feet, first, step))
+			memcpy(go, first, sizeof(go));
+		else if (!step_keeps(c, feet, other, step))
+			memcpy(go, other, sizeof(go));
+		else
+		{
+			job->why = g_strdup_printf("what is set up here is in the way at %d %d %d", feet[0] + go[0], feet[1], feet[2] + go[1]);
+			return CRAFT_JOB_FAILED;
+		}
+	}
 	/* 2. what has to go for a body to take that step, from the top */
 #define TODO(X, Y, Z) G_STMT_START { todo[n][0] = (X); todo[n][1] = (Y); todo[n][2] = (Z); n++; } G_STMT_END
 	if (step > 0)
@@ -1940,10 +2000,11 @@ step_dig(
 		}
 		if (job->tries >= AIM_POINTS)
 		{
-			if (job->tries < 100 && c->has_target && !breaks(c, c->target.id) && breaks(c, job->block) && round_it(c, job))
+			if (job->tries < 100 && c->has_target && (craft_control_keeps(c, c->target.id) || (!breaks(c, c->target.id) && breaks(c, job->block))) &&
+			    round_it(c, job))
 				return CRAFT_JOB_GOES_ON;
 			/* what is in front of it goes first, as a player would */
-			if (job->tries < 100 && c->has_target && in_arm(c, (gint[3]){ c->target.x, c->target.y, c->target.z }))
+			if (job->tries < 100 && c->has_target && !craft_control_keeps(c, c->target.id) && in_arm(c, (gint[3]){ c->target.x, c->target.y, c->target.z }))
 			{
 				memcpy(job->wanted, job->cell, sizeof(job->wanted));
 				job->cell[0] = c->target.x;
@@ -4320,6 +4381,12 @@ step_smelt(
 	case 1:
 		if (job->timer < 0.3)
 			return CRAFT_JOB_GOES_ON;
+		if (job->empties)
+		{
+			job->phase = 13;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
 		/* what lies in it from another time comes out first: it is in the way,
 		 * or it is just what is wanted */
 		if (job->tries < 4)
@@ -4379,9 +4446,10 @@ step_smelt(
 		/* done: the rest of the ore and of the fuel goes back into the bag */
 		{
 			const GArray *slots = craft_input_slots();
-			gint left = !craft_item_stack_is_empty(&c->container[0]) ? 0 : !craft_item_stack_is_empty(&c->container[1]) ? 1 : -1;
+			gint left = (job->empties && !craft_item_stack_is_empty(&c->container[2])) ? 2 :
+			            !craft_item_stack_is_empty(&c->container[0]) ? 0 : !craft_item_stack_is_empty(&c->container[1]) ? 1 : -1;
 
-			if (left >= 0 && slots != NULL && slots->len > 2 && job->sides < 3)
+			if (left >= 0 && slots != NULL && slots->len > 2 && job->sides < (job->empties ? 5u : 3u))
 			{
 				points_at(&g_array_index(slots, CraftScreenSlot, left));
 				job->sides++;
@@ -4414,6 +4482,14 @@ step_smelt(
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
 	default:
+		/* (it burns: it needs nobody to look on, 0.105) */
+		if (job->leaves && c->container_burn > 0.0 && !craft_item_stack_is_empty(&c->container[0]))
+		{
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+			job->phase = 10;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
 		/* until enough is done, or all of it; and what is done by the end of its
 		 * time is not left in it */
 		if (craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count))
@@ -4459,6 +4535,7 @@ on_smelt(
 	GPtrArray *ways;
 	guint gives = 1;
 	guint16 from = CRAFT_ITEM_NONE;
+	const gchar *way;
 	CraftJob *job;
 	gint cell[3];
 	guint i;
@@ -4491,7 +4568,13 @@ on_smelt(
 					from = c->inv[k].item;
 		}
 	}
-	if (from == CRAFT_ITEM_NONE)
+	way = lrg_command_call_get_string(call, "do");
+	if (way != NULL && way[0] != '\0' && strcmp(way, "leave") != 0 && strcmp(way, "fetch") != 0)
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_INVALID_PARAMS, "do is leave or fetch, not %s", way);
+		return;
+	}
+	if (from == CRAFT_ITEM_NONE && g_strcmp0(way, "fetch") != 0)
 	{
 		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "nothing carried smelts into %s (see recipe)", item);
 		return;
@@ -4517,6 +4600,8 @@ on_smelt(
 	job->then_what = g_strdup(item);
 	job->block_then = from;
 	job->count = i;
+	job->leaves = g_strcmp0(way, "leave") == 0;
+	job->empties = g_strcmp0(way, "fetch") == 0;
 }
 
 static void
@@ -4846,6 +4931,7 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "smelt", "Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out, with what is left of the ore and the fuel.", late, on_smelt);
 	lrg_command_add_param_full(c, "item", string, must, "what it becomes");
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
+	lrg_command_add_param_full(c, "do", string, may, "leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each)");
 	c = craft_control_tool(self, "drop", "Throws away what is held (the whole stack), to make room.", late, on_drop);
 	WITH(c);
 	lrg_command_add_param_full(c, "one", LRG_COMMAND_PARAM_BOOLEAN, may, "only one of it");

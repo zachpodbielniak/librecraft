@@ -68,6 +68,7 @@ $ librecraftctl brain lines=4
 | step | a desk holds part of what the research takes | gathers only what is missing, and goes back to that desk with it (0.98) |
 | step | the desk is open | puts in each sample it still lacks and the player has, in any order (0.98.2) |
 | step | the research is at work (0.103) | digs copper, tin, iron and coal that lie open within reach, no further than 24 blocks from the desk; with none about it waits |
+| step | four pieces or more are to be smelted (0.105) | fills the furnace and leaves it, digs ore, fells trees or digs sand within 20 blocks meanwhile, hunts when hungry, and comes back for the metal |
 | step | the desk was given more than it used | takes the rest back out once the research is done |
 | night | in its hole, with the research desk and all it takes in the bag (0.103) | digs a niche for the desk and researches there; no way down is dug while the desk works |
 | step | it leaves a bench or a furnace it put down, for a mine or for anything more than eight blocks away | takes it along; one that stands in a house is somebody's and stays |
@@ -80,6 +81,7 @@ $ librecraftctl brain lines=4
 | step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
+| any | climbs out with its pickaxe worn out (0.105) | makes one of stone, or of wood where it has no three cobblestones; the bench goes into a niche at the height of its eyes and comes along again. With no room for a bench it goes up by hand |
 | roam | four ways in a row led nowhere | digs a stair up and out, or by hand goes up on a pillar of its rubble |
 
 *A decision model only judges.* What a step of the guide asks for is written for people, and takes a reader: "Keep the best safe" means putting something into the secure container. TypeSafe's Jev answers three small questions about a step, once for each text:

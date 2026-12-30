@@ -77,6 +77,8 @@ struct _CraftJob
 	gint            wanted[3]; /* the cell meant, while another in front of it is dug */
 	guint16         block;
 	gboolean        any;      /* any block of @what will do */
+	gboolean        leaves;   /* a furnace is filled and left to it (0.105) */
+	gboolean        empties;  /* or emptied, whatever is done of it */
 	gboolean        vein;     /* and what hangs together with the last one, beyond the count (0.104) */
 	gchar          *what;     /* (owned) (nullable) */
 	guint           count;
@@ -178,6 +180,8 @@ gboolean    craft_control_drop_ahead   (CraftClient   *c,
 gboolean    craft_control_may_sink     (CraftClient   *c,
                                         gint          *on);
 gboolean    craft_brain_shut_in        (CraftClient   *c);
+gboolean    craft_control_keeps        (CraftClient   *c,
+                                        guint16        id);
 gboolean    craft_control_dry_way      (CraftClient   *c,
                                         const gint    *to);
 guint       craft_control_best_stair   (CraftClient   *c);

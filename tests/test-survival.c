@@ -4392,6 +4392,34 @@ test_progression(
 		g_assert_null(strstr(desk, "node:bronze"));
 	}
 	open_container(hero, x, 65, z, "research_desk");
+	/* what it works on lies in it to the end (0.105): stopped halfway, or
+	 * broken, nothing is lost.  Slow for this one, so that there is a halfway */
+	craft_config_set_double(w->config, "server.progression.research_speed", 0.1, NULL);
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "node:research", ""));
+	{
+		g_autofree gchar *desk = NULL;
+
+		bot_pump(hero, 500);
+		desk = window_text(w, x, 65, z);
+		g_test_message("halfway: %s", desk);
+		g_assert_nonnull(strstr(desk, "Research: "));
+		g_assert_nonnull(strstr(desk, " %"));
+		/* (nor does it ask for what it has) */
+		g_assert_null(strstr(desk, "4 logs"));
+		g_assert_false(bot_chat_contains(hero, "Hero researched Research."));
+	}
+	open_container(hero, x, 65, z, "research_desk");
+	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "stop", ""));
+	bot_pump(hero, 200);
+	{
+		g_autofree gchar *desk = window_text(w, x, 65, z);
+
+		g_test_message("stopped: %s", desk);
+		g_assert_nonnull(strstr(desk, "node:research"));
+	}
+	/* (no more is put in, and yet it is enough) */
+	open_container(hero, x, 65, z, "research_desk");
+	craft_config_set_double(w->config, "server.progression.research_speed", 5.0, NULL);
 	bot_send(hero, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", "node:research", ""));
 	{
 		g_autofree gchar *desk = NULL;

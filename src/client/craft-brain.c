@@ -86,6 +86,11 @@ struct _CraftBrain
 	gboolean         passing;     /* it is after ore beside its tunnel (0.104) */
 	guint            engine_goes; /* goes at the way back to it (0.104) */
 	gint             cot[3];      /* the bed it slept in last, until that is in its bag again (0.103) */
+	gint             kiln[3];     /* the furnace that was filled and left to it (0.105) */
+	gboolean         kiln_on;
+	gint64           kiln_done;   /* when all of it should be ready */
+	guint            kiln_tries;
+	gchar           *kiln_item;
 	gboolean         has_cot;
 	guint            cot_tries;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
@@ -133,6 +138,8 @@ struct _CraftBrain
 	guint            trail_fails; /* and how often in a row it did not get there */
 	gboolean         homeward;    /* it goes back along it */
 	guint            climb_kit;   /* goes at a pickaxe to climb out with */
+	gdouble          threw_at[2]; /* where it threw rubble away last */
+	guint            threw;       /* and how many times there */
 	gdouble          pool_away;   /* how far it was when it last set out for it */
 	gdouble          work_seconds;
 	gboolean         work_dark;
@@ -552,6 +559,10 @@ on_completed(
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
 		b->slow = 0;
+	if (b->key != NULL && strcmp(b->key, "fill the furnace") == 0)
+		b->kiln_on = ok && craft_control_nearest(b->control, "furnace", 6, TRUE, b->kiln);
+	else if (b->key != NULL && strcmp(b->key, "empty the furnace") == 0 && (ok || ++b->kiln_tries > 2))
+		b->kiln_on = FALSE;
 	/* (where its generator stands: with the lamp made eighty blocks from it a
 	 * second one was built, a quarter of an hour's work, 0.102) */
 	if (ok && b->doing != NULL && strstr(b->doing, ": place ") != NULL && strstr(b->doing, "\"combustion_generator\"") != NULL &&
@@ -572,6 +583,11 @@ on_completed(
 	else
 	{
 		b->failed++;
+		/* (no room for the bench where it stands, in a pit of one block by the
+		 * water: it was tried for four minutes, 0.105.  Each such failure counts
+		 * for three goes; the first is the free ground, and a niche comes next) */
+		if (b->climb_kit > 0 && b->doing != NULL && strstr(b->doing, ": place ") != NULL && strstr(b->doing, "\"crafting_table\"") != NULL)
+			b->climb_kit += 2;
 		/* (what was not set down does not count as having been, and a leg that
 		 * something broke off is no way that is shut) */
 		if (b->counted && b->uses > 0)
@@ -636,7 +652,7 @@ on_completed(
 				                /* (nothing is wrong with the way: on with it after the fight.  It
 				                 * stood four blocks from the seep and went somewhere else, 0.99) */
 				                (g_str_has_prefix(why, "an enemy") && b->broken_off++ < 5) ? RESTS / 30 :
-				                (strcmp(b->key, "to the engine") == 0) ? RESTS / 18 : RESTS);
+				                (strcmp(b->key, "to the engine") == 0 || strcmp(b->key, "empty the furnace") == 0) ? RESTS / 18 : RESTS);
 			}
 		}
 		/* a box one cannot get to: the others about it are behind the same wall */
@@ -1350,12 +1366,13 @@ sets_down(
 		act(b, rule, "free ground", "place", with_string("with", what));
 		return;
 	}
-	/* first a cell that is open, then one of rock; each at the feet, then a step up */
+	/* first a cell that is open, then one of rock, that at the height of the
+	 * eyes: into one at the feet the crosshair does not get from close by (0.105) */
 	for (pass = 0; pass < 2; pass++)
 		for (i = 0; i < 8; i++)
 		{
 			gint x = (gint)floor(c->pos[0]) + side[i % 4u][0];
-			gint y = (gint)floor(c->pos[1] + 0.05) + (gint)(i / 4u);
+			gint y = (gint)floor(c->pos[1] + 0.05) + (gint)((pass == 0) ? i / 4u : 1u - i / 4u);
 			gint z = (gint)floor(c->pos[2]) + side[i % 4u][1];
 			guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
 			const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
@@ -1413,7 +1430,7 @@ takes_along(
 		JsonObject *o;
 
 		/* (a furnace needs a pickaxe, or nothing is left of it) */
-		if (block == NULL || resting(b, k) || craft_control_count(b->control, own[i]) > 0 || (i == 1 && (with == NULL || with->tool != CRAFT_TOOL_PICKAXE)) ||
+		if (block == NULL || resting(b, k) || (i == 1 && b->kiln_on) || craft_control_count(b->control, own[i]) > 0 || (i == 1 && (with == NULL || with->tool != CRAFT_TOOL_PICKAXE)) ||
 		    !craft_control_nearest(b->control, block, 5, TRUE, cell))
 			continue;
 		rest(b, k, RESTS / 2);
@@ -2091,6 +2108,18 @@ obtain(
 				rest(b, "firing", RESTS);
 			}
 			json_object_set_int_member(o, "count", CLAMP(s->makes, 1u, 8u));
+			/* (four and more take the better part of a minute: ten minutes of an
+			 * hour and a half were spent looking into the fire, 0.105) */
+			if (rule == CRAFT_BRAIN_RULE_STEP && s->makes >= 4 && !c->grid_on && !resting(b, "fill the furnace"))
+			{
+				json_object_set_string_member(o, "do", "leave");
+				g_free(b->kiln_item);
+				b->kiln_item = g_strdup(s->name);
+				b->kiln_tries = 0;
+				b->kiln_done = g_get_monotonic_time() + (gint64)((SMELT_SECONDS * CLAMP(s->makes, 1u, 8u) + 4.0) * G_USEC_PER_SEC);
+				act(b, rule, "fill the furnace", "smelt", o);
+				return TRUE;
+			}
 			act(b, rule, k, "smelt", o);
 			return TRUE;
 		}
@@ -4011,6 +4040,74 @@ work_on(
 }
 
 /*
+ * tends_kiln:
+ *
+ * The furnace was filled and works by itself (0.105): metal, coal and wood that
+ * are to be had near by, then back to it for what it made.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+tends_kiln(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	static const struct { const gchar *block; const gchar *item; gint most; } near_by[] =
+	{
+		{ "iron_ore", "raw_iron", 16 }, { "copper_ore", "raw_copper", 16 }, { "coal_ore", "coal", 20 }, { "tin_ore", "raw_tin", 4 },
+		{ "oak_log", "oak_log", 16 }, { "birch_log", "birch_log", 8 }, { "spruce_log", "spruce_log", 8 }, { "sand", "sand", 6 }
+	};
+	CraftClient *c = b->control->client;
+	gdouble left = (gdouble)(b->kiln_done - g_get_monotonic_time()) / G_USEC_PER_SEC;
+	JsonObject *o;
+	gint cell[3];
+	guint i;
+
+	if (!b->kiln_on)
+		return FALSE;
+	/* (called far away by something else: what is in it is let go) */
+	if (hypot(b->kiln[0] - c->pos[0], b->kiln[2] - c->pos[2]) > 60.0 || craft_dimension_at(c->pos[0], c->pos[2]) != craft_dimension_at(b->kiln[0], b->kiln[2]))
+	{
+		b->kiln_on = FALSE;
+		return FALSE;
+	}
+	if (left > 0.0)
+	{
+		for (i = 0; i < G_N_ELEMENTS(near_by) && left > 12.0; i++)
+		{
+			const CraftItemDef *with = tool_for(c, near_by[i].block);
+			g_autofree gchar *k = g_strdup_printf("beside the fire %s", near_by[i].block);
+			guint16 id = lrg_voxel_block_registry_lookup(c->registry, near_by[i].block);
+
+			if (resting(b, k) || id == LRG_VOXEL_AIR || craft_control_count(b->control, near_by[i].item) >= near_by[i].most ||
+			    !craft_material_table_harvests(c->materials, id, with) || !craft_control_nearest(b->control, near_by[i].block, 16, TRUE, cell) ||
+			    hypot(hypot(cell[0] - b->kiln[0], cell[2] - b->kiln[2]), cell[1] - b->kiln[1]) > 20.0)
+				continue;
+			o = with_string("block", near_by[i].block);
+			json_object_set_int_member(o, "count", 4);
+			if (g_str_has_suffix(near_by[i].block, "_ore"))
+				json_object_set_boolean_member(o, "vein", TRUE);
+			if (with != NULL)
+				json_object_set_string_member(o, "with", with->name);
+			json_object_set_double_member(o, "seconds", CLAMP(left, 15.0, 60.0));
+			act(b, rule, k, "dig", o);
+			return TRUE;
+		}
+		waits(b, rule);
+		return TRUE;
+	}
+	if (resting(b, "empty the furnace"))
+	{
+		waits(b, rule);
+		return TRUE;
+	}
+	o = with_string("item", b->kiln_item);
+	json_object_set_string_member(o, "do", "fetch");
+	act(b, rule, "empty the furnace", "smelt", o);
+	return TRUE;
+}
+
+/*
  * study:
  *
  * One act towards researching what the step says: its samples, a desk, and
@@ -4172,6 +4269,27 @@ studies_below(
 			return FALSE;
 	}
 	return study(b, CRAFT_BRAIN_RULE_NIGHT, title);
+}
+
+/* whether the open desk is at work, or has all it needs and waits for power */
+static gboolean
+desk_works(
+	CraftClient *c
+){
+	GVariantIter it;
+	const gchar *key;
+	GVariant *v;
+	gboolean works = FALSE;
+
+	if (c->container_props == NULL)
+		return FALSE;
+	g_variant_iter_init(&it, c->container_props);
+	while (g_variant_iter_next(&it, "{&sv}", &key, &v))
+	{
+		works |= g_str_has_prefix(key, "text:") && (g_str_has_suffix(key, " %") || g_str_has_suffix(key, ": its samples are in"));
+		g_variant_unref(v);
+	}
+	return works;
 }
 
 /* at the open desk: its node chosen, then its samples in; FALSE when it is
@@ -4396,6 +4514,7 @@ forget_place(
 ){
 	b->pool_known = FALSE;
 	b->has_cot = FALSE;
+	b->kiln_on = FALSE;
 	b->fed_node = -1;
 	forget_trail(b);
 	b->homeward = FALSE;
@@ -4539,14 +4658,18 @@ climb(
 		return;
 	/* (the planks for a table and the sticks will do as well: it dug itself out
 	 * by hand for a day, with all of it in the bag) */
-	if (pickaxe_left(c) < SPENT && !resting(b, "pickaxe to climb") && craft_control_count(b->control, "cobblestone") >= 3)
+	if (pickaxe_left(c) < SPENT && !resting(b, "pickaxe to climb"))
 	{
+		/* (one of wood where it has no stone yet: with its first pickaxe worn out
+		 * and a bag of planks it scratched itself up by hand, for seven minutes
+		 * and into the night, 0.105) */
+		gboolean stony = craft_control_count(b->control, "cobblestone") >= 3;
 		gboolean table = craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell);
 
-		if (wood_carried(b) >= (table ? 0u : 4u) + (craft_control_count(b->control, "stick") >= 2 ? 0u : 2u))
+		if (wood_carried(b) >= (table ? 0u : 4u) + (craft_control_count(b->control, "stick") >= 2 ? 0u : 2u) + (stony ? 0u : 3u))
 		{
 			/* (a table to make, one to put down, sticks and the pickaxe: several goes) */
-			if (++b->climb_kit > 6)
+			if (++b->climb_kit > 10)
 			{
 				b->climb_kit = 0;
 				rest(b, "pickaxe to climb", RESTS / 3);
@@ -4556,7 +4679,7 @@ climb(
 				gboolean made;
 
 				b->climbing = TRUE;
-				made = obtain(b, rule, "stone_pickaxe", 1);
+				made = obtain(b, rule, stony ? "stone_pickaxe" : "wooden_pickaxe", 1);
 				b->climbing = FALSE;
 				if (made)
 					return;
@@ -4565,6 +4688,10 @@ climb(
 	}
 	else
 		b->climb_kit = 0;
+	/* (the bench it was made at comes along: it asked for it again from up there,
+	 * twelve blocks over it, 0.105) */
+	if (pickaxe_left(c) >= SPENT && takes_along(b, rule))
+		return;
 	/* (a stair of its own from here on: the old way is not gone back to, and
 	 * this one is no way down.  Its last pickaxe gone halfway up, it walked back
 	 * to the bottom, twice, and dug for four minutes each time) */
@@ -5356,6 +5483,9 @@ follow(
 	}
 	else if (craft_control_count(b->control, "iron_pickaxe") > 0)
 		b->pick_tries = 0;
+	/* (what is in the fire counts as missing: before anything is looked for) */
+	if (tends_kiln(b, rule))
+		return;
 	/* what a machine makes is waited for, and fetched out of it */
 	if (b->work_phase != WORK_NONE && work_on(b, rule))
 		return;
@@ -6002,6 +6132,13 @@ craft_brain_frame(
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
 		return;
 	}
+	/* (not while it works: its samples lie in it until it is done, 0.105) */
+	if (b->emptying && s.window && g_strcmp0(c->container_kind, "research_desk") == 0 && desk_works(c))
+	{
+		b->emptying = FALSE;
+		b->leftover = TRUE;
+		rest(b, "studying", 30 * G_USEC_PER_SEC);
+	}
 	/* what the desk did not use comes out again, stack by stack */
 	if (b->emptying && s.window && g_strcmp0(c->container_kind, "research_desk") == 0)
 	{
@@ -6081,7 +6218,10 @@ craft_brain_frame(
 		}
 		/* (and rubble before they are full: fourteen stacks of it were carried
 		 * about, and the ore lay at the feet with no room for it, 0.98.1) */
-		else if (!full && !s.window && !s.dead && s.foe < 0.0 && !c->grid_on && !resting(b, "drop") && pockets_free(c) < 5)
+		/* (in a pit it picks the same up again with the next step: four times in
+		 * one place, and then only when nothing else fits, 0.105) */
+		else if (!full && !s.window && !s.dead && s.foe < 0.0 && !c->grid_on && !resting(b, "drop") &&
+		         pockets_free(c) < ((b->threw >= 4 && hypot(b->threw_at[0] - c->pos[0], b->threw_at[1] - c->pos[2]) < 8.0) ? 1u : 5u))
 		{
 			const CraftItemDef *out = rubble(c, b->target);
 
@@ -6090,6 +6230,13 @@ craft_brain_frame(
 			if (out != NULL)
 			{
 				rest(b, "drop", G_USEC_PER_SEC);
+				if (hypot(b->threw_at[0] - c->pos[0], b->threw_at[1] - c->pos[2]) >= 8.0)
+				{
+					b->threw = 0;
+					b->threw_at[0] = c->pos[0];
+					b->threw_at[1] = c->pos[2];
+				}
+				b->threw++;
 				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
 				return;
 			}
@@ -6483,6 +6630,7 @@ craft_brain_free(
 	g_free(b->read);
 	g_free(b->target);
 	g_free(b->doing);
+	g_free(b->kiln_item);
 	g_array_unref(b->trail);
 	g_array_unref(b->grounds);
 	g_hash_table_unref(b->wrong);

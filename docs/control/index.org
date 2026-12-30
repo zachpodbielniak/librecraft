@@ -103,6 +103,8 @@ Where no way leads there, the walk ends as near as it gets and says so. A walk w
 - Fighting with a gun aims at the body and does not lead.
 - =smelt= takes out what lies in the furnace from another time before it puts anything in, and takes the rest of the ore and of the fuel back at the end (0.102). Its time (30 s and 12 s for each piece) runs from when the furnace opens; the way there has 150 s of its own.
 - =dig= and =walk= with =dig= get down from a pillar or a ledge with a drop before them by digging away the block they stand on, up to sixteen in all, where the one below is firm and no water or lava is beside it (0.103). =surface= does not. A walk asked to end within less than half a block takes its last inches crouched.
+- =smelt= takes =do= (0.105): =leave= fills the furnace, lights it and comes away; =fetch= takes out what is in it, later. Without it the player stands there until all of it is done.
+- A way that =dig=, =walk= or =surface= digs goes round what somebody set up (0.105): whatever answers to use (desks, chests, machines, doors, beds), cables, pipes and lamps. Where there is no way round it, it says so and stops. Named itself, such a block is dug like any other.
 - =dig= with =block= and =vein= goes on, once it has its =count=, for as long as more of it lies open within two blocks of the last one, up to sixteen in all (0.104).
 - Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97), other than to hunger: the answer says so, and what to do about it is up to the caller.
 - One controlled player a game. For many players at once there is =make loadtest=.

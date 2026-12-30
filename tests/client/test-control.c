@@ -569,6 +569,18 @@ test_ways(void)
 	client->pos[1] = 30.0;
 	client->pos[2] = 0.5;
 
+	/* what is set up is not dug through (0.105): what answers to use, and wires;
+	 * the rock and an ore are */
+	client->usable = g_hash_table_new(NULL, NULL);
+	if (client->parts == NULL)
+		client->parts = craft_parts_new(client->registry);
+	g_hash_table_add(client->usable, GUINT_TO_POINTER((guint)lrg_voxel_block_registry_lookup(client->registry, "research_desk")));
+	g_assert_true(craft_control_keeps(client, lrg_voxel_block_registry_lookup(client->registry, "research_desk")));
+	g_assert_true(craft_control_keeps(client, lrg_voxel_block_registry_lookup(client->registry, "cable")));
+	g_assert_false(craft_control_keeps(client, stone));
+	g_assert_false(craft_control_keeps(client, lrg_voxel_block_registry_lookup(client->registry, "iron_ore")));
+	g_assert_false(craft_control_keeps(client, LRG_VOXEL_AIR));
+
 	/* 1. bare ground, a meadow, one bare place in it, and a lake */
 	g_assert_true(craft_control_free_spot(client, 1, cell));
 	fill(w, lrg_voxel_block_registry_lookup(client->registry, "tall_grass"), -6, 30, -6, 6, 30, 6);

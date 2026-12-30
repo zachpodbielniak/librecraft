@@ -171,6 +171,8 @@ gboolean    craft_control_room_for     (CraftClient   *c,
 void        craft_control_add_acts     (CraftControl  *self);
 gboolean    craft_control_drop_ahead   (CraftClient   *c,
                                         const gdouble *goal);
+gboolean    craft_control_dry_way      (CraftClient   *c,
+                                        const gint    *to);
 guint       craft_control_best_stair   (CraftClient   *c);
 gboolean    craft_control_dry_above    (CraftClient   *c,
                                         gint           x,
@@ -184,6 +186,7 @@ void        craft_brain_free           (CraftBrain    *b);
 void        craft_brain_frame          (CraftBrain    *b);
 void        craft_brain_set_judge      (CraftBrain    *b,
                                         CraftJudge    *judge);
+gboolean    craft_brain_deep_down      (CraftClient   *c);
 gboolean    craft_brain_sound_ground   (CraftClient   *c,
                                         gint           x,
                                         gint           y,

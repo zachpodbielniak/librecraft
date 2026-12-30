@@ -388,11 +388,26 @@ test_ground(void)
 	/* somebody's floor */
 	lrg_voxel_world_set_voxel(w, -8, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "oak_planks"));
 	g_assert_false(craft_brain_sound_ground(client, -8, 10, 0));
+	/* (0.101) but the rock of the badlands is ground like any other */
+	lrg_voxel_world_set_voxel(w, -8, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "yellow_terracotta"));
+	g_assert_true(craft_brain_sound_ground(client, -8, 10, 0));
 	/* a roof, but not a tree */
 	lrg_voxel_world_set_voxel(w, -14, 14, 0, stone);
 	g_assert_false(craft_brain_sound_ground(client, -14, 10, 0));
 	lrg_voxel_world_set_voxel(w, -14, 14, 0, lrg_voxel_block_registry_lookup(client->registry, "oak_leaves"));
 	g_assert_true(craft_brain_sound_ground(client, -14, 10, 0));
+
+	/* (0.101) a night's hole under a tall tree is no mine: eleven leaves and the
+	 * lid were twelve, and it went about its business in the dark.  Rock is */
+	client->pos[0] = -13.5;
+	client->pos[1] = 10.0;
+	client->pos[2] = 0.5;
+	fill(w, lrg_voxel_block_registry_lookup(client->registry, "jungle_leaves"), -14, 13, 0, -14, 25, 0);
+	lrg_voxel_world_set_voxel(w, -14, 12, 0, stone);
+	g_assert_false(craft_brain_deep_down(client));
+	fill(w, stone, -14, 13, 0, -14, 25, 0);
+	g_assert_true(craft_brain_deep_down(client));
+	fill(w, LRG_VOXEL_AIR, -14, 12, 0, -14, 25, 0);
 
 	/* in a hillside: high rock over all but the west, where it is open soon */
 	fill(w, stone, -40, 10, -40, 40, 30, 40);
@@ -459,6 +474,33 @@ test_ground(void)
 			fill(w, lrg_voxel_block_registry_lookup(client->registry, "stone"), 2, 1, -4, 4, 8, 4);
 			g_assert_false(craft_control_drop_ahead(client, shaft));
 		}
+	}
+	/* (0.101) beside a lake: a stair down goes the other way, and what lies on
+	 * the bed of the lake is not in sight, while there is any on dry land */
+	{
+		CraftControl *control = craft_control_new(client);
+		guint16 ore = lrg_voxel_block_registry_lookup(client->registry, "copper_ore");
+		const gint lake[3] = { 14, 13, 0 };
+		const gint land[3] = { -14, 13, 0 };
+		const gint under[3] = { 1, 5, 0 };
+		gint cell[3] = { 0, 0, 0 };
+
+		fill(w, stone, -40, 0, -40, 40, 24, 40);
+		fill(w, LRG_VOXEL_AIR, -40, 25, -40, 40, 40, 40);
+		fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), 5, 18, -10, 12, 24, 10);
+		client->pos[1] = 25.0;
+		g_assert_false(craft_control_dry_way(client, lake));
+		g_assert_true(craft_control_dry_way(client, land));
+		g_assert_true(craft_control_dry_way(client, under));
+		lrg_voxel_world_set_voxel(w, 6, 17, 0, ore);
+		g_assert_false(craft_control_nearest(control, "copper_ore", 40, TRUE, cell));
+		g_assert_true(craft_control_nearest(control, "copper_ore", 40, FALSE, cell));
+		lrg_voxel_world_set_voxel(w, -16, 24, 0, ore);
+		g_assert_true(craft_control_nearest(control, "copper_ore", 40, TRUE, cell));
+		g_assert_cmpint(cell[0], ==, -16);
+		/* (water itself is still found from its top, for a bucket) */
+		g_assert_true(craft_control_nearest(control, "water", 40, TRUE, cell));
+		craft_control_free(control);
 	}
 	client->world = NULL;
 }

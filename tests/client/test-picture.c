@@ -396,6 +396,30 @@ test_looks(void)
 	}
 }
 
+/* whether @scene looks as @off does, to the pixel.  Each picture is a run of
+ * its own of a world that lives: on a busy machine something small had moved
+ * (21 pixels, once in many runs, 0.101).  What a level of quality changes is
+ * there every time, so it gets a second go and no more */
+static void
+assert_same(
+	Image        off,
+	const Scene *scene
+){
+	guint n = 1;
+	guint i;
+
+	for (i = 0; i < 2 && n != 0; i++)
+	{
+		Image img = render(scene);
+
+		n = differing(off, img);
+		UnloadImage(img);
+		if (n != 0)
+			g_test_message("%u pixels differ", n);
+	}
+	g_assert_cmpuint(n, ==, 0);
+}
+
 static void
 test_off(void)
 {
@@ -406,13 +430,9 @@ test_off(void)
 	Image off = render(&plain);
 	Image img;
 
-	img = render(&poor);
-	g_assert_cmpuint(differing(off, img), ==, 0);
-	UnloadImage(img);
+	assert_same(off, &poor);
 	/* the marks of what shines are in the meshes by then, and mean nothing */
-	img = render(&turned);
-	g_assert_cmpuint(differing(off, img), ==, 0);
-	UnloadImage(img);
+	assert_same(off, &turned);
 	/* (and the comparison does see a picture that is another) */
 	img = render(&high);
 	g_assert_cmpuint(differing(off, img), >, 10000);

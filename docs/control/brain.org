@@ -40,9 +40,10 @@ $ librecraftctl brain lines=4
 | heal | health 12 or less, medicine carried | takes it |
 | drink | water 12 or less, a drink carried | drinks |
 | eat | food 12 or less, or under 18 with health under 17 (under 18 nothing heals), a meal carried | eats |
-| night | dark, food above 3 or something to eat in the bag (0.99: nobody sits out the night while starving), on foot in the overworld with no roof over it and not deep in a mine, in a mode without the grid inventory | looks for ground within twelve blocks that is rock or earth all round (no water, no cave, no floor or roof of a house), steps to the middle of a block there, digs three down, puts one over its head and waits; with a good pickaxe, wood and food it mines on down from in there instead; at dawn it goes out, and later while an enemy stands within 14 blocks (until about half past eight); with a bed, or three wool and planks for one, it sleeps instead |
+| night | dark, food above 3 or something to eat in the bag (0.99: nobody sits out the night while starving), on foot in the overworld with no roof over it (an overhang, a branch and the terracotta of the badlands are none) and not below five blocks of rock (trees are no rock, 0.101), in a mode without the grid inventory | looks for ground within twelve blocks that is rock or earth all round (no water, no cave, no floor or roof of a house), steps to the middle of a block there, digs three down, puts one over its head and waits; with food above 6 or a meal, and a good pickaxe or what makes one, it mines on down from in there instead, for the copper, tin, iron and coal the next steps take (0.101); at dawn it goes out, and later while an enemy stands within 14 blocks (until about half past eight); with a bed, or three wool and planks for one, it sleeps instead |
 | find-food | food 12 or less and no meal, or an animal within 24 blocks and little food carried, or one within 48 with health 12 or less and food under 18 (0.98); or a sheep, until it has the wool for a bed | hunts; with no animal in sight it goes to where it last saw some, of up to 24 places it remembers, or on over new land (0.98) |
 | find-food | food 6 or less and no meal | the same, and nothing else until there is something, for up to 24 legs (0.98) |
+| find-food | dark, below the ground, food above 6 | waits for the morning with it, there is nothing to hunt down there, and works on (0.101) |
 | fetch | what it lost when it died lies within 600 blocks | goes there, up to 14 legs of the way; where no way leads to it, makes a stone pickaxe and digs for it (0.98); not after dying there twice without having got them back |
 | think | the guide's step is not understood yet | asks what it means |
 | step | the guide wants something | one act towards it |
@@ -50,6 +51,10 @@ $ librecraftctl brain lines=4
 | step | an ore it needs is nowhere to be seen | digs a stair down to the height the recipe book gives for it, and a tunnel on from there |
 | step | it is about to go more than eight blocks down with wood for fewer than ten planks | fells a tree first: a worn out pickaxe is replaced down there, and by hand the way up takes minutes |
 | step | it carries the first three iron ingots, wood or a bench to work them with, and no bronze, iron or steel pickaxe | makes an iron pickaxe of them before anything else; where the step itself wants iron ingots, only of those over its eight (0.98) |
+| step | dusk, on the surface | fells trees until it carries wood for twelve planks: pickaxes are made of it below, all night (0.101) |
+| step | it waits for a research or the morning below the ground | digs for the metal and coal the next steps take; with all of that it sleeps down there (0.101) |
+| step | a stair would lead into water, oil or lava | digs it on another of the four sides, or somewhere else; ore under a lake is not gone for (0.101) |
+| step | something is to be smelted and all sides are shut | not there: a furnace makes the air of so small a hole bad (0.101) |
 | step | a bench or a furnace is to go down in a stair or tunnel with no free ground | digs a niche in the wall and puts it there (0.98) |
 | step | it needs coal and sees none | burns logs to charcoal, as the guide says |
 | loot | a container nobody searched is near | searches it |
@@ -102,4 +107,4 @@ What fails rests for a minute and a half, and something else is tried meanwhile;
 - It does not drive, ride or fly.
 
 * Tests
-=/client/control/decide= goes through the table row by row, =/client/control/words= reads steps without a model, and =/client/control/judge= uses a stand-in. No test asks a real model.
+=/client/control/decide= goes through the table row by row, =/client/control/words= reads steps without a model, and =/client/control/judge= uses a stand-in. =/client/control/ground= has the ground a hole can be dug in, what counts as deep below, and stairs that keep clear of a lake. No test asks a real model.

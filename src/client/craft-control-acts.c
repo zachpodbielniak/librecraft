@@ -812,6 +812,52 @@ craft_control_drop_ahead(
 	return FALSE;
 }
 
+/**
+ * craft_control_dry_way: (skip)
+ * @c: the client
+ * @to: a cell
+ *
+ * Whether the stair that would be dug from the player's feet to @to meets no
+ * water, lava or oil, as far as the world is loaded: the same steps as
+ * tunnel() takes, so that it is known before the first block goes (0.101).
+ *
+ * Returns: %TRUE when it does not
+ */
+gboolean
+craft_control_dry_way(
+	CraftClient *c,
+	const gint  *to
+){
+	gint at[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2]) };
+	guint n;
+
+	for (n = 0; n < 64; n++)
+	{
+		gint dx = to[0] - at[0];
+		gint dy = to[1] - at[1];
+		gint dz = to[2] - at[2];
+		gint k;
+
+		/* (what is left goes round and round in one place) */
+		if (MAX(ABS(dx), ABS(dz)) < 2)
+			return TRUE;
+		if (ABS(dx) >= ABS(dz))
+			at[0] += (dx > 0) ? 1 : -1;
+		else
+			at[2] += (dz > 0) ? 1 : -1;
+		at[1] += (dy < 0) ? -1 : (dy > 1) ? 1 : 0;
+		/* (the room a body needs on that step, and that of the step before) */
+		for (k = 0; k < 3; k++)
+		{
+			guint16 id = lrg_voxel_world_get_voxel(c->world, at[0], at[1] + k, at[2]);
+
+			if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+				return FALSE;
+		}
+	}
+	return TRUE;
+}
+
 /*
  * tunnel:
  *

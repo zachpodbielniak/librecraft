@@ -1020,7 +1020,6 @@ makes_bed(
 	return obtain(b, rule, "bed", 1);
 }
 static gboolean box_near (CraftBrain *b, gint *cell);
-static gboolean deep_down (CraftClient *c);
 static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
 static gboolean shut_in (CraftClient *c);
@@ -1114,7 +1113,7 @@ dig_for(
 	/* no tree grows down there: wood for a bench and two pickaxes first, before a
 	 * way down to ore (0.97: the last pickaxe went at the bottom, with nothing
 	 * in the bag for another, and it was four minutes up by hand) */
-	if (!c->grid_on && strstr(best, "_ore") != NULL && !deep_down(c) && !under_ground(c) && !resting(b, "wood for below") &&
+	if (!c->grid_on && strstr(best, "_ore") != NULL && !craft_brain_deep_down(c) && !under_ground(c) && !resting(b, "wood for below") &&
 	    craft_control_nearest(b->control, best, 40, TRUE, cell) && c->pos[1] - cell[1] > 8.0 && wood_carried(b) < 10)
 	{
 		if (++b->wood_tries > 4)
@@ -1129,7 +1128,7 @@ dig_for(
 		b->wood_tries = 0;
 	/* a tree is not reached through the rock, by one who has no pickaxe: up
 	 * first (an axe scratched at stone for a day) */
-	if (strstr(best, "_log") != NULL && tool_for(c, "stone") == NULL && (deep_down(c) || under_ground(c)))
+	if (strstr(best, "_log") != NULL && tool_for(c, "stone") == NULL && (craft_brain_deep_down(c) || under_ground(c)))
 	{
 		/* (it is on its way up, and asks what for: round and round, 0.99) */
 		if (b->climbing)
@@ -1218,10 +1217,25 @@ of_the_land(
 	guint16      id
 ){
 	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", "snow",
-	                                       "red_sand", "moss_block", "fern", "poppy", "dandelion", "bluebell", "dead_bush", NULL };
+	                                       "red_sand", "moss_block", "packed_ice", "ice", "oil_shale", "fern", "poppy", "dandelion", "bluebell", "dead_bush", NULL };
 	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
 
-	return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass") || g_str_has_suffix(name, "_ore"));
+	/* (terracotta is the rock of the badlands: under fourteen blocks of it one
+	 * took itself to be in somebody's house, and sat there all night, 0.101) */
+	return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "grass") || g_str_has_suffix(name, "_ore") || g_str_has_suffix(name, "terracotta"));
+}
+
+/* whether the block there is a trunk or a crown */
+static gboolean
+of_a_tree(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	const gchar *name = lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z));
+
+	return name != NULL && (strstr(name, "leaves") != NULL || g_str_has_suffix(name, "_log"));
 }
 
 /* whether it stands under the open sky on such ground */
@@ -1256,7 +1270,9 @@ sets_down(
 	guint pass;
 	guint i;
 
-	if (!(deep_down(c) || under_ground(c)))
+	/* (under the lid of a night's hole there is no more room than in a mine: the
+	 * bench would go nowhere, and no pickaxe was made all night, 0.101) */
+	if (!(craft_brain_deep_down(c) || under_ground(c) || shut_in(c)))
 	{
 		act(b, rule, key, "place", with_string("with", what));
 		return;
@@ -1422,6 +1438,7 @@ mine_towards(
 			guint16 id = lrg_voxel_block_registry_lookup(c->registry, ore);
 			const CraftItemDef *with = tool_for(c, ore);
 			gboolean below;
+			guint turn;
 			JsonObject *o;
 
 			if (f->kind != CRAFT_RECIPE_KIND_FOUND || sscanf(f->note, "overworld: y %d to %d", &low, &high) != 2)
@@ -1440,7 +1457,7 @@ mine_towards(
 				       obtain(b, rule, least->name, 1);
 			}
 			/* a stair begins on open, natural ground: not in somebody's kitchen */
-			below = deep_down(c) || under_ground(c) || shut_in(c);
+			below = craft_brain_deep_down(c) || under_ground(c) || shut_in(c);
 			if (!below && !on_the_land(c))
 				return FALSE;
 			/* (its bench before the kit, or another is made for that) */
@@ -1472,9 +1489,27 @@ mine_towards(
 			/* some way into its layer, where there is more of it than at its rim;
 			 * and where that reaches above the ground, into the rock at least */
 			aim = high - MIN(24, (high - low) / 3);
-			if (!deep_down(c))
+			if (!craft_brain_deep_down(c))
 				aim = MAX(MIN(aim, y - 12), low);
-			way = side[b->mined / 6u % 4u];
+			/* (the first way of the four that leads into no lake; with water
+			 * all round, elsewhere: it dug into one lake from every side for
+			 * half an hour, 0.101) */
+			way = NULL;
+			for (turn = 0; turn < 4 && way == NULL; turn++)
+			{
+				const gint *s = side[b->mined / 6u % 4u];
+				gint to[3] = { (gint)floor(c->pos[0]) + s[0] * 14, (y > aim) ? MAX(y - 12, aim) : y, (gint)floor(c->pos[2]) + s[1] * 14 };
+
+				if (craft_control_dry_way(c, to))
+					way = s;
+				else
+					b->mined += 6u - b->mined % 6u;
+			}
+			if (way == NULL)
+			{
+				rest(b, "mine", RESTS / 9);
+				return FALSE;
+			}
 			b->mined++;
 			o = json_object_new();
 			json_object_set_double_member(o, "x", floor(c->pos[0]) + way[0] * 14);
@@ -1487,6 +1522,40 @@ mine_towards(
 			act(b, rule, "mine", "dig", o);
 			return TRUE;
 		}
+	}
+	return FALSE;
+}
+
+/*
+ * stocks_up:
+ *
+ * One act towards the metal and coal the next steps take, for somebody who is
+ * under the ground with time on their hands: a night is nine minutes, and the
+ * research after it wants two dozen of each (0.101).
+ * @seen: whether it also goes for what lies open near by.  Not out of a night's
+ * hole: that may lie on the grass, among the zombies.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+stocks_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	gboolean        seen
+){
+	static const struct { const gchar *raw; const gchar *done; gint most; } next[] =
+	{
+		{ "raw_copper", "copper_ingot", 8 }, { "raw_tin", "tin_ingot", 4 }, { "raw_iron", "iron_ingot", 9 },
+		{ "coal", NULL, 16 }, { "raw_iron", "iron_ingot", 24 }, { "raw_copper", "copper_ingot", 24 }
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(next); i++)
+	{
+		gint has = craft_control_count(b->control, next[i].raw) + ((next[i].done != NULL) ? craft_control_count(b->control, next[i].done) : 0);
+
+		if (has < next[i].most && ((seen && dig_for(b, rule, next[i].raw, next[i].raw, 2)) || mine_towards(b, rule, next[i].raw)))
+			return TRUE;
 	}
 	return FALSE;
 }
@@ -1708,7 +1777,7 @@ obtain(
 		return FALSE;
 	/* no coal in sight: charcoal of a few logs, as the guide has it, where that
 	 * will do (0.97: it dug tunnels for seven minutes for the first four) */
-	if (strcmp(item, "coal") == 0 && b->read != NULL && strstr(b->read, "charcoal") != NULL && !resting(b, "charcoal") && !deep_down(c) && !under_ground(c))
+	if (strcmp(item, "coal") == 0 && b->read != NULL && strstr(b->read, "charcoal") != NULL && !resting(b, "charcoal") && !craft_brain_deep_down(c) && !under_ground(c))
 	{
 		gint seam[3];
 
@@ -1796,7 +1865,7 @@ obtain(
 
 			/* it takes a table: put one down, or make one first */
 			if ((s->entry->width > 2 || s->entry->height > 2) &&
-			    !craft_control_nearest(b->control, "crafting_table", resting(b, "old table") ? 3 : 24, TRUE, table))
+			    !craft_control_nearest(b->control, "crafting_table", (resting(b, "old table") || shut_in(c)) ? 3 : 24, TRUE, table))
 			{
 				json_object_unref(o);
 				/* (no room for it here a moment ago: somewhere else first) */
@@ -1817,6 +1886,13 @@ obtain(
 		{
 			gint furnace[3];
 
+			/* (not with every side shut: a fire uses up the air of so small a hole,
+			 * and it lost thirteen of twenty beside its own furnace, 0.101) */
+			if (shut_in(c))
+			{
+				json_object_unref(o);
+				continue;
+			}
 			if (!craft_control_nearest(b->control, "furnace", resting(b, "old furnace") ? 3 : 32, TRUE, furnace))
 			{
 				json_object_unref(o);
@@ -1909,7 +1985,7 @@ obtain(
 	{
 		if (to_the_seep(b, rule, item))
 			return TRUE;
-		if (!resting(b, "up to look") && (deep_down(c) || under_ground(c)))
+		if (!resting(b, "up to look") && (craft_brain_deep_down(c) || under_ground(c)))
 		{
 			rest(b, "up to look", RESTS);
 			climb(b, rule, "surface");
@@ -1927,7 +2003,7 @@ obtain(
 		if (mine_towards(b, rule, r->name))
 			return TRUE;
 		/* (no tree grows in a mine: up for it) */
-		if (g_str_has_suffix(r->name, "_log") && !resting(b, "up for wood") && (deep_down(c) || under_ground(c)))
+		if (g_str_has_suffix(r->name, "_log") && !resting(b, "up for wood") && (craft_brain_deep_down(c) || under_ground(c)))
 		{
 			rest(b, "up for wood", RESTS);
 			climb(b, rule, "surface");
@@ -2340,16 +2416,14 @@ static gboolean
 under_ground(
 	CraftClient *c
 ){
-	static const gchar *const ground[] = { "stone", "dirt", "sand", "gravel", "clay", "mud", "sandstone", "basalt", "deepslate", "granite", "marble", NULL };
 	gint y;
 
 	for (y = (gint)floor(c->pos[1]) + 2; y < (gint)c->pos[1] + 24 && y < c->max_y; y++)
 	{
 		guint16 id = lrg_voxel_world_get_voxel(c->world, (gint)floor(c->pos[0]), y, (gint)floor(c->pos[2]));
-		const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
 
 		if (lrg_voxel_block_registry_is_collidable(c->registry, id))
-			return name != NULL && (g_strv_contains(ground, name) || g_str_has_suffix(name, "_ore") || g_str_has_suffix(name, "grass"));
+			return of_the_land(c, id);
 	}
 	return FALSE;
 }
@@ -2570,10 +2644,18 @@ dig_in(
 	return FALSE;
 }
 
-/* whether it is far under the surface: day and night are one there, and a mine
- * is worked on through both */
-static gboolean
-deep_down(
+/**
+ * craft_brain_deep_down: (skip)
+ * @c: a client in a world
+ *
+ * Whether the player is far under the surface: day and night are one there,
+ * and a mine is worked on through both.  Twelve blocks of rock overhead, and
+ * trees are none.
+ *
+ * Returns: %TRUE when it is
+ */
+gboolean
+craft_brain_deep_down(
 	CraftClient *c
 ){
 	gint x = (gint)floor(c->pos[0]);
@@ -2581,9 +2663,36 @@ deep_down(
 	gint y;
 	guint rock = 0;
 
+	/* (a tall tree is no rock: under its crown a hole of three passed for a mine) */
 	for (y = (gint)floor(c->pos[1]) + 2; y < c->max_y && rock < 12; y++)
-		rock += blocked(c, x, y, z) ? 1 : 0;
+		rock += (blocked(c, x, y, z) && !of_a_tree(c, x, y, z)) ? 1 : 0;
 	return rock >= 12;
+}
+
+/* whether the night is no matter where it is: some rock overhead will do (0.101).
+ * Eleven blocks down in its own stair it went and dug a hole for the night */
+static gboolean
+under_way(
+	CraftClient *c
+){
+	gint y = (gint)floor(c->pos[1]);
+	guint rock = 0;
+	gint k;
+
+	if (craft_brain_deep_down(c))
+		return TRUE;
+	for (k = 2; k < 12; k++)
+		rock += blocked(c, (gint)floor(c->pos[0]), y + k, (gint)floor(c->pos[2])) ? 1 : 0;
+	return rock >= 5 && under_ground(c);
+}
+
+/* whether the bag makes another stone pickaxe where it stands */
+static gboolean
+spare_pickaxe(
+	CraftBrain *b
+){
+	return craft_control_count(b->control, "cobblestone") >= 3 &&
+	       (wood_carried(b) >= 6 || (craft_control_count(b->control, "stick") >= 2 && craft_control_count(b->control, "crafting_table") > 0));
 }
 
 /* whether a roof that is not the ground is over it: a house, a tent, a base */
@@ -2597,7 +2706,13 @@ under_roof(
 
 	for (y = (gint)floor(c->pos[1]) + 2; y < (gint)c->pos[1] + 9; y++)
 		if (blocked(c, x, y, z))
-			return !under_ground(c) && strstr(lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z)), "leaves") == NULL;
+		{
+			guint16 id = lrg_voxel_world_get_voxel(c->world, x, y, z);
+			const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+
+			/* (nor is an overhang of snow or rock, or a branch, 0.101) */
+			return !under_ground(c) && !of_the_land(c, id) && strstr(name, "leaves") == NULL && !g_str_has_suffix(name, "_log");
+		}
 	return FALSE;
 }
 
@@ -2955,7 +3070,6 @@ wire_up(
 
 static void roam (CraftBrain *b, CraftBrainRule rule);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
-static gboolean deep_down (CraftClient *c);
 
 /* the four sides of a machine */
 static const gint beside[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
@@ -3021,7 +3135,7 @@ walks_to(
 		return FALSE;
 	/* (out of the mine first: from down there it dug the whole way through the
 	 * rock, and was not there after two goes) */
-	if (d > 12.0 && (deep_down(c) || under_ground(c)) && !resting(b, "surface"))
+	if (d > 12.0 && (craft_brain_deep_down(c) || under_ground(c)) && !resting(b, "surface"))
 	{
 		climb(b, rule, "surface");
 		return TRUE;
@@ -3955,7 +4069,7 @@ stranded(
 	gboolean hungry = c->food <= HUNGRY_BELOW && larder(c) == 0;
 
 	if (c->grid_on || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD || (pickaxe_left(c) >= way_up(b) && !hungry) ||
-	    resting(b, "stranded") || !(deep_down(c) || under_ground(c)))
+	    resting(b, "stranded") || !(craft_brain_deep_down(c) || under_ground(c)))
 	{
 		b->strand_tries = 0;
 		return FALSE;
@@ -4046,7 +4160,7 @@ remember(
 	}
 	if (!c->on_ground || b->homeward || (last != NULL && d < 5.0))
 		return;
-	if (!deep_down(c) && !under_ground(c))
+	if (!craft_brain_deep_down(c) && !under_ground(c))
 		forget_trail(b);
 	/* (a way that begins down here leads nowhere.  It walked one from halfway up
 	 * back to the seam it began at, twelve blocks further down, and starved
@@ -4141,7 +4255,7 @@ climb(
 	CraftClient *c = b->control->client;
 	gint cell[3];
 
-	if ((deep_down(c) || under_ground(c)) && goes_back(b, rule))
+	if ((craft_brain_deep_down(c) || under_ground(c)) && goes_back(b, rule))
 		return;
 	/* (the planks for a table and the sticks will do as well: it dug itself out
 	 * by hand for a day, with all of it in the bag) */
@@ -4199,6 +4313,18 @@ roam(
 
 	guint sky = lrg_voxel_world_get_light(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 1.0), (gint)floor(c->pos[2])) >> 4;
 
+	/* at night nobody goes up to look round: there is work down here (0.101: out
+	 * it came, among the zombies, while the judge was still reading) */
+	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->food > STARVING && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 23000u &&
+	    craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD && under_way(c))
+	{
+		if (stocks_up(b, rule, TRUE))
+			return;
+		o = json_object_new();
+		json_object_set_double_member(o, "seconds", 5.0);
+		act(b, rule, NULL, "wait", o);
+		return;
+	}
 	/* in a hole with no way out of it, a mine or an open pit: a stair up (not
 	 * through somebody's house, which is neither) */
 	if (resting(b, "roam") && (!resting(b, "surface") ) && (sky == 0 || sky == 15 || under_ground(c) || b->lost > 3))
@@ -4294,7 +4420,7 @@ graze(
 		if (e != NULL && hypot(p[0] - e->pos[0], p[1] - e->pos[2]) < GROUND_WIDE)
 			return;
 		/* (under the ground nothing up there is in sight) */
-		if (e == NULL && hypot(p[0] - c->pos[0], p[1] - c->pos[2]) < 16.0 && !deep_down(c) && !under_ground(c))
+		if (e == NULL && hypot(p[0] - c->pos[0], p[1] - c->pos[2]) < 16.0 && !craft_brain_deep_down(c) && !under_ground(c))
 		{
 			g_array_remove_range(b->grounds, i, 2);
 			return;
@@ -4903,8 +5029,18 @@ follow(
 	if (craft_control_count(b->control, "bed") == 0 && bed_near(b, 5) != NULL && takes_along(b, rule))
 		return;
 	/* a bed as soon as there is the wool and the wood: the night is over in a moment then */
-	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->vehicle == 0 && c->train == 0 && !deep_down(c) && !under_ground(c) && makes_bed(b, rule))
+	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->vehicle == 0 && c->train == 0 && !craft_brain_deep_down(c) && !under_ground(c) && makes_bed(b, rule))
 		return;
+	/* before dark the wood for the night's work: no tree grows where it digs in
+	 * (0.101) */
+	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->vehicle == 0 && c->train == 0 && !craft_brain_deep_down(c) && !under_ground(c) &&
+	    craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD && c->world_time % 24000u >= 11000u && c->world_time % 24000u < 13000u &&
+	    wood_carried(b) < 12 && !resting(b, "wood for the night"))
+	{
+		rest(b, "wood for the night", 10 * G_USEC_PER_SEC);
+		if (dig_for(b, rule, "#logs", "#logs", 4))
+			return;
+	}
 	/* a sword, as soon as it stands at a bench with the stone for one: it went
 	 * for every zombie with its pickaxe, and three of four deaths were that */
 	if (!c->grid_on && !resting(b, "sword") && craft_control_count(b->control, "stick") >= 1 && craft_control_count(b->control, "cobblestone") >= 2 &&
@@ -5274,17 +5410,32 @@ follow(
 	}
 	case CRAFT_BRAIN_STEP_WAIT:
 	{
-		static const struct { const gchar *ore; gint most; } next[] = { { "raw_copper", 8 }, { "raw_tin", 4 }, { "raw_iron", 9 } };
+		guint hour = (guint)(c->world_time % 24000u);
 		JsonObject *o;
-		guint i;
 
 		/* (down in a mine it digs for what comes next while it waits) */
-		for (i = 0; i < G_N_ELEMENTS(next) && deep_down(c); i++)
-			if (craft_control_count(b->control, next[i].ore) < next[i].most &&
-			    (dig_for(b, rule, next[i].ore, next[i].ore, 2) || mine_towards(b, rule, next[i].ore)))
+		if (under_way(c) && !c->grid_on && stocks_up(b, rule, TRUE))
+			return;
+		/* (and with all of that, or no way on, it sleeps down there: it waited
+		 * ten minutes for the morning with a bed in its bag, 0.101) */
+		if (!c->grid_on && c->train == 0 && c->vehicle == 0 && hour >= 13000u && hour < 22500u && !resting(b, "bed"))
+		{
+			const gchar *bed = bed_near(b, 5);
+
+			if (bed != NULL)
+			{
+				rest(b, "bed", RESTS);
+				act(b, rule, "bed", "use", with_string("block", bed));
 				return;
+			}
+			if (craft_control_count(b->control, "bed") > 0 && !resting(b, "place bed"))
+			{
+				act(b, rule, "place bed", "place", with_string("with", "bed"));
+				return;
+			}
+		}
 		/* (by day: a bed, if there is the wool, and wood for what comes) */
-		if (!deep_down(c) && !c->grid_on && c->train == 0 && c->vehicle == 0 && c->world_time % 24000u < 13000u)
+		if (!craft_brain_deep_down(c) && !c->grid_on && c->train == 0 && c->vehicle == 0 && c->world_time % 24000u < 13000u)
 		{
 			if (makes_bed(b, rule))
 				return;
@@ -5454,7 +5605,11 @@ craft_brain_frame(
 	s.medicine = !resting(b, "heal") && carried_one(c, is_medicine) != NULL;
 	s.drink = !resting(b, "drink") && carried_one(c, is_drink) != NULL;
 	s.meal = !resting(b, "eat") && carried_one(c, is_meal) != NULL;
-	s.food_rests = resting(b, "food");
+	/* (at night there is nothing to hunt from down there: it is as hungry by
+	 * morning whether it digs or sits, and sat through two nights, 0.101) */
+	s.food_rests = resting(b, "food") ||
+	               (c->food > STARVING && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 23000u && c->mode == CRAFT_GAME_MODE_SURVIVAL &&
+	                !c->grid_on && craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD && under_way(c));
 	graze(b);
 	if (s.food > STARVING || s.meal)
 		b->hunts = 0;
@@ -5486,7 +5641,7 @@ craft_brain_frame(
 
 		/* (the other worlds have no such night; a floor under a roof is
 		 * somebody's, and that of a camper or a car is no block of the world) */
-		s.night = dark && !starves && afoot && !deep_down(c) && !out_to_fight && !resting(b, "night") &&
+		s.night = dark && !starves && afoot && (b->hid ? !craft_brain_deep_down(c) : !under_way(c)) && !out_to_fight && !resting(b, "night") &&
 		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
 		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
 		if (!dark)
@@ -5662,7 +5817,7 @@ craft_brain_frame(
 		{
 			/* (out of the night's hole before anything: from its bottom no way leads
 			 * to the table, and there is no room to put another down) */
-			if (b->pit != G_MININT && (c->pos[1] >= b->pit - 0.5 || deep_down(c) || ++b->pit_tries > 4))
+			if (b->pit != G_MININT && (c->pos[1] >= b->pit - 0.5 || craft_brain_deep_down(c) || ++b->pit_tries > 4))
 				b->pit = G_MININT;
 			if (b->pit != G_MININT)
 			{
@@ -5670,7 +5825,7 @@ craft_brain_frame(
 				return;
 			}
 			/* (once on its way out it goes all the way) */
-			if (b->homeward && !deep_down(c) && !under_ground(c))
+			if (b->homeward && !craft_brain_deep_down(c) && !under_ground(c))
 				b->homeward = FALSE;
 			if (b->homeward && goes_back(b, rule))
 				return;
@@ -5723,11 +5878,15 @@ craft_brain_frame(
 		}
 		/* (shut in, with a good pickaxe and wood for the next: down and to work
 		 * till morning, as the guide has it, instead of sitting there) */
-		if (shut_in(c) && b->hid && pickaxe_left(c) >= 3 * SPENT && wood_carried(b) >= 6 && (c->food > HUNGRY || larder(c) > 0) &&
+		/* (0.101: a worn pickaxe is no reason to sit there, with what makes the
+		 * next in the bag; it sat through three nights of three) */
+		if (shut_in(c) && b->hid && (pickaxe_left(c) >= 3 * SPENT || spare_pickaxe(b)) && (c->food > STARVING || larder(c) > 0) &&
 		    !resting(b, "night shift"))
 		{
 			rest(b, "night shift", RESTS);
-			if (mine_towards(b, CRAFT_BRAIN_RULE_NIGHT, "raw_iron"))
+			if ((pickaxe_left(c) < 3 * SPENT && !resting(b, "make stone_pickaxe"))
+			    ? obtain(b, CRAFT_BRAIN_RULE_NIGHT, "stone_pickaxe", (guint)craft_control_count(b->control, "stone_pickaxe") + 1)
+			    : stocks_up(b, CRAFT_BRAIN_RULE_NIGHT, FALSE))
 			{
 				/* (it only made or picked up something: still walled in, and on in a moment) */
 				if (g_strcmp0(b->key, "mine") != 0)

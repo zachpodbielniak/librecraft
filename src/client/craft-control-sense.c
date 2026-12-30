@@ -541,19 +541,25 @@ hit_nearer(
 	return (x->d < y->d) ? -1 : (x->d > y->d) ? 1 : 0;
 }
 
-/* whether a cell has a side one could get at */
+/* whether a cell has a side one could get at; @dry: one that is not under water,
+ * lava or oil */
 static gboolean
 open_side(
 	CraftClient *c,
-	const gint  *at
+	const gint  *at,
+	gboolean     dry
 ){
 	static const gint sides[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
 	guint i;
 
 	for (i = 0; i < 6; i++)
-		if (!lrg_voxel_block_registry_is_collidable(c->registry,
-		                                            lrg_voxel_world_get_voxel(c->world, at[0] + sides[i][0], at[1] + sides[i][1], at[2] + sides[i][2])))
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, at[0] + sides[i][0], at[1] + sides[i][1], at[2] + sides[i][2]);
+
+		if (!lrg_voxel_block_registry_is_collidable(c->registry, id) &&
+		    !(dry && id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id)))
 			return TRUE;
+	}
 	return FALSE;
 }
 
@@ -570,6 +576,9 @@ look_for(
 	guint n = lrg_voxel_block_registry_get_count(c->registry);
 	g_autofree gboolean *fits = g_new0(gboolean, n);
 	gboolean any = FALSE;
+	/* (rock on the bed of a lake lies open to the water only: one who digs went
+	 * for it thirteen times, and each stair ended in the lake, 0.101) */
+	gboolean dry = what != NULL && (strstr(what, "_ore") != NULL || strcmp(what, "stone") == 0);
 	gint base[3];
 	gint x;
 	gint y;
@@ -596,7 +605,7 @@ look_for(
 				if (id >= n || !fits[id])
 					continue;
 				h.d = hypot(hypot(x + 0.5 - c->pos[0], y + 0.5 - c->pos[1] - 1.0), z + 0.5 - c->pos[2]);
-				if (h.d <= radius && (!open || open_side(c, h.at)))
+				if (h.d <= radius && (!open || open_side(c, h.at, dry)))
 					g_array_append_val(hits, h);
 			}
 	g_array_sort(hits, hit_nearer);
@@ -633,7 +642,7 @@ craft_control_find(
 		json_object_set_string_member(o, "block", lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, h->at[0], h->at[1], h->at[2])));
 		json_object_set_array_member(o, "cell", place(at));
 		json_object_set_double_member(o, "away", tenth(h->d));
-		json_object_set_boolean_member(o, "open", open_side(c, h->at));
+		json_object_set_boolean_member(o, "open", open_side(c, h->at, FALSE));
 		json_array_add_object_element(a, o);
 	}
 	/* and the nearest in a camper or a train car */

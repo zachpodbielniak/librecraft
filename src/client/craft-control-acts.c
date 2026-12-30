@@ -493,6 +493,31 @@ door_ahead(
 	return FALSE;
 }
 
+/*
+ * edges:
+ *
+ * The last inches to a place, a tap at a time, let go of in between: it slides
+ * on for a moment.  Crouched (0.103): a tap at a run is almost half a block
+ * where the picture is slow, and it went to and fro over the middle for good.
+ */
+static void
+edges(
+	CraftClient *c,
+	gdouble      x,
+	gdouble      z,
+	gdouble     *pause,
+	gdouble      dt
+){
+	c->yaw = atan2(-(x - c->pos[0]), -(z - c->pos[2])) * 180.0 / G_PI;
+	craft_control_action(c, CRAFT_KEY_SNEAK, 0.15);
+	*pause -= dt;
+	if (*pause <= 0.0)
+	{
+		craft_control_action(c, CRAFT_KEY_FORWARD, 0.0);
+		*pause = 0.1;
+	}
+}
+
 /**
  * craft_control_walk: (skip)
  * @self: the control surface
@@ -535,14 +560,7 @@ craft_control_walk(
 			w->stuck += dt;
 			if (w->within >= 0.45 || d > 1.2 || w->stuck > 2.0)
 				return CRAFT_JOB_DONE;
-			c->yaw = atan2(-(w->goal[0] - c->pos[0]), -(w->goal[2] - c->pos[2])) * 180.0 / G_PI;
-			/* (let go in between: it slides on for a moment) */
-			w->knock -= dt;
-			if (w->knock <= 0.0)
-			{
-				craft_control_action(c, CRAFT_KEY_FORWARD, 0.0);
-				w->knock = 0.1;
-			}
+			edges(c, w->goal[0], w->goal[2], &w->knock, dt);
 			return CRAFT_JOB_GOES_ON;
 		}
 		if (++w->replans > 24 || !craft_control_walk_plan(self, w))
@@ -813,6 +831,58 @@ craft_control_drop_ahead(
 }
 
 /**
+ * craft_control_may_sink: (skip)
+ * @c: the client
+ * @on: (out) (array fixed-size=3): the block that bears the player
+ *
+ * Whether the block under the player's feet can go: there is firm ground
+ * under it, and nothing beside it that would run into the hole.  From a
+ * pillar or a ledge with a drop all round that is the way down (0.103): every
+ * dig and every walk from up there failed for a quarter of an hour.
+ *
+ * Returns: %TRUE when one lands a block lower, and dry
+ */
+gboolean
+craft_control_may_sink(
+	CraftClient *c,
+	gint        *on
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	gint y = (gint)floor(c->pos[1] + 0.05);
+	gdouble best = 0.8;
+	gboolean found = FALSE;
+	gint x;
+	gint z;
+	guint i;
+
+	/* (what bears it: with its middle over the edge that is the next column) */
+	for (x = (gint)floor(c->pos[0]) - 1; x <= (gint)floor(c->pos[0]) + 1; x++)
+		for (z = (gint)floor(c->pos[2]) - 1; z <= (gint)floor(c->pos[2]) + 1; z++)
+		{
+			gdouble off = MAX(fabs(x + 0.5 - c->pos[0]), fabs(z + 0.5 - c->pos[2]));
+
+			if (solid(c, x, y - 1, z) && off < best)
+			{
+				best = off;
+				found = TRUE;
+				on[0] = x;
+				on[1] = y - 1;
+				on[2] = z;
+			}
+		}
+	if (!found || !solid(c, on[0], y - 2, on[2]))
+		return FALSE;
+	for (i = 0; i < 4; i++)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(c->world, on[0] + side[i][0], y - 1, on[2] + side[i][1]);
+
+		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_fluid(c->registry, id))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/**
  * craft_control_dry_way: (skip)
  * @c: the client
  * @to: a cell
@@ -862,8 +932,9 @@ craft_control_dry_way(
  * tunnel:
  *
  * One frame of digging a way to a cell no path leads to: a stair a block
- * wide and high enough to walk, down or up as it needs to be.  It never
- * digs straight down, and stops before water, oil and lava.
+ * wide and high enough to walk, down or up as it needs to be.  It stops
+ * before water, oil and lava, and digs straight down only from a height with
+ * a drop before it, where the block below is known to be firm.
  */
 static CraftJobState
 tunnel(
@@ -893,6 +964,39 @@ tunnel(
 	if (!c->on_ground && c->swim_fluid == 0 && job->number[3] <= 0.0)
 	{
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
+		return CRAFT_JOB_GOES_ON;
+	}
+	/* the block under its feet goes, and then it is looked again */
+	if (job->sinks)
+	{
+		gdouble at[3] = { job->sink[0] + 0.5, job->sink[1] + 0.5, job->sink[2] + 0.5 };
+
+		if (feet[1] <= job->sink[1])
+		{
+			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+			job->sinks = FALSE;
+			job->lowered++;
+			job->number[2] = 0.0;
+			job->number[3] = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		job->number[3] = 1.0;
+		if (!solid(c, job->sink[0], job->sink[1], job->sink[2]))
+			return CRAFT_JOB_GOES_ON;
+		/* (from the middle of it: with a foot over the edge it would hang on the
+		 * next one, or step off) */
+		if (hypot(at[0] - c->pos[0], at[2] - c->pos[2]) > 0.14)
+		{
+			craft_input_release(c->keys[CRAFT_KEY_ATTACK]);
+			edges(c, at[0], at[2], &job->walk.knock, dt);
+			return CRAFT_JOB_GOES_ON;
+		}
+		craft_control_look_at(c, at);
+		if (ready_tool(c, job, lrg_voxel_world_get_voxel(c->world, job->sink[0], job->sink[1], job->sink[2])))
+			return CRAFT_JOB_GOES_ON;
+		craft_control_action(c, CRAFT_KEY_ATTACK, 0.15);
+		if (c->has_target)
+			job->number[2] = MAX(0.0, job->number[2] - dt * 0.8);
 		return CRAFT_JOB_GOES_ON;
 	}
 	/* a step begun is finished: on the edge between two cells the way is another
@@ -980,6 +1084,13 @@ tunnel(
 
 		if (drops_off(c, feet[0] + go[0], feet[1], feet[2] + go[1]))
 		{
+			/* (down through what it stands on, a block at a time, until the edge is
+			 * low enough to step off) */
+			if (job->lowered < 16 && g_strcmp0(job->name, "surface") != 0 && craft_control_may_sink(c, job->sink))
+			{
+				job->sinks = TRUE;
+				return CRAFT_JOB_GOES_ON;
+			}
 			job->why = g_strdup_printf("there is a drop at %d %d %d", feet[0] + go[0], feet[1], feet[2] + go[1]);
 			return CRAFT_JOB_FAILED;
 		}

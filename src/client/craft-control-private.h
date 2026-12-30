@@ -93,6 +93,9 @@ struct _CraftJob
 	gdouble         number[4];
 	gint            step_to[3]; /* a tunnel's step under way: onto this cell */
 	gdouble         stepping;  /* seconds left for it, 0: none is under way */
+	gboolean        sinks;     /* the block under its feet is going (0.103), */
+	gint            sink[3];   /* that block */
+	guint           lowered;   /* blocks it dug away under its own feet, to get down from a height (0.103) */
 	gdouble         stands;    /* a fight: seconds spent waiting for one that no way leads to */
 	CraftWalk       walk;
 	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
@@ -171,6 +174,9 @@ gboolean    craft_control_room_for     (CraftClient   *c,
 void        craft_control_add_acts     (CraftControl  *self);
 gboolean    craft_control_drop_ahead   (CraftClient   *c,
                                         const gdouble *goal);
+gboolean    craft_control_may_sink     (CraftClient   *c,
+                                        gint          *on);
+gboolean    craft_brain_shut_in        (CraftClient   *c);
 gboolean    craft_control_dry_way      (CraftClient   *c,
                                         const gint    *to);
 guint       craft_control_best_stair   (CraftClient   *c);

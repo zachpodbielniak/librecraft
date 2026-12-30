@@ -399,6 +399,21 @@ test_ground(void)
 	/* somebody's floor */
 	lrg_voxel_world_set_voxel(w, -8, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "oak_planks"));
 	g_assert_false(craft_brain_sound_ground(client, -8, 10, 0));
+	/* (0.103) in a hole, and with a niche in its wall; with a way on from there,
+	 * or no lid, it is open */
+	fill(w, stone, 20, 4, 20, 26, 9, 26);
+	fill(w, LRG_VOXEL_AIR, 23, 6, 23, 23, 7, 23);
+	client->pos[0] = 23.5;
+	client->pos[1] = 6.0;
+	client->pos[2] = 23.5;
+	g_assert_true(craft_brain_shut_in(client));
+	lrg_voxel_world_set_voxel(w, 24, 6, 23, LRG_VOXEL_AIR);
+	g_assert_true(craft_brain_shut_in(client));
+	lrg_voxel_world_set_voxel(w, 25, 6, 23, LRG_VOXEL_AIR);
+	g_assert_false(craft_brain_shut_in(client));
+	lrg_voxel_world_set_voxel(w, 25, 6, 23, stone);
+	lrg_voxel_world_set_voxel(w, 23, 8, 23, LRG_VOXEL_AIR);
+	g_assert_false(craft_brain_shut_in(client));
 	/* (0.101) but the rock of the badlands is ground like any other */
 	lrg_voxel_world_set_voxel(w, -8, 9, 0, lrg_voxel_block_registry_lookup(client->registry, "yellow_terracotta"));
 	g_assert_true(craft_brain_sound_ground(client, -8, 10, 0));
@@ -592,6 +607,23 @@ test_ways(void)
 		g_assert_false(craft_control_room_for(client, bed, &nth, cell));
 	}
 	fill(w, LRG_VOXEL_AIR, -6, 30, -6, 6, 33, 6);
+
+	/* on a pillar: down through it, unless it is hollow, or water would come in */
+	fill(w, LRG_VOXEL_AIR, -6, 20, -6, 6, 29, 6);
+	fill(w, stone, 0, 20, 0, 0, 29, 0);
+	g_assert_true(craft_control_may_sink(client, cell));
+	/* (over its edge it is still that one) */
+	client->pos[0] = -0.1;
+	g_assert_true(craft_control_may_sink(client, cell));
+	g_assert_cmpint(cell[0], ==, 0);
+	g_assert_cmpint(cell[1], ==, 29);
+	client->pos[0] = 0.5;
+	lrg_voxel_world_set_voxel(w, 0, 28, 0, LRG_VOXEL_AIR);
+	g_assert_false(craft_control_may_sink(client, cell));
+	lrg_voxel_world_set_voxel(w, 0, 28, 0, stone);
+	lrg_voxel_world_set_voxel(w, 1, 29, 0, lrg_voxel_block_registry_lookup(client->registry, "lava"));
+	g_assert_false(craft_control_may_sink(client, cell));
+	fill(w, stone, -6, 20, -6, 6, 29, 6);
 
 	/* 2. on a rock with walls round it, and a stair down through the rock
 	 * towards where it is to go: that is no way there */

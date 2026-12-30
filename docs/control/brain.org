@@ -52,6 +52,7 @@ $ librecraftctl brain lines=4
 | step | it is about to go more than eight blocks down with wood for fewer than ten planks | fells a tree first: a worn out pickaxe is replaced down there, and by hand the way up takes minutes |
 | step | it carries the first three iron ingots, wood or a bench to work them with, and no bronze, iron or steel pickaxe | makes an iron pickaxe of them before anything else; where the step itself wants iron ingots, only of those over its eight (0.98) |
 | step | dusk, on the surface | fells trees until it carries wood for twelve planks: pickaxes are made of it below, all night (0.101) |
+| step, find-food | by day, its own bed still stands where it slept (0.103) | fetches it from up to 48 blocks away before anything else, three tries |
 | step | it waits for a research or the morning below the ground | digs for the metal and coal the next steps take; with all of that it sleeps down there (0.101) |
 | step | a stair would lead into water, oil or lava | digs it on another of the four sides, or somewhere else; ore under a lake is not gone for (0.101) |
 | step | something is to be smelted and all sides are shut | not there: a furnace makes the air of so small a hole bad (0.101) |
@@ -64,12 +65,15 @@ $ librecraftctl brain lines=4
 | step | something is made by a machine (240 V) | sets one up, puts in what it takes, wires a generator to it when its window says it has no power, waits, and takes out what it made |
 | step | a desk holds part of what the research takes | gathers only what is missing, and goes back to that desk with it (0.98) |
 | step | the desk is open | puts in each sample it still lacks and the player has, in any order (0.98.2) |
+| step | the research is at work (0.103) | digs copper, tin, iron and coal that lie open within reach, no further than 24 blocks from the desk; with none about it waits |
 | step | the desk was given more than it used | takes the rest back out once the research is done |
+| night | in its hole, with the research desk and all it takes in the bag (0.103) | digs a niche for the desk and researches there; no way down is dug while the desk works |
 | step | it leaves a bench or a furnace it put down, for a mine or for anything more than eight blocks away | takes it along; one that stands in a house is somebody's and stays |
 | step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |
 | step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers from the last place in the open; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
 | step | wants something that lies on the ground somewhere (bitumen of an oil seep) and sees none (0.99) | comes up if it is below, goes to the seep the guide's marker shows, and otherwise looks about. It does not mine for what else that could be made of: two dug for oil shale for three quarters of an hour |
 | step | wants a lamp alight (0.100) | sets it two blocks from the generator it has, a wire between them, coal in the generator. For the generator it set down last it goes back up to 200 blocks before it builds another (0.102) |
+| fight | an enemy no way leads to (0.103) | is let be for a minute, and for five when that happens again within eight; one that bites is fought all the same |
 | step | wants oil pumped (0.100) | packs prospector, pumpjack, generator, wire and coal, uses the prospector, goes where the guide's marker leads, sets the pumpjack down there and wires it up |
 | step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |

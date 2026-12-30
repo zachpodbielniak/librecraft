@@ -82,6 +82,9 @@ struct _CraftBrain
 	gint             desk[3];     /* where that desk stands */
 	gint             engine[3];   /* the generator it set down last (0.102) */
 	gboolean         has_engine;
+	gint             cot[3];      /* the bed it slept in last, until that is in its bag again (0.103) */
+	gboolean         has_cot;
+	guint            cot_tries;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
 	guint            wire_side;   /* which side of it is being wired */
 	guint            bad_sides;   /* bits: where that did not go */
@@ -519,6 +522,20 @@ on_completed(
 	 * any more, or it walks off and leaves the bed standing) */
 	if (ok && b->key != NULL && strcmp(b->key, "bed") == 0 && b->control->client->world_time % 24000u < 1000u)
 		rest(b, "night", 60 * G_USEC_PER_SEC);
+	/* (its own only: not that of a house it slept in) */
+	if (ok && b->key != NULL && strcmp(b->key, "place bed") == 0)
+	{
+		static const gchar *const halves[] = { "bed_foot", "bed_head", "bed" };
+		guint i;
+
+		for (i = 0; i < G_N_ELEMENTS(halves); i++)
+			if (craft_control_nearest(b->control, halves[i], 8, FALSE, b->cot))
+			{
+				b->has_cot = TRUE;
+				b->cot_tries = 0;
+				break;
+			}
+	}
 	/* the generator is open: coal goes in next, and what is in the desk is
 	 * studied then (no second set of samples) */
 	if (ok && b->key != NULL && strcmp(b->key, "stoke") == 0)
@@ -562,7 +579,16 @@ on_completed(
 
 			/* (an animal behind a wall is still there in five minutes, and there
 			 * are others: it went for the same cow all day, 0.98) */
-			rest(b, foe, (g_str_has_prefix(b->doing, "find-food") ? 10 : 1) * 60 * (gint64)G_USEC_PER_SEC);
+			/* (and one it could not get at twice is let be for longer: two of them
+			 * behind a wall called it away from the furnace in turns, eight times,
+			 * 0.103.  What bites is another matter, see nearest_foe()) */
+			{
+				g_autofree gchar *again = g_strdup_printf("foe %u again", b->foe);
+				gboolean twice = resting(b, again);
+
+				rest(b, foe, (g_str_has_prefix(b->doing, "find-food") ? 10 : twice ? 5 : 1) * 60 * (gint64)G_USEC_PER_SEC);
+				rest(b, again, 8 * 60 * (gint64)G_USEC_PER_SEC);
+			}
 		}
 		/* (it dropped what it had deep in a mine: next time with a pickaxe) */
 		if (g_strcmp0(b->key, "fetch") == 0 && strstr(why, "no way there") != NULL)
@@ -1033,7 +1059,6 @@ makes_bed(
 static gboolean box_near (CraftBrain *b, gint *cell);
 static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
-static gboolean shut_in (CraftClient *c);
 static gboolean blocked (CraftClient *c, gint x, gint y, gint z);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
 static gboolean stranded (CraftBrain *b, CraftBrainRule rule);
@@ -1283,7 +1308,7 @@ sets_down(
 
 	/* (under the lid of a night's hole there is no more room than in a mine: the
 	 * bench would go nowhere, and no pickaxe was made all night, 0.101) */
-	if (!(craft_brain_deep_down(c) || under_ground(c) || shut_in(c)))
+	if (!(craft_brain_deep_down(c) || under_ground(c) || craft_brain_shut_in(c)))
 	{
 		act(b, rule, key, "place", with_string("with", what));
 		return;
@@ -1370,6 +1395,49 @@ takes_along(
 		return TRUE;
 	}
 	return FALSE;
+}
+
+/*
+ * fetches_bed:
+ *
+ * The bed it slept in goes back into the bag, from where it was set down
+ * (0.103): it was looked for five blocks around, the bench came first, and
+ * from beside that it was out of reach.  The next two nights it sat in a hole.
+ *
+ * Returns: whether it goes for it
+ */
+static gboolean
+fetches_bed(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	JsonObject *o;
+	guint16 id;
+	const gchar *name;
+
+	if (!b->has_cot)
+		return FALSE;
+	id = lrg_voxel_world_get_voxel(c->world, b->cot[0], b->cot[1], b->cot[2]);
+	name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : NULL;
+	/* (it has it, somebody else has, or it is far behind by now) */
+	if (craft_control_count(b->control, "bed") > 0 || name == NULL || !g_str_has_prefix(name, "bed") || b->cot_tries >= 3 ||
+	    hypot(b->cot[0] - c->pos[0], b->cot[2] - c->pos[2]) > 48.0)
+	{
+		b->has_cot = FALSE;
+		return FALSE;
+	}
+	if (resting(b, "my bed"))
+		return FALSE;
+	b->cot_tries++;
+	rest(b, "my bed", 5 * G_USEC_PER_SEC);
+	o = json_object_new();
+	json_object_set_double_member(o, "x", b->cot[0]);
+	json_object_set_double_member(o, "y", b->cot[1]);
+	json_object_set_double_member(o, "z", b->cot[2]);
+	json_object_set_double_member(o, "seconds", 40.0);
+	act(b, rule, "my bed", "dig", o);
+	return TRUE;
 }
 
 /*
@@ -1468,7 +1536,7 @@ mine_towards(
 				       obtain(b, rule, least->name, 1);
 			}
 			/* a stair begins on open, natural ground: not in somebody's kitchen */
-			below = craft_brain_deep_down(c) || under_ground(c) || shut_in(c);
+			below = craft_brain_deep_down(c) || under_ground(c) || craft_brain_shut_in(c);
 			if (!below && !on_the_land(c))
 				return FALSE;
 			/* (its bench before the kit, or another is made for that) */
@@ -1545,6 +1613,7 @@ mine_towards(
  * research after it wants two dozen of each (0.101).
  * @seen: whether it also goes for what lies open near by.  Not out of a night's
  * hole: that may lie on the grass, among the zombies.
+ * @down: whether it digs for what is not in sight.
  *
  * Returns: whether there was something to do
  */
@@ -1552,12 +1621,14 @@ static gboolean
 stocks_up(
 	CraftBrain     *b,
 	CraftBrainRule  rule,
-	gboolean        seen
+	gboolean        seen,
+	gboolean        down
 ){
+	/* (sixteen of copper are what electricity takes) */
 	static const struct { const gchar *raw; const gchar *done; gint most; } next[] =
 	{
 		{ "raw_copper", "copper_ingot", 8 }, { "raw_tin", "tin_ingot", 4 }, { "raw_iron", "iron_ingot", 9 },
-		{ "coal", NULL, 16 }, { "raw_iron", "iron_ingot", 24 }, { "raw_copper", "copper_ingot", 24 }
+		{ "coal", NULL, 16 }, { "raw_copper", "copper_ingot", 16 }, { "raw_iron", "iron_ingot", 24 }, { "raw_copper", "copper_ingot", 24 }
 	};
 	guint i;
 
@@ -1565,7 +1636,7 @@ stocks_up(
 	{
 		gint has = craft_control_count(b->control, next[i].raw) + ((next[i].done != NULL) ? craft_control_count(b->control, next[i].done) : 0);
 
-		if (has < next[i].most && ((seen && dig_for(b, rule, next[i].raw, next[i].raw, 2)) || mine_towards(b, rule, next[i].raw)))
+		if (has < next[i].most && ((seen && dig_for(b, rule, next[i].raw, next[i].raw, 2)) || (down && mine_towards(b, rule, next[i].raw))))
 			return TRUE;
 	}
 	return FALSE;
@@ -1876,7 +1947,7 @@ obtain(
 
 			/* it takes a table: put one down, or make one first */
 			if ((s->entry->width > 2 || s->entry->height > 2) &&
-			    !craft_control_nearest(b->control, "crafting_table", (resting(b, "old table") || shut_in(c)) ? 3 : 24, TRUE, table))
+			    !craft_control_nearest(b->control, "crafting_table", (resting(b, "old table") || craft_brain_shut_in(c)) ? 3 : 24, TRUE, table))
 			{
 				json_object_unref(o);
 				/* (no room for it here a moment ago: somewhere else first) */
@@ -1899,7 +1970,7 @@ obtain(
 
 			/* (not with every side shut: a fire uses up the air of so small a hole,
 			 * and it lost thirteen of twenty beside its own furnace, 0.101) */
-			if (shut_in(c))
+			if (craft_brain_shut_in(c))
 			{
 				json_object_unref(o);
 				continue;
@@ -2458,19 +2529,53 @@ blocked(
 	return lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z));
 }
 
-/* whether nothing can walk up to it: all four sides and the lid are shut */
+/* whether a cell is a hole in the rock with no way on, but for the side it was
+ * dug from */
 static gboolean
-shut_in(
+niche(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z,
+	gint         from_x,
+	gint         from_z
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	guint i;
+
+	if (!blocked(c, x, y - 1, z) || !blocked(c, x, y + 1, z))
+		return FALSE;
+	for (i = 0; i < 4; i++)
+		if ((x + side[i][0] != from_x || z + side[i][1] != from_z) && !blocked(c, x + side[i][0], y, z + side[i][1]))
+			return FALSE;
+	return TRUE;
+}
+
+/**
+ * craft_brain_shut_in: (skip)
+ * @c: a client in a world
+ *
+ * Whether nothing can walk up to the player: all four sides and the lid are
+ * shut.  A niche dug for a bench is no way in (0.103): it was taken for one,
+ * and before the bench stood in it the hole was dug deeper.
+ *
+ * Returns: %TRUE when it is walled in
+ */
+gboolean
+craft_brain_shut_in(
 	CraftClient *c
 ){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 	gint x = (gint)floor(c->pos[0]);
 	gint y = (gint)floor(c->pos[1] + 0.05);
 	gint z = (gint)floor(c->pos[2]);
+	gint i;
 	gint k;
 
 	for (k = 0; k < 2; k++)
-		if (!blocked(c, x + 1, y + k, z) || !blocked(c, x - 1, y + k, z) || !blocked(c, x, y + k, z + 1) || !blocked(c, x, y + k, z - 1))
-			return FALSE;
+		for (i = 0; i < 4; i++)
+			if (!blocked(c, x + side[i][0], y + k, z + side[i][1]) && !niche(c, x + side[i][0], y + k, z + side[i][1], x, z))
+				return FALSE;
 	return blocked(c, x, y + 2, z);
 }
 
@@ -2590,7 +2695,7 @@ dig_in(
 		return TRUE;
 	}
 	o = json_object_new();
-	if (shut_in(c))
+	if (craft_brain_shut_in(c))
 	{
 		b->hid = TRUE;
 		if (b->night_since == 0)
@@ -3828,11 +3933,18 @@ study(
 
 	if (n == NULL)
 		return FALSE;
-	/* it is at work: near it is as good a place to wait as any */
+	/* it is at work, for two minutes and more: what the next steps take is dug
+	 * near by meanwhile (0.103: it stood beside it, a quarter of an hour in all).
+	 * Not out of sight of the desk, nor out of the night's hole */
 	if (resting(b, "studying"))
 	{
-		JsonObject *o = json_object_new();
+		JsonObject *o;
 
+		if (rule == CRAFT_BRAIN_RULE_STEP && !c->grid_on && craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
+		    hypot(hypot(b->desk[0] - c->pos[0], b->desk[2] - c->pos[2]), b->desk[1] - c->pos[1]) < 24.0 && pickaxe_left(c) >= SPENT &&
+		    stocks_up(b, rule, TRUE, FALSE))
+			return TRUE;
+		o = json_object_new();
 		json_object_set_double_member(o, "seconds", 10.0);
 		act(b, rule, NULL, "wait", o);
 		return TRUE;
@@ -3922,10 +4034,44 @@ study(
 	}
 	if (craft_control_count(b->control, "research_desk") > 0)
 	{
-		act(b, rule, "step", "place", with_string("with", "research_desk"));
+		sets_down(b, rule, "step", "research_desk");
 		return TRUE;
 	}
 	return obtain(b, rule, "research_desk", 1);
+}
+
+/*
+ * studies_below:
+ *
+ * With the desk and all its samples in the bag a night's hole is as good a
+ * place to research in as any (0.103): with sixteen ingots of copper and the
+ * desk it sat there until morning.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+studies_below(
+	CraftBrain  *b,
+	const gchar *title
+){
+	CraftClient *c = b->control->client;
+	const CraftResearchNode *n;
+	gint cell[3];
+	guint i;
+
+	if (!g_str_has_prefix(title, "Research ") || c->research == NULL || b->dark || resting(b, "studying") || resting(b, "step"))
+		return FALSE;
+	n = to_study(c, title);
+	if (n == NULL || (craft_control_count(b->control, "research_desk") == 0 && !craft_control_nearest(b->control, "research_desk", 3, TRUE, cell)))
+		return FALSE;
+	for (i = 0; i < n->n_samples; i++)
+	{
+		const gchar *name;
+
+		if (sample_held(c, &n->samples[i], &name) < n->samples[i].count)
+			return FALSE;
+	}
+	return study(b, CRAFT_BRAIN_RULE_NIGHT, title);
 }
 
 /* at the open desk: its node chosen, then its samples in; FALSE when it is
@@ -4149,6 +4295,7 @@ forget_place(
 	CraftBrain *b
 ){
 	b->pool_known = FALSE;
+	b->has_cot = FALSE;
 	b->fed_node = -1;
 	forget_trail(b);
 	b->homeward = FALSE;
@@ -4351,7 +4498,7 @@ roam(
 	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->food > STARVING && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 23000u &&
 	    craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD && under_way(c))
 	{
-		if (stocks_up(b, rule, TRUE))
+		if (stocks_up(b, rule, TRUE, TRUE))
 			return;
 		o = json_object_new();
 		json_object_set_double_member(o, "seconds", 5.0);
@@ -5059,6 +5206,8 @@ follow(
 	if (dress(b, rule))
 		return;
 	/* (its bed goes with it in the morning) */
+	if (fetches_bed(b, rule))
+		return;
 	if (craft_control_count(b->control, "bed") == 0 && bed_near(b, 5) != NULL && takes_along(b, rule))
 		return;
 	/* a bed as soon as there is the wool and the wood: the night is over in a moment then */
@@ -5447,7 +5596,7 @@ follow(
 		JsonObject *o;
 
 		/* (down in a mine it digs for what comes next while it waits) */
-		if (under_way(c) && !c->grid_on && stocks_up(b, rule, TRUE))
+		if (under_way(c) && !c->grid_on && stocks_up(b, rule, TRUE, TRUE))
 			return;
 		/* (and with all of that, or no way on, it sleeps down there: it waited
 		 * ten minutes for the morning with a bed in its bag, 0.101) */
@@ -5602,7 +5751,7 @@ craft_brain_frame(
 		 * stop it digging out: it sat in a pit for a day, 0.97) */
 		if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
-		    !(b->hid && away >= 1.8 && shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
+		    !(b->hid && away >= 1.8 && craft_brain_shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
 		return;
 	}
@@ -5623,7 +5772,7 @@ craft_brain_frame(
 	if (s.foe >= 3.5 && walks_past(b))
 		s.foe = -1.0;
 	/* walled in, what walks about overhead is none of its business */
-	if (s.foe >= 1.8 && b->hid && shut_in(c))
+	if (s.foe >= 1.8 && b->hid && craft_brain_shut_in(c))
 		s.foe = -1.0;
 	/* no way to flee: cornered it fights, and what is not that near cannot get here either */
 	if (s.foe >= 0.0 && s.health <= 5.0 && resting(b, "flee") && !s.dead)
@@ -5663,7 +5812,7 @@ craft_brain_frame(
 		/* (what walked at night is still about at first light,
 		 * and what stands round the hole is waited out for a while longer: it
 		 * climbed out at six into three of them, 0.98) */
-		gboolean dark = t >= 13000u || t < 400u || (b->hid && t < 2500u && c->food > 0 && foe != 0 && shut_in(c));
+		gboolean dark = t >= 13000u || t < 400u || (b->hid && t < 2500u && c->food > 0 && foe != 0 && craft_brain_shut_in(c));
 		gboolean afoot = c->mode == CRAFT_GAME_MODE_SURVIVAL && c->vehicle == 0 && c->train == 0 && !c->flying && !c->grid_on;
 		gboolean out_to_fight = b->step == CRAFT_BRAIN_STEP_FIGHT && s.health >= 16.0;
 
@@ -5909,17 +6058,21 @@ craft_brain_frame(
 			if (makes_bed(b, CRAFT_BRAIN_RULE_NIGHT))
 				break;
 		}
+		if (b->hid && craft_brain_shut_in(c) && studies_below(b, title))
+			break;
 		/* (shut in, with a good pickaxe and wood for the next: down and to work
 		 * till morning, as the guide has it, instead of sitting there) */
 		/* (0.101: a worn pickaxe is no reason to sit there, with what makes the
 		 * next in the bag; it sat through three nights of three) */
-		if (shut_in(c) && b->hid && (pickaxe_left(c) >= 3 * SPENT || spare_pickaxe(b)) && (c->food > STARVING || larder(c) > 0) &&
+		/* (nor while the desk beside it is at work: the way down went through it,
+		 * 0.103) */
+		if (craft_brain_shut_in(c) && b->hid && !resting(b, "studying") && (pickaxe_left(c) >= 3 * SPENT || spare_pickaxe(b)) && (c->food > STARVING || larder(c) > 0) &&
 		    !resting(b, "night shift"))
 		{
 			rest(b, "night shift", RESTS);
 			if ((pickaxe_left(c) < 3 * SPENT && !resting(b, "make stone_pickaxe"))
 			    ? obtain(b, CRAFT_BRAIN_RULE_NIGHT, "stone_pickaxe", (guint)craft_control_count(b->control, "stone_pickaxe") + 1)
-			    : stocks_up(b, CRAFT_BRAIN_RULE_NIGHT, FALSE))
+			    : stocks_up(b, CRAFT_BRAIN_RULE_NIGHT, FALSE, TRUE))
 			{
 				/* (it only made or picked up something: still walled in, and on in a moment) */
 				if (g_strcmp0(b->key, "mine") != 0)
@@ -6014,6 +6167,8 @@ craft_brain_frame(
 
 		/* (up with the bed first: it woke up hungry, went off after a cow and
 		 * had none for the next night, 0.98) */
+		if (fetches_bed(b, CRAFT_BRAIN_RULE_FIND_FOOD))
+			break;
 		if (craft_control_count(b->control, "bed") == 0 && bed_near(b, 5) != NULL && takes_along(b, CRAFT_BRAIN_RULE_FIND_FOOD))
 			break;
 		id = wants_wool(b) ? nearest_of(b, sheep, 32.0, &away) : 0;

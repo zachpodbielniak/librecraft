@@ -100,6 +100,7 @@ struct _CraftJob
 	gint            sink[3];   /* that block */
 	guint           lowered;   /* blocks it dug away under its own feet, to get down from a height (0.103) */
 	gdouble         stands;    /* a fight: seconds spent waiting for one that no way leads to */
+	gdouble         breaks_at; /* a fight: with this much health or less it is left (0.106) */
 	CraftWalk       walk;
 	CraftJobStep    then;      /* (nullable): what it was asked for, once the item for it is in the hand */
 	guint           then_phase;

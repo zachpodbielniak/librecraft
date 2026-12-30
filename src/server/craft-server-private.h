@@ -227,6 +227,7 @@ struct _CraftSession
 	gdouble           track_from[3]; /* where the track begins */
 	gdouble           joined_at[3];  /* (0.97) where they came into the world: a seat they left in is theirs again */
 	guint             joined_ticks;  /* ticks that is still looked for */
+	guint             placed_ticks;  /* (0.106) put down at the world's spawn: ticks they may yet be moved out of a tree */
 	gdouble       rail_told[2];  /* (0.75) where they were when last told of the track around them (an endless line) */
 	guint             track_node;    /* the track end it carries on from (0: a fresh start) */
 	guint             train;         /* the train ridden (0.48, craft-train.c), 0: none */

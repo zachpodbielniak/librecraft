@@ -37,6 +37,7 @@
 #define AIR_BAD      (0.33)                  /* so much of the fumes that harm: a head aches from there */
 #define ENGINE_WAY   (200.0)                 /* as far as it goes back for a generator */
 #define HURT         (10.0)                  /* this badly hurt, it eats up to where one heals */
+#define FLEES_AT     (8.0)                   /* this badly hurt, it leaves a fight (0.106) */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
@@ -91,6 +92,10 @@ struct _CraftBrain
 	gint64           kiln_done;   /* when all of it should be ready */
 	guint            kiln_tries;
 	gchar           *kiln_item;
+	gint             shut[3];     /* its desk or furnace that no way led to: one is dug (0.106) */
+	gboolean         shut_on;
+	guint            shut_tries;
+	guint            arm_tries;   /* goes at a sword and armour */
 	gboolean         has_cot;
 	guint            cot_tries;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
@@ -233,6 +238,49 @@ static const gchar *const rules[] = {
 /* ── what can be told without a world ────────────────────────────────── */
 
 /**
+ * craft_brain_flees_at:
+ * @foes: how many enemies are close
+ *
+ * Together they bite twice as often as one alone, and faster than one gets
+ * away: from two or more it goes sooner.
+ *
+ * Returns: the health at which it leaves a fight
+ */
+gdouble
+craft_brain_flees_at(
+	guint foes
+){
+	return FLEES_AT + 3.0 * (gdouble)MIN((foes > 0) ? foes - 1 : 0, 2);
+}
+
+/* the enemies within reach of it in a moment */
+static guint
+foes_close(
+	CraftClient *c
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint n = 0;
+
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		guint i;
+
+		if (hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1])) > 6.0)
+			continue;
+		for (i = 0; craft_control_foes[i] != NULL; i++)
+			if (g_pattern_match_simple(craft_control_foes[i], e->kind))
+			{
+				n++;
+				break;
+			}
+	}
+	return n;
+}
+
+/**
  * craft_brain_decide:
  * @sense: how things stand
  *
@@ -249,7 +297,7 @@ craft_brain_decide(
 	if (sense->dead)
 		return CRAFT_BRAIN_RULE_RESPAWN;
 	if (sense->foe >= 0.0 && sense->foe < 9.0)
-		return (sense->health <= 5.0) ? CRAFT_BRAIN_RULE_FLEE : CRAFT_BRAIN_RULE_FIGHT;
+		return (sense->health <= craft_brain_flees_at(sense->foes)) ? CRAFT_BRAIN_RULE_FLEE : CRAFT_BRAIN_RULE_FIGHT;
 	if (sense->window)
 		return CRAFT_BRAIN_RULE_CLOSE;
 	if (sense->health <= 12.0 && sense->medicine)
@@ -559,6 +607,8 @@ on_completed(
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
 		b->slow = 0;
+	if (ok && b->doing != NULL && strstr(b->doing, ": use ") != NULL && strstr(b->doing, "\"research_desk\"") != NULL)
+		b->shut_tries = 0;
 	if (b->key != NULL && strcmp(b->key, "fill the furnace") == 0)
 		b->kiln_on = ok && craft_control_nearest(b->control, "furnace", 6, TRUE, b->kiln);
 	else if (b->key != NULL && strcmp(b->key, "empty the furnace") == 0 && (ok || ++b->kiln_tries > 2))
@@ -617,8 +667,18 @@ on_completed(
 			b->buried = TRUE;
 		if (strstr(why, "no room") != NULL)
 			b->no_room = 4;
+		/* its desk or the furnace it filled is under it, or behind rock: a way is
+		 * dug to where that stands.  It stood on the hill over its cave with all
+		 * the samples in the bag, and roamed for half an hour, 0.105 */
+		if (b->doing != NULL && strstr(why, "no way there") != NULL && !resting(b, "dug there") &&
+		    ((strstr(b->doing, ": use ") != NULL && strstr(b->doing, "\"research_desk\"") != NULL) ||
+		     (b->kiln_on && g_strcmp0(b->key, "empty the furnace") == 0)))
+		{
+			memcpy(b->shut, (strstr(b->doing, ": use ") != NULL) ? b->desk : b->kiln, sizeof(b->shut));
+			b->shut_on = TRUE;
+		}
 		/* a table one cannot get at any more: another is quicker than a way to it */
-		if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL) &&
+		else if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL) &&
 		    !resting(b, "old table"))
 			rest(b, "old table", 3 * RESTS);
 		/* and a furnace */
@@ -4176,7 +4236,7 @@ study(
 			return TRUE;
 	}
 	/* (what it holds is seen by opening it: before more is gathered for it) */
-	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
+	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", resting(b, "old desk") ? 4 : 48, TRUE, cell))
 	{
 		rest(b, "look at the desk", 5 * 60 * G_USEC_PER_SEC);
 		memcpy(b->desk, cell, sizeof(b->desk));
@@ -4193,7 +4253,7 @@ study(
 	if (fed)
 	{
 		away = hypot(hypot(b->fed_desk[0] - c->pos[0], b->fed_desk[2] - c->pos[2]), b->fed_desk[1] - c->pos[1]);
-		if (resting(b, "to the desk") || (away < 24.0 && !craft_control_nearest(b->control, "research_desk", 32, FALSE, cell)))
+		if (resting(b, "to the desk") || resting(b, "old desk") || (away < 24.0 && !craft_control_nearest(b->control, "research_desk", 32, FALSE, cell)))
 		{
 			b->fed_node = -1;
 			fed = FALSE;
@@ -4221,7 +4281,7 @@ study(
 		act(b, rule, "to the desk", "walk", o);
 		return TRUE;
 	}
-	if (craft_control_nearest(b->control, "research_desk", 48, TRUE, cell))
+	if (craft_control_nearest(b->control, "research_desk", resting(b, "old desk") ? 4 : 48, TRUE, cell))
 	{
 		memcpy(b->desk, cell, sizeof(b->desk));
 		b->study = (gint)n->index;
@@ -4929,6 +4989,84 @@ nearest_foe(
 	return best;
 }
 
+/*
+ * way_out:
+ * @to: (out caller-allocates): where to
+ *
+ * Away from everyone who is close, where one can run: straight away from the
+ * nearest was into a tree, or past the other one, and it was bitten to death
+ * from eleven of health while it ran (0.106).  Sixteen ways are looked along
+ * for as far as one gets without stopping.
+ *
+ * Returns: whether there is one worth running
+ */
+static gboolean
+way_out(
+	CraftClient *c,
+	gint        *to
+){
+	gdouble most = 0.0;
+	guint i;
+
+	for (i = 0; i < 16; i++)
+	{
+		gdouble dx = cos(i * G_PI / 8.0);
+		gdouble dz = sin(i * G_PI / 8.0);
+		gint y = (gint)floor(c->pos[1] + 0.1);
+		gint at[3] = { 0, 0, 0 };
+		guint far = 0;
+		guint k;
+		gdouble score;
+		GHashTableIter iter;
+		gpointer v;
+
+		for (k = 1; k <= 20; k++)
+		{
+			gint x = (gint)floor(c->pos[0] + dx * k);
+			gint z = (gint)floor(c->pos[2] + dz * k);
+			gint down;
+
+			/* a step up, or down as far as one falls unhurt; not into water */
+			if (blocked(c, x, y, z))
+				y++;
+			for (down = 0; down < 3 && !blocked(c, x, y - 1, z); down++)
+				y--;
+			if (blocked(c, x, y, z) || blocked(c, x, y + 1, z) || !blocked(c, x, y - 1, z) ||
+			    lrg_voxel_fluid_at_point(c->world, x + 0.5, y + 0.2, z + 0.5, NULL) != LRG_VOXEL_AIR)
+				break;
+			far = k;
+			at[0] = x;
+			at[1] = y;
+			at[2] = z;
+		}
+		score = far;
+		g_hash_table_iter_init(&iter, c->entities);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+		{
+			const CraftClientEntity *e = v;
+			gdouble ex = e->pos[0] - c->pos[0];
+			gdouble ez = e->pos[2] - c->pos[2];
+			gdouble d = MAX(hypot(ex, ez), 0.1);
+			guint n;
+
+			for (n = 0; d < 14.0 && craft_control_foes[n] != NULL; n++)
+				if (g_pattern_match_simple(craft_control_foes[n], e->kind))
+				{
+					/* (past somebody is worse the nearer they stand) */
+					score -= MAX(0.0, (ex * dx + ez * dz) / d + 0.2) * (28.0 - 2.0 * d);
+					break;
+				}
+		}
+		if (far >= 6 && score > most)
+		{
+			most = score;
+			memcpy(to, at, sizeof(at));
+		}
+	}
+	return most > 3.0;
+}
+
+/* (cornered, it fights on however badly hurt it is) */
 static void
 fight(
 	CraftBrain     *b,
@@ -4943,6 +5081,8 @@ fight(
 	if (with != NULL)
 		json_object_set_string_member(o, "with", with->name);
 	json_object_set_double_member(o, "seconds", 25.0);
+	if (rule == CRAFT_BRAIN_RULE_FIGHT && !resting(b, "flee"))
+		json_object_set_double_member(o, "until_health", craft_brain_flees_at(foes_close(b->control->client)));
 	b->foe = id;
 	act(b, rule, key, "fight", o);
 }
@@ -5412,6 +5552,96 @@ was_read(
 	return g_str_has_suffix(read, text);
 }
 
+/*
+ * digs_there:
+ *
+ * No way led to its own desk or furnace: one is dug to the very place.  After
+ * two that came to nothing another desk is quicker.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+digs_there(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	JsonObject *o;
+
+	if (!b->shut_on)
+		return FALSE;
+	b->shut_on = FALSE;
+	rest(b, "dug there", RESTS / 3);
+	if (++b->shut_tries > 2)
+	{
+		b->shut_tries = 0;
+		rest(b, "old desk", 10 * 60 * (gint64)G_USEC_PER_SEC);
+		return FALSE;
+	}
+	o = json_object_new();
+	json_object_set_double_member(o, "x", b->shut[0]);
+	json_object_set_double_member(o, "y", b->shut[1]);
+	json_object_set_double_member(o, "z", b->shut[2]);
+	json_object_set_double_member(o, "within", 1.6);
+	json_object_set_double_member(o, "seconds", 90.0);
+	json_object_set_boolean_member(o, "dig", TRUE);
+	act(b, rule, "dig to it", "walk", o);
+	return TRUE;
+}
+
+/*
+ * arms_itself:
+ *
+ * A sword of iron and something to wear, out of what it carries over what the
+ * steps take: it went down with twenty-five of raw iron in the bag, a sword of
+ * stone and its shirt, and one fight cost it twelve of health (0.105).
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+arms_itself(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	static const struct { const gchar *item; const gchar *of; const gchar *ore; gint takes; gint spares; } arms[] =
+	{
+		{ "iron_sword", "iron_ingot", "raw_iron", 2, 0 },
+		{ "leather_chestplate", "leather", NULL, 8, 0 },
+		{ "iron_chestplate", "iron_ingot", "raw_iron", 8, 8 },
+		{ "leather_leggings", "leather", NULL, 7, 0 },
+		{ "iron_helmet", "iron_ingot", "raw_iron", 5, 8 },
+		{ "leather_boots", "leather", NULL, 4, 0 }
+	};
+	CraftClient *c = b->control->client;
+	guint i;
+
+	if (c->grid_on || c->combat == NULL || b->kiln_on || resting(b, "arms") || craft_brain_shut_in(c) ||
+	    (craft_control_count(b->control, "iron_pickaxe") == 0 && craft_control_count(b->control, "steel_pickaxe") == 0))
+		return FALSE;
+	for (i = 0; i < G_N_ELEMENTS(arms); i++)
+	{
+		const CraftItemDef *def = craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, arms[i].item));
+		const CraftArmourSpec *worn = (def != NULL) ? craft_combat_table_armour(c->combat, def->id) : NULL;
+		gint has = craft_control_count(b->control, arms[i].of) + ((arms[i].ore != NULL) ? craft_control_count(b->control, arms[i].ore) : 0);
+		const CraftItemDef *with = weapon(c);
+
+		if (def == NULL || craft_control_count(b->control, arms[i].item) > 0 ||
+		    has < arms[i].takes + ((arms[i].ore != NULL) ? MAX(arms[i].spares, ingots_kept(b)) : 0))
+			continue;
+		if ((worn != NULL) ? !craft_item_stack_is_empty(&c->armour[worn->slot]) : (with != NULL && with->damage >= def->damage))
+			continue;
+		if (++b->arm_tries > 8)
+		{
+			b->arm_tries = 0;
+			break;
+		}
+		if (obtain(b, rule, arms[i].item, 1))
+			return TRUE;
+	}
+	/* (looked at again in a while: this is asked before every step) */
+	rest(b, "arms", RESTS / 3);
+	return FALSE;
+}
+
 /* one act for the guide's step */
 static void
 follow(
@@ -5430,7 +5660,7 @@ follow(
 	guint id;
 	const gchar *title = "";
 
-	if (dress(b, rule))
+	if (dress(b, rule) || digs_there(b, rule))
 		return;
 	/* (its bed goes with it in the morning) */
 	if (fetches_bed(b, rule))
@@ -5483,6 +5713,8 @@ follow(
 	}
 	else if (craft_control_count(b->control, "iron_pickaxe") > 0)
 		b->pick_tries = 0;
+	if (arms_itself(b, rule))
+		return;
 	/* (what is in the fire counts as missing: before anything is looked for) */
 	if (tends_kiln(b, rule))
 		return;
@@ -5979,7 +6211,7 @@ craft_brain_frame(
 
 		/* (nearly dead with no way to flee, what is not at its throat must not
 		 * stop it digging out: it sat in a pit for a day, 0.97) */
-		if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= 5.0 && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= craft_brain_flees_at(foes_close(c)) && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
 		    !(b->hid && away >= 1.8 && craft_brain_shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
@@ -6000,6 +6232,7 @@ craft_brain_frame(
 	s.food = c->food;
 	s.water = (c->needs_flags & 1u) ? c->thirst : 20.0;
 	foe = nearest_foe(b, 14.0, &s.foe);
+	s.foes = foes_close(c);
 	s.foe = (foe != 0 && (!resting(b, "fight") || g_get_monotonic_time() < b->bitten)) ? s.foe : -1.0;
 	/* on a long way, what is not at its heels is walked past: it fought every
 	 * zombie between it and the village, and died of the tenth (0.97) */
@@ -6009,7 +6242,7 @@ craft_brain_frame(
 	if (s.foe >= 1.8 && b->hid && craft_brain_shut_in(c))
 		s.foe = -1.0;
 	/* no way to flee: cornered it fights, and what is not that near cannot get here either */
-	if (s.foe >= 0.0 && s.health <= 5.0 && resting(b, "flee") && !s.dead)
+	if (s.foe >= 0.0 && s.health <= craft_brain_flees_at(s.foes) && resting(b, "flee") && !s.dead)
 	{
 		if (s.foe < 3.0)
 		{
@@ -6410,15 +6643,22 @@ craft_brain_frame(
 	}
 	case CRAFT_BRAIN_RULE_FLEE:
 	{
-		const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(foe));
-		JsonObject *o = json_object_new();
-		gdouble dx = c->pos[0] - ((e != NULL) ? e->pos[0] : 0.0);
-		gdouble dz = c->pos[2] - ((e != NULL) ? e->pos[2] : 0.0);
-		gdouble d = MAX(hypot(dx, dz), 0.1);
+		JsonObject *o;
+		gint to[3] = { 0, 0, 0 };
 
-		json_object_set_double_member(o, "x", floor(c->pos[0] + dx / d * 24.0));
-		json_object_set_double_member(o, "z", floor(c->pos[2] + dz / d * 24.0));
-		json_object_set_double_member(o, "within", 5.0);
+		/* (nowhere to run to: with its back to the wall it hits back, instead of
+		 * being bitten while it walks against a tree) */
+		if (!way_out(c, to))
+		{
+			rest(b, "flee", 5 * G_USEC_PER_SEC);
+			fight(b, CRAFT_BRAIN_RULE_FIGHT, foe, "fight");
+			break;
+		}
+		o = json_object_new();
+		json_object_set_double_member(o, "x", to[0]);
+		json_object_set_double_member(o, "y", to[1]);
+		json_object_set_double_member(o, "z", to[2]);
+		json_object_set_double_member(o, "within", 1.5);
 		json_object_set_double_member(o, "seconds", 12.0);
 		act(b, CRAFT_BRAIN_RULE_FLEE, "flee", "walk", o);
 		break;

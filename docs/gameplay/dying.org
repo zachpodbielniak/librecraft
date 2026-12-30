@@ -52,6 +52,8 @@ Nobody gets to kill you again while you are still looking round (0.96):
 
 *Landing* (0.97). A fall before your first step hurts nobody: the place you are set down at may be a mountain top.
 
+*Open ground* (0.106). The height of the world's spawn is that of the land, which knows no trees. Whoever is put down in a crown, on or between leaves, is moved to the nearest open ground within 12 blocks as soon as that is loaded. A bed is left alone.
+
 *Of what* (0.97). The chat and the death screen say what killed you: a fall, hunger, a zombie runner, a stranger's bullet, bad air in a closed room, drowning. Whoever it was stays there while you look at the screen.
 
 * Where enemies appear
@@ -65,6 +67,7 @@ In the modes with their own spawns (0.96) they come 32 to 64 blocks away, and ne
 :CUSTOM_ID: inside
 :END:
 - =src/server/craft-player.c=: =clear_ailments()= at death and again at the respawn (a new ailment belongs there), =craft_player_shelter()= and its clock, =send_away()=, =craft_player_untouchable()=, which everything that picks a target asks, and =craft_player_quiet_near()=, which everything that spawns asks.
+- The same file: =out_of_a_tree()=, for ten seconds after a first join or a respawn without a bed.
 - =src/server/craft-world-mode.c=: =craft_mode_context_find_spawn()= looks for a place out of sight; [[file:../modding/index.org][mods]] get that too.
 - =src/server/craft-body.c=: a body's =aboard= is the lasting id of its car, =at= the place in it.
 - Tests: =tests/test-respawn.c= loots a body in every mode, dies ill, and is attacked before and after the protection.

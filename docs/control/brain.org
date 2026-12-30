@@ -14,7 +14,7 @@ In a game started with =--control=, =librecraftctl brain do=start= lets the play
 - puts down a crafting table or a furnace when it needs one;
 - searches lockers, shelves and fridges, and takes what is in them;
 - eats, drinks and takes medicine when it has to, and hunts when it has nothing to eat;
-- fights what comes near, and runs when it is nearly dead;
+- fights what comes near, and runs when it is badly hurt;
 - digs itself out of holes, and comes back after dying.
 
 =librecraftctl brain= says what it does and shows its journal; =do=stop= gives the player back.
@@ -34,7 +34,7 @@ $ librecraftctl brain lines=4
 | Row | When | What |
 |-----+------+------|
 | respawn | dead | comes back |
-| flee | an enemy within 9 blocks, health 5 or less | runs away from it |
+| flee | an enemy within 9 blocks, health 8 or less; 11 with two of them close, 14 with three or more (0.106) | runs the way that is open for longest and leads past none of them. Where there is none it fights with its back to the wall |
 | fight | an enemy within 9 blocks | with the best weapon carried; a gun only with rounds for it; whom no way leads to is let be for a minute, unless something has just hurt the player: what bites has found a way (0.98) |
 | close | a window is open | shuts it (a searched box is emptied first) |
 | heal | health 12 or less, medicine carried | takes it |
@@ -81,6 +81,8 @@ $ librecraftctl brain lines=4
 | step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |
 | think | what the step was taken for was made and set down three times and the step still waits | reads it again, as something else |
 | roam | nothing else | goes somewhere else |
+| step | no way leads to its own desk, or to the furnace it filled (0.106) | digs one to the very place: the desk may be in a cave right under it. After two that came to nothing it makes another desk |
+| step | it carries iron over what the step takes, or leather, and has an iron pickaxe (0.106) | makes an iron sword, then a chestplate, a helmet and what the leather is enough for, and puts them on. Eight pieces of iron stay for the desk |
 | any | climbs out with its pickaxe worn out (0.105) | makes one of stone, or of wood where it has no three cobblestones; the bench goes into a niche at the height of its eyes and comes along again. With no room for a bench it goes up by hand |
 | roam | four ways in a row led nowhere | digs a stair up and out, or by hand goes up on a pillar of its rubble |
 

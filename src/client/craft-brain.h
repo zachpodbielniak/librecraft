@@ -113,6 +113,7 @@ typedef struct
 	gdouble        food;
 	gdouble        water;
 	gdouble        foe;
+	guint          foes;
 	gboolean       medicine;
 	gboolean       drink;
 	gboolean       meal;
@@ -129,6 +130,11 @@ typedef struct
 CraftBrainRule
 craft_brain_decide(
 	const CraftBrainSense *sense
+);
+
+gdouble
+craft_brain_flees_at(
+	guint foes
 );
 
 const gchar *

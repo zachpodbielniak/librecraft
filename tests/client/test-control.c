@@ -17,7 +17,7 @@
 static void
 test_decide(void)
 {
-	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
+	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, 0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
 	CraftBrainSense s = calm;
 
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_ROAM);
@@ -88,6 +88,21 @@ test_decide(void)
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_CLOSE);
 	s.foe = 5.0;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIGHT);
+	/* (0.106: it fought on from fourteen down to two; now it leaves at eight) */
+	s.health = 8.5;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIGHT);
+	s.health = 8.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FLEE);
+	/* and from several at once sooner, but not with most of its health left */
+	s.health = 10.0;
+	s.foes = 1;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIGHT);
+	s.foes = 2;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FLEE);
+	s.health = 15.0;
+	s.foes = 9;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIGHT);
+	s.foes = 0;
 	s.health = 4.0;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FLEE);
 	s.foe = 12.0;

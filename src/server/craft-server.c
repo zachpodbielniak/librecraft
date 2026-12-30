@@ -2183,6 +2183,7 @@ accept_player(
 		s->pos[1] = MIN(MAX((gdouble)h + 2.0, self->level->spawn[1]), (gdouble)self->level->max_y);
 		s->pos[2] = z + 0.5;
 		s->mode = self->level->game_mode;
+		s->placed_ticks = 10 * MAX(self->tick_rate, 1u);
 	}
 	/* (0.96) their world is still loading: nobody shoots at them meanwhile */
 	craft_player_shelter(self, s, FALSE);

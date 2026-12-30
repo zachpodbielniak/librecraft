@@ -511,6 +511,32 @@ test_not_from_falls(
 	BOT_WAIT(w->bot, w->bot->dead);
 }
 
+/* the world's spawn is in a tree's crown: they are set down on open ground beside it; a bare floor of logs is left alone */
+static void
+test_out_of_a_tree(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint before;
+
+	(void)data;
+	/* a floor of logs first: nobody is moved off it */
+	commandf(w, "/fill %d 64 %d %d 64 %d oak_log", w->x - 2, w->z - 2, w->x + 2, w->z + 2);
+	die_and_come_back(w);
+	before = b->teleports;
+	bot_pump(b, 1500);
+	g_assert_cmpuint(b->teleports, ==, before);
+	/* a crown about the spot, three blocks each way, with room for one in it */
+	commandf(w, "/fill %d 64 %d %d 70 %d oak_leaves", w->x - 3, w->z - 3, w->x + 3, w->z + 3);
+	commandf(w, "/fill %d 65 %d %d 68 %d air", w->x, w->z, w->x, w->z);
+	die_and_come_back(w);
+	BOT_WAIT(b, MAX(fabs(b->teleported[0] - (w->x + 0.5)), fabs(b->teleported[2] - (w->z + 0.5))) > 3.5);
+	g_test_message("set down at %.1f %.1f %.1f", b->teleported[0], b->teleported[1], b->teleported[2]);
+	g_assert_cmpfloat(MAX(fabs(b->teleported[0] - (w->x + 0.5)), fabs(b->teleported[2] - (w->z + 0.5))), <, 6.0);
+	g_assert_cmpfloat(b->teleported[1], ==, 65.0);
+}
+
 int
 main(
 	int   argc,
@@ -536,6 +562,7 @@ main(
 	g_test_add("/respawn/runs-out", World, NULL, world_setup, test_runs_out, world_teardown);
 	g_test_add("/respawn/ends-by-fighting", World, NULL, world_setup, test_ends_by_fighting, world_teardown);
 	g_test_add("/respawn/appears-far", World, "zombie-survival", world_setup, test_appears_far, world_teardown);
+	g_test_add("/respawn/out-of-a-tree", World, NULL, world_setup, test_out_of_a_tree, world_teardown);
 	g_test_add("/respawn/not-from-everything", World, NULL, world_setup, test_not_from_falls, world_teardown);
 	return g_test_run();
 }

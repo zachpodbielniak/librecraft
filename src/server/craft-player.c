@@ -1104,6 +1104,7 @@ put_home(
 	s->pos[0] = s->has_spawn ? s->spawn[0] : self->level->spawn[0];
 	s->pos[1] = s->has_spawn ? s->spawn[1] : self->level->spawn[1];
 	s->pos[2] = s->has_spawn ? s->spawn[2] : self->level->spawn[2];
+	s->placed_ticks = s->has_spawn ? 0 : 10 * MAX(self->tick_rate, 1u);
 	s->sleeping = FALSE;
 	s->fall_peak = s->pos[1];
 	s->airborne = FALSE;
@@ -3538,6 +3539,129 @@ craft_player_hunger_counts(
 	return still_ticks < RESTS_AFTER * tps || still_ticks % 3u == 0;
 }
 
+/* 0: nothing one collides with, 1: something, 2: leaves (not logs: somebody's
+ * floor may be of those) */
+static guint
+kind_of_cell(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+	const gchar *name = lrg_voxel_block_registry_get_name(self->registry, id);
+
+	if (name != NULL && g_str_has_suffix(name, "_leaves"))
+		return 2;
+	return lrg_voxel_block_registry_is_collidable(self->registry, id) ? 1 : 0;
+}
+
+/* where one lands in a column from a height, and whether that is in a tree;
+ * FALSE when it is not known, or no place to stand */
+static gboolean
+lands_at(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             from,
+	gint             z,
+	gint            *feet,
+	gboolean        *in_tree
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	gint y;
+	guint i;
+
+	for (y = from; y > from - 24; y--)
+	{
+		/* (all that is looked at has to be there: air is what is not loaded, too) */
+		if (!lrg_voxel_world_has_chunk(region->world, x >> CRAFT_CHUNK_SHIFT, y >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT))
+			return FALSE;
+		if (lrg_voxel_fluid_at_point(region->world, x + 0.5, y + 0.5, z + 0.5, NULL) != LRG_VOXEL_AIR)
+			return FALSE;
+		if (kind_of_cell(self, region, x, y, z) != 0)
+			break;
+	}
+	if (y <= from - 24)
+		return FALSE;
+	*feet = y + 1;
+	*in_tree = kind_of_cell(self, region, x, y, z) == 2;
+	for (i = 0; i < G_N_ELEMENTS(side) && !*in_tree; i++)
+		*in_tree = kind_of_cell(self, region, x + side[i][0], y + 1, z + side[i][1]) == 2 ||
+		           kind_of_cell(self, region, x + side[i][0], y + 2, z + side[i][1]) == 2;
+	return TRUE;
+}
+
+/*
+ * out_of_a_tree:
+ *
+ * Who is put down at the world's spawn is put on the height of the land, and
+ * the generator's height knows no trees: some woke in a crown, walled in by
+ * its leaves (0.106).  Once the blocks about them are there, they are set down
+ * on the nearest open ground.  Nobody with a bed is moved, nor one who has
+ * walked off by themselves.
+ */
+#define OUT_OF_A_TREE (12)
+
+static void
+out_of_a_tree(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	gint x = (gint)floor(s->pos[0]);
+	gint y = (gint)floor(s->pos[1]);
+	gint z = (gint)floor(s->pos[2]);
+	gint feet = 0;
+	gint best = G_MAXINT;
+	gint to[3] = { 0, 0, 0 };
+	gint dx;
+	gint dz;
+	gboolean tree = FALSE;
+
+	if (s->placed_ticks == 0)
+		return;
+	s->placed_ticks--;
+	if (s->dead || s->vehicle != 0 || s->train != 0 || s->mode == CRAFT_GAME_MODE_SPECTATOR)
+	{
+		s->placed_ticks = 0;
+		return;
+	}
+	/* (four times a second: it is a few hundred columns) */
+	if (s->placed_ticks % MAX(self->tick_rate / 4u, 1u) != 0 || !lands_at(self, region, x, y + 1, z, &feet, &tree))
+		return;
+	if (!tree)
+	{
+		s->placed_ticks = 0;
+		return;
+	}
+	for (dx = -OUT_OF_A_TREE; dx <= OUT_OF_A_TREE; dx++)
+		for (dz = -OUT_OF_A_TREE; dz <= OUT_OF_A_TREE; dz++)
+		{
+			gint d = dx * dx + dz * dz;
+
+			/* (from over the crowns: under one is no open ground) */
+			if (d >= best || !lands_at(self, region, x + dx, y + 12, z + dz, &feet, &tree) || tree || ABS(feet - y) > 8)
+				continue;
+			best = d;
+			to[0] = x + dx;
+			to[1] = feet;
+			to[2] = z + dz;
+		}
+	/* (none yet: more of it may still be loading) */
+	if (best == G_MAXINT)
+		return;
+	s->placed_ticks = 0;
+	s->pos[0] = to[0] + 0.5;
+	s->pos[1] = to[1];
+	s->pos[2] = to[2] + 0.5;
+	s->fall_peak = s->pos[1];
+	s->airborne = FALSE;
+	s->moved = TRUE;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2], s->yaw, s->pitch));
+}
+
 /**
  * craft_player_tick: (skip)
  * @self: the server
@@ -3559,6 +3683,7 @@ craft_player_tick(
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
 	shelter_tick(self, region, s);
+	out_of_a_tree(self, region, s);
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);
 	/* trains (0.48): a rider in their seat, the trains near them, a train's way */

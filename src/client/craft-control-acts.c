@@ -3100,6 +3100,9 @@ gather(
 #define STANDS_WITHIN (6.0)
 #define STANDS_FOR (6.0)
 
+/* what has only its hands or teeth hits from 1.6 blocks off */
+#define ARMS_LENGTH (2.5)
+
 /* until it is dead: after it, facing it, a blow whenever the arm is ready, or
  * shots; and what it leaves */
 static CraftJobState
@@ -3141,9 +3144,18 @@ step_fight(
 	}
 	middle_of(e, at);
 	d = away(e->pos, c->pos);
+	/* (0.106: it swung on from fourteen of health down to two) */
+	if (c->health <= job->breaks_at)
+	{
+		job->why = g_strdup_printf("too badly hurt to go on: %.0f of health", c->health);
+		return CRAFT_JOB_FAILED;
+	}
 	if (c->on_ground)
 		/* (with a kit in the hand too: it stood in a boss's arms to bandage itself) */
-		step_aside(c, job, dt, e->pos, job->number[3] > 0.0 || (gun != NULL && can_shoot(c, gun)));
+		/* (0.106: nor in anybody's arms with a blade that reaches three times as
+		 * far as they do: back, and the blows go on; two zombies killed it in four
+		 * seconds where it stood) */
+		step_aside(c, job, dt, e->pos, job->number[3] > 0.0 || (gun != NULL && can_shoot(c, gun)) || (gun == NULL && d < ARMS_LENGTH));
 	if (step_heal(c, job, dt, e->pos))
 		return CRAFT_JOB_GOES_ON;
 	/* (0.97: at arm's length too, while there are rounds: it clubbed a boss with
@@ -4156,6 +4168,7 @@ on_fight(
 		return;
 	job = craft_control_begin(self, "fight", call, step_fight, lrg_command_call_get_double(call, "seconds", 60.0));
 	job->entity = id;
+	job->breaks_at = lrg_command_call_get_double(call, "until_health", 0.0);
 	with_item(job, call);
 }
 
@@ -4924,6 +4937,7 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "fight", "Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead, and picks up what it leaves nearby.", late, on_fight);
 	SOMEBODY(c, must);
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (60)");
+	lrg_command_add_param_full(c, "until_health", number, may, "leave the fight with this much health or less (0: to the end)");
 	WITH(c);
 	c = craft_control_tool(self, "craft", "Crafts an item in the inventory's grid, or at the nearest crafting table.", late, on_craft);
 	lrg_command_add_param_full(c, "item", string, must, "the item");

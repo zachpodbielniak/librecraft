@@ -34,6 +34,7 @@
 #define SAME_DEATH   (30 * 60 * (gint64)G_USEC_PER_SEC) /* dead again there, and nothing fetched since: what lies there may lie */
 #define GROUNDS      (24u)                   /* places with animals it remembers */
 #define GROUND_WIDE  (40.0)                  /* blocks across one of them */
+#define AIR_BAD      (0.33)                  /* so much of the fumes that harm: a head aches from there */
 #define ENGINE_WAY   (200.0)                 /* as far as it goes back for a generator */
 #define HURT         (10.0)                  /* this badly hurt, it eats up to where one heals */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
@@ -82,6 +83,8 @@ struct _CraftBrain
 	gint             desk[3];     /* where that desk stands */
 	gint             engine[3];   /* the generator it set down last (0.102) */
 	gboolean         has_engine;
+	gboolean         passing;     /* it is after ore beside its tunnel (0.104) */
+	guint            engine_goes; /* goes at the way back to it (0.104) */
 	gint             cot[3];      /* the bed it slept in last, until that is in its bag again (0.103) */
 	gboolean         has_cot;
 	guint            cot_tries;
@@ -553,7 +556,10 @@ on_completed(
 	 * second one was built, a quarter of an hour's work, 0.102) */
 	if (ok && b->doing != NULL && strstr(b->doing, ": place ") != NULL && strstr(b->doing, "\"combustion_generator\"") != NULL &&
 	    craft_control_nearest(b->control, "combustion_generator", 12, TRUE, b->engine))
+	{
 		b->has_engine = TRUE;
+		b->engine_goes = 0;
+	}
 	/* (each pickaxe has its own goes: they were counted over a whole life, and
 	 * from the third on it scratched its way up by hand with the makings of one
 	 * in the bag, two minutes each time, 0.98) */
@@ -629,7 +635,8 @@ on_completed(
 				                (strcmp(b->key, "fetch") == 0 && b->buried) ? RESTS / 6 :
 				                /* (nothing is wrong with the way: on with it after the fight.  It
 				                 * stood four blocks from the seep and went somewhere else, 0.99) */
-				                (g_str_has_prefix(why, "an enemy") && b->broken_off++ < 5) ? RESTS / 30 : RESTS);
+				                (g_str_has_prefix(why, "an enemy") && b->broken_off++ < 5) ? RESTS / 30 :
+				                (strcmp(b->key, "to the engine") == 0) ? RESTS / 18 : RESTS);
 			}
 		}
 		/* a box one cannot get to: the others about it are behind the same wall */
@@ -770,7 +777,7 @@ rubble(
 	CraftClient *c,
 	const gchar *wanted
 ){
-	static const gchar *const kinds[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sandstone", "sand", NULL };
+	static const gchar *const kinds[] = { "cobblestone", "dirt", "marble", "granite", "limestone", "sandstone", "sand", "deepslate", "basalt", "gravel", NULL };
 	guint i;
 	guint k;
 
@@ -851,6 +858,27 @@ surplus(
 		}
 	}
 	return (drinks > 12) ? drink : (meals > 16) ? meal : NULL;
+}
+
+/* earth and stone nothing it does takes, not one stack of it: with moss, clay
+ * and four colours of earth in the bag the ore lay at its feet (0.104) */
+static const CraftItemDef *
+ballast(
+	CraftClient *c,
+	const gchar *wanted
+){
+	static const gchar *const kinds[] = { "deepslate", "basalt", "marble", "granite", "gravel", "moss_block", "mud", "magma", "red_sand", "brown_terracotta",
+	                                      "orange_terracotta", "red_terracotta", "white_terracotta", "yellow_terracotta", "raw_bauxite", NULL };
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && g_strv_contains(kinds, def->name) && g_strcmp0(def->name, wanted) != 0)
+			return def;
+	}
+	return NULL;
 }
 
 /* the best weapon carried (a gun only with rounds is the game's to say: melee) */
@@ -1061,6 +1089,7 @@ static gboolean under_ground (CraftClient *c);
 static gboolean under_roof (CraftClient *c);
 static gboolean blocked (CraftClient *c, gint x, gint y, gint z);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
+static void waits (CraftBrain *b, CraftBrainRule rule);
 static gboolean stranded (CraftBrain *b, CraftBrainRule rule);
 static gboolean takes_along (CraftBrain *b, CraftBrainRule rule);
 static void sets_down (CraftBrain *b, CraftBrainRule rule, const gchar *key, const gchar *what);
@@ -1184,6 +1213,8 @@ dig_for(
 
 		/* (nobody fells a tree for one log) */
 		json_object_set_int_member(o, "count", CLAMP(count, (strstr(best, "_log") != NULL) ? 4 : 1, 8));
+		if (g_str_has_suffix(best, "_ore"))
+			json_object_set_boolean_member(o, "vein", TRUE);
 		/* (obsidian takes a dozen seconds each) */
 		json_object_set_int_member(o, "seconds", strstr(json_object_get_string_member(o, "block"), "obsidian") != NULL ? 240 : 90);
 		if (with != NULL)
@@ -1476,6 +1507,43 @@ lies_open(
 }
 
 /*
+ * passes_ore:
+ *
+ * Metal and coal that lie open beside the tunnel, before it digs on (0.104):
+ * all of it is wanted within the hour, and the looking is what takes long.
+ *
+ * Returns: whether it digs some
+ */
+static gboolean
+passes_ore(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	static const struct { const gchar *ore; const gchar *raw; const gchar *done; gint most; } next[] =
+	{
+		{ "iron_ore", "raw_iron", "iron_ingot", 24 }, { "copper_ore", "raw_copper", "copper_ingot", 24 },
+		{ "tin_ore", "raw_tin", "tin_ingot", 4 }, { "coal_ore", "coal", NULL, 16 }
+	};
+	CraftClient *c = b->control->client;
+	gint cell[3];
+	gboolean dug = FALSE;
+	guint i;
+
+	/* (a pickaxe for it may be what is dug for: not round and round) */
+	if (b->passing || (!craft_brain_deep_down(c) && !under_ground(c)))
+		return FALSE;
+	for (i = 0; i < G_N_ELEMENTS(next) && !dug; i++)
+	{
+		gint has = craft_control_count(b->control, next[i].raw) + ((next[i].done != NULL) ? craft_control_count(b->control, next[i].done) : 0);
+
+		b->passing = TRUE;
+		dug = has < next[i].most && craft_control_nearest(b->control, next[i].ore, 9, TRUE, cell) && dig_for(b, rule, next[i].raw, next[i].raw, 1);
+		b->passing = FALSE;
+	}
+	return dug;
+}
+
+/*
  * mine_towards:
  *
  * An ore that is nowhere in sight lies deeper (0.97).  The recipe book says
@@ -1499,6 +1567,8 @@ mine_towards(
 	if (c->grid_on || resting(b, "mine") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
 		return FALSE;
 	open = lies_open(c, item);
+	if (passes_ore(b, rule))
+		return TRUE;
 	for (i = 0; ways != NULL && i < ways->len; i++)
 	{
 		const CraftRecipeEntry *e = g_ptr_array_index(ways, i);
@@ -1974,6 +2044,13 @@ obtain(
 			{
 				json_object_unref(o);
 				continue;
+			}
+			/* (nor where the smoke stayed just now) */
+			if (resting(b, "smelt below") && (craft_brain_deep_down(c) || under_ground(c)))
+			{
+				json_object_unref(o);
+				climb(b, rule, NULL);
+				return TRUE;
 			}
 			if (!craft_control_nearest(b->control, "furnace", resting(b, "old furnace") ? 3 : 32, TRUE, furnace))
 			{
@@ -3357,7 +3434,8 @@ takes_engine(
 	CraftBrain     *b,
 	CraftBrainRule  rule
 ){
-	const CraftItemDef *with = tool_for(b->control->client, "combustion_generator");
+	CraftClient *c = b->control->client;
+	const CraftItemDef *with = tool_for(c, "combustion_generator");
 	JsonObject *o;
 	gint cell[3];
 
@@ -3365,7 +3443,7 @@ takes_engine(
 		return FALSE;
 	if (!craft_control_nearest(b->control, "combustion_generator", 40, TRUE, cell))
 	{
-		const gdouble *pos = b->control->client->pos;
+		const gdouble *pos = c->pos;
 		gdouble away = b->has_engine ? hypot(b->engine[0] - pos[0], b->engine[2] - pos[2]) : 0.0;
 
 		/* (there, and it is gone; or it is in another world by now) */
@@ -3374,14 +3452,36 @@ takes_engine(
 			b->has_engine = b->has_engine && away >= 24.0;
 			return FALSE;
 		}
+		/* (called off by an enemy it is still the way: a moment later, not another
+		 * generator.  Lamps in the bag and a hundred blocks from the one it had,
+		 * it spent half an hour on the iron for a second, 0.104) */
 		if (resting(b, "to the engine"))
+		{
+			if (b->engine_goes > 6)
+				return FALSE;
+			waits(b, rule);
+			return TRUE;
+		}
+		if (b->engine_goes > 6)
+		{
+			b->engine_goes = 0;
+			b->has_engine = FALSE;
 			return FALSE;
+		}
+		b->engine_goes++;
+		/* over the ground: a tunnel of a hundred blocks ran into a cave, then a
+		 * lake, and wore out two pickaxes */
+		if (craft_brain_deep_down(c) || under_ground(c))
+		{
+			climb(b, rule, NULL);
+			return TRUE;
+		}
 		o = json_object_new();
 		json_object_set_double_member(o, "x", b->engine[0]);
 		json_object_set_double_member(o, "z", b->engine[2]);
 		json_object_set_double_member(o, "within", 4.0);
 		json_object_set_double_member(o, "seconds", 180.0);
-		json_object_set_boolean_member(o, "dig", TRUE);
+		json_object_set_boolean_member(o, "dig", b->engine_goes % 2u == 0);
 		act(b, rule, "to the engine", "walk", o);
 		return TRUE;
 	}
@@ -5753,6 +5853,10 @@ craft_brain_frame(
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
 		    !(b->hid && away >= 1.8 && craft_brain_shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
+		/* (nor does it work on in smoke: its head aches before it is hurt) */
+		else if (c->room_bad >= AIR_BAD && b->doing != NULL && !g_str_has_prefix(b->doing, "heal") && !resting(b, "bad air") &&
+		         (strstr(b->doing, ": smelt ") != NULL || strstr(b->doing, ": wait ") != NULL || strstr(b->doing, ": craft ") != NULL))
+			craft_control_drop(b->control, "the air is bad in here");
 		return;
 	}
 	if (g_get_monotonic_time() < b->next || b->asking || b->control->job != NULL)
@@ -5965,6 +6069,8 @@ craft_brain_frame(
 		{
 			const CraftItemDef *out = surplus(c, b->target);
 
+			if (out == NULL && !c->grid_on)
+				out = ballast(c, b->target);
 			rest(b, "drop", 8 * G_USEC_PER_SEC);
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
@@ -5979,6 +6085,8 @@ craft_brain_frame(
 		{
 			const CraftItemDef *out = rubble(c, b->target);
 
+			if (out == NULL)
+				out = ballast(c, b->target);
 			if (out != NULL)
 			{
 				rest(b, "drop", G_USEC_PER_SEC);
@@ -6014,6 +6122,29 @@ craft_brain_frame(
 			if (stranded(b, rule))
 				return;
 		}
+	}
+	/* the air is bad (0.104): what smokes goes, then up and out.  It smelted on
+	 * in its hole and was dead nine seconds later */
+	if (!s.dead && !s.window && c->room_bad >= AIR_BAD && !(s.foe >= 0.0 && s.foe < 3.0) && !resting(b, "bad air"))
+	{
+		const CraftItemDef *with = tool_for(c, "furnace");
+
+		if (with != NULL && with->tool == CRAFT_TOOL_PICKAXE && !resting(b, "smoking furnace") && craft_control_nearest(b->control, "furnace", 4, TRUE, cell))
+		{
+			JsonObject *o = with_string("block", "furnace");
+
+			rest(b, "smoking furnace", RESTS / 6);
+			json_object_set_int_member(o, "count", 1);
+			json_object_set_double_member(o, "seconds", 12.0);
+			json_object_set_string_member(o, "with", with->name);
+			act(b, CRAFT_BRAIN_RULE_HEAL, NULL, "dig", o);
+			return;
+		}
+		rest(b, "smelt below", 4 * RESTS);
+		/* (in a house it is up already) */
+		rest(b, "bad air", RESTS / 6);
+		act(b, CRAFT_BRAIN_RULE_HEAL, "bad air", "surface", NULL);
+		return;
 	}
 	switch (craft_brain_decide(&s))
 	{

@@ -1810,6 +1810,9 @@ round_it(
 	return FALSE;
 }
 
+/* as much of one vein as a dig takes beyond what was asked for */
+#define VEIN_MOST (16u)
+
 /*
  * step_dig:
  *
@@ -1841,7 +1844,15 @@ step_dig(
 			return CRAFT_JOB_FAILED;
 		}
 		if (job->done >= job->count)
-			return CRAFT_JOB_DONE;
+		{
+			gint more[3];
+
+			/* the rest of the vein, while one stands before it (0.104): one ore was
+			 * dug of eight, and minutes later the next was looked for */
+			if (!job->vein || !job->any || job->done >= VEIN_MOST || !craft_control_nearest(self, job->what, 6, TRUE, more) ||
+			    ABS(more[0] - job->cell[0]) > 2 || ABS(more[1] - job->cell[1]) > 2 || ABS(more[2] - job->cell[2]) > 2)
+				return CRAFT_JOB_DONE;
+		}
 		/* (0.97) what lies open; only stone, earth and the like, which one knows
 		 * to be under one's feet, is dug for as well.  Ore was seen through rock */
 		if (job->any && !craft_control_nearest(self, job->what, 40, TRUE, job->cell) &&
@@ -3784,6 +3795,7 @@ on_dig(
 	job->any = !lrg_command_call_has_param(call, "x");
 	job->what = g_strdup(what);
 	job->count = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 256);
+	job->vein = lrg_command_call_get_boolean(call, "vein", FALSE);
 	with_item(job, call);
 }
 
@@ -4798,6 +4810,7 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "dig", "Walks to a block, breaks it with what is held and picks up what falls; with `block` and `count` one after another.", late, on_dig);
 	CELL(c);
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "how many (1)");
+	lrg_command_add_param_full(c, "vein", LRG_COMMAND_PARAM_BOOLEAN, may, "with `block`: and the rest of the vein the last one was in, up to 16");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (120)");
 	WITH(c);
 	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.", late, on_surface);

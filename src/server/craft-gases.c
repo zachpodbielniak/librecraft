@@ -644,8 +644,11 @@ craft_gases_session_tick(
 		fumes = 0.0;
 	if (living && fumes >= g->bad[1])
 	{
+		/* (0.104) the first breaths of it harm less, however thick it is: beside a
+		 * furnace in a hole of three blocks each took five from the start, and who
+		 * had read the warning was dead */
 		if (++s->fume_seconds % 3u == 0)
-			craft_player_hurt_by(self, region, s, 1.0 + MIN(floor(fumes / g->bad[1]) - 1.0, 4.0), "fumes");
+			craft_player_hurt_by(self, region, s, MIN(1.0 + MIN(floor(fumes / g->bad[1]) - 1.0, 4.0), (gdouble)(s->fume_seconds / 3u)), "fumes");
 		if (s->fume_seconds == 1)
 			say(s, "The fumes are killing you. Get out, or let air in.");
 	}

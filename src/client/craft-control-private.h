@@ -77,6 +77,7 @@ struct _CraftJob
 	gint            wanted[3]; /* the cell meant, while another in front of it is dug */
 	guint16         block;
 	gboolean        any;      /* any block of @what will do */
+	gboolean        vein;     /* and what hangs together with the last one, beyond the count (0.104) */
 	gchar          *what;     /* (owned) (nullable) */
 	guint           count;
 	guint           done;

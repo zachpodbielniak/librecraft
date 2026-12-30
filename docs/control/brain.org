@@ -60,7 +60,9 @@ $ librecraftctl brain lines=4
 | step | it needs coal and sees none | burns logs to charcoal, as the guide says |
 | loot | a container nobody searched is near | searches it |
 | loot | "No room" was said | throws away what it carries too much of |
-| loot | fewer than five empty slots, more than one stack of cobblestone, dirt or the like | throws a stack of it away (0.98.2) |
+| loot | fewer than five empty slots, more than one stack of cobblestone, dirt or the like | throws a stack of it away (0.98.2); then what it never uses, down to the last stack: deepslate, basalt, moss, mud, the terracottas (0.104) |
+| heal | its head aches from fumes (0.104) | puts down what it does there, breaks the furnace beside it, digs its way up, and smelts nothing below for six minutes |
+| step | metal or coal lies open within nine blocks of its tunnel (0.104) | digs it before it digs on, the whole vein, up to two dozen of iron and copper |
 | step | a portal frame is wanted | builds it upright on level ground, the upper half from three steps before it; lights it with an igniter and goes through |
 | step | something is made by a machine (240 V) | sets one up, puts in what it takes, wires a generator to it when its window says it has no power, waits, and takes out what it made |
 | step | a desk holds part of what the research takes | gathers only what is missing, and goes back to that desk with it (0.98) |
@@ -72,7 +74,7 @@ $ librecraftctl brain lines=4
 | step | it stands at a bench with stone and a stick, and has no sword | makes a stone sword |
 | step, find-food | under the ground with too little pickaxe left for the way up and no wood for another, or food 10 or less and nothing to eat | goes back up the way it came down, which it remembers from the last place in the open; where that is lost, or was a fall nobody walks up, digs a new stair. By hand it digs for a minute at a time and then looks again whether a pickaxe can be made. Once it digs, the old way is forgotten: that one leads down from there. The night's hole is left before anything else |
 | step | wants something that lies on the ground somewhere (bitumen of an oil seep) and sees none (0.99) | comes up if it is below, goes to the seep the guide's marker shows, and otherwise looks about. It does not mine for what else that could be made of: two dug for oil shale for three quarters of an hour |
-| step | wants a lamp alight (0.100) | sets it two blocks from the generator it has, a wire between them, coal in the generator. For the generator it set down last it goes back up to 200 blocks before it builds another (0.102) |
+| step | wants a lamp alight (0.100) | sets it two blocks from the generator it has, a wire between them, coal in the generator. For the generator it set down last it goes back up to 200 blocks before it builds another (0.102): over the ground, up out of a mine first, and on again after a fight, six goes in all (0.104) |
 | fight | an enemy no way leads to (0.103) | is let be for a minute, and for five when that happens again within eight; one that bites is fought all the same |
 | step | wants oil pumped (0.100) | packs prospector, pumpjack, generator, wire and coal, uses the prospector, goes where the guide's marker leads, sets the pumpjack down there and wires it up |
 | step | wants a tank or a refinery (0.100) | goes back to its pumpjack with it, a pipe between the two, and gives the refinery a generator of its own |

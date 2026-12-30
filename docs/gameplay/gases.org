@@ -18,7 +18,7 @@ What burns in a closed room fills it with fumes and uses up its oxygen (0.94). *
 :END:
 - Everything that makes [[file:pollution.org][smoke]] makes fumes indoors: generators, furnaces, smokers, casting pots, engines, fires.
 - First your head aches: the edges of the screen darken, and the chat says so. Nothing has happened to you yet.
-- With more of it you lose health, until you are out or air is in.
+- With more of it you lose health every three seconds, until you are out or air is in: one at first, then two, up to five where it is thick. The first breaths are never the worst (0.104): once the chat says that the fumes are killing you, a healthy player has some twenty seconds.
 - A furnace in an ordinary house gives a headache at most. In a hut of three by three with the door shut it is too much.
 
 | To air a room | |

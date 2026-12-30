@@ -162,6 +162,10 @@ test_fumes(
 	BOT_WAIT(b, bot_chat_contains(b, "Your head aches"));
 	g_assert_cmpfloat(b->health, ==, 20.0);
 	smoke(w, 250);
+	/* thick as it is, the first breath takes one and not five: there is time
+	 * to get out (0.104) */
+	BOT_WAIT(b, b->health < 20.0);
+	g_assert_cmpfloat(b->health, >=, 18.9);
 	BOT_WAIT(b, b->health < 18.0);
 	g_test_message("fumes %.2f %%, oxygen %.1f %%, health %.1f", b->room_fumes, b->room_oxygen, b->health);
 	/* a hole in the roof */

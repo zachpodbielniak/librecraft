@@ -34,6 +34,8 @@
 #define SAME_DEATH   (30 * 60 * (gint64)G_USEC_PER_SEC) /* dead again there, and nothing fetched since: what lies there may lie */
 #define GROUNDS      (24u)                   /* places with animals it remembers */
 #define GROUND_WIDE  (40.0)                  /* blocks across one of them */
+#define ENGINE_WAY   (200.0)                 /* as far as it goes back for a generator */
+#define HURT         (10.0)                  /* this badly hurt, it eats up to where one heals */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
@@ -78,6 +80,8 @@ struct _CraftBrain
 	gboolean         led;         /* the guide leads somewhere */
 	gboolean         dark;        /* the desk it works at has no power */
 	gint             desk[3];     /* where that desk stands */
+	gint             engine[3];   /* the generator it set down last (0.102) */
+	gboolean         has_engine;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
 	guint            wire_side;   /* which side of it is being wired */
 	guint            bad_sides;   /* bits: where that did not go */
@@ -248,7 +252,9 @@ craft_brain_decide(
 		return CRAFT_BRAIN_RULE_NIGHT;
 	/* (at 6 it was too late: a mine is minutes deep, and a night nine minutes
 	 * long.  And who passes an animal with nothing in the bag takes it along) */
-	if (((sense->food <= HUNGRY && !sense->meal) || sense->game) && !sense->food_rests)
+	/* (nor does it go about its work with eight of health for thirteen minutes:
+	 * with seventeen of food and none in the bag nothing healed, 0.102) */
+	if (((!sense->meal && (sense->food <= HUNGRY || (sense->health <= HURT && sense->food < 18.0))) || sense->game) && !sense->food_rests)
 		return CRAFT_BRAIN_RULE_FIND_FOOD;
 	if (sense->lost)
 		return CRAFT_BRAIN_RULE_FETCH;
@@ -526,6 +532,11 @@ on_completed(
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
 		b->slow = 0;
+	/* (where its generator stands: with the lamp made eighty blocks from it a
+	 * second one was built, a quarter of an hour's work, 0.102) */
+	if (ok && b->doing != NULL && strstr(b->doing, ": place ") != NULL && strstr(b->doing, "\"combustion_generator\"") != NULL &&
+	    craft_control_nearest(b->control, "combustion_generator", 12, TRUE, b->engine))
+		b->has_engine = TRUE;
 	/* (each pickaxe has its own goes: they were counted over a whole life, and
 	 * from the third on it scratched its way up by hand with the makings of one
 	 * in the bag, two minutes each time, 0.98) */
@@ -3233,8 +3244,9 @@ level_site(
 	return best > 0.0;
 }
 
-/* takes up a generator that stands about, to set it where it is wanted; FALSE
- * when there is none, or that was just tried */
+/* takes up a generator that stands about, or goes back for the one it set down,
+ * to set it where it is wanted; FALSE when there is none, or that was just
+ * tried */
 static gboolean
 takes_engine(
 	CraftBrain     *b,
@@ -3244,9 +3256,30 @@ takes_engine(
 	JsonObject *o;
 	gint cell[3];
 
-	if (craft_control_count(b->control, "combustion_generator") > 0 || resting(b, "take engine") ||
-	    !craft_control_nearest(b->control, "combustion_generator", 40, TRUE, cell))
+	if (craft_control_count(b->control, "combustion_generator") > 0 || resting(b, "take engine"))
 		return FALSE;
+	if (!craft_control_nearest(b->control, "combustion_generator", 40, TRUE, cell))
+	{
+		const gdouble *pos = b->control->client->pos;
+		gdouble away = b->has_engine ? hypot(b->engine[0] - pos[0], b->engine[2] - pos[2]) : 0.0;
+
+		/* (there, and it is gone; or it is in another world by now) */
+		if (away < 24.0 || away > ENGINE_WAY)
+		{
+			b->has_engine = b->has_engine && away >= 24.0;
+			return FALSE;
+		}
+		if (resting(b, "to the engine"))
+			return FALSE;
+		o = json_object_new();
+		json_object_set_double_member(o, "x", b->engine[0]);
+		json_object_set_double_member(o, "z", b->engine[2]);
+		json_object_set_double_member(o, "within", 4.0);
+		json_object_set_double_member(o, "seconds", 180.0);
+		json_object_set_boolean_member(o, "dig", TRUE);
+		act(b, rule, "to the engine", "walk", o);
+		return TRUE;
+	}
 	rest(b, "take engine", RESTS);
 	o = with_string("block", "combustion_generator");
 	json_object_set_int_member(o, "count", 1);

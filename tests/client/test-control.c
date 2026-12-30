@@ -53,6 +53,17 @@ test_decide(void)
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_EAT);
 	s.food = 18.0;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	/* (badly hurt and with nothing to eat it looks for some until it heals) */
+	s.meal = FALSE;
+	s.food_rests = FALSE;
+	s.food = 17.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.health = 10.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIND_FOOD);
+	s.food = 18.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_STEP);
+	s.food_rests = TRUE;
+	s.meal = TRUE;
 	s.health = 20.0;
 	s.food = 12.0;
 	/* what it lost comes before the guide; the night before both, a meal before the night */

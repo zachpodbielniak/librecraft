@@ -4138,11 +4138,26 @@ fuel_carried(
 	return CRAFT_ITEM_NONE;
 }
 
+/* the mouse onto a slot of the open window, for a shift click */
+static void
+points_at(
+	const CraftScreenSlot *slot
+){
+	craft_input_point(slot->x + slot->size / 2.0f, slot->y + slot->size / 2.0f);
+	craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+}
+
 /*
  * step_smelt:
  *
  * The furnace's window is open: what is to be smelted goes in with a shift
- * click, then fuel, and what came of it is taken out the same way.
+ * click, then fuel, and what came of it is taken out the same way.  Its time
+ * runs from here on, not from the start of the way there (0.102).
+ *
+ * What is in it already comes out first: an ingot of tin was left where the
+ * iron was to come out, and nothing melts then; it stood before it until its
+ * time was over, twice.  And nothing stays behind: a shift click puts the whole
+ * stack of coal in, and fifteen pieces of it were left there each time.
  */
 static CraftJobState
 step_smelt(
@@ -4167,7 +4182,11 @@ step_smelt(
 	{
 	case 0:
 		if (g_strcmp0(c->container_kind, "furnace") == 0)
+		{
 			job->phase = 1;
+			job->limit = job->took + 30.0 + 12.0 * job->count;
+			job->number[0] = craft_control_count(self, job->what);
+		}
 		else if (job->timer > 2.0)
 		{
 			job->why = g_strdup("the furnace does not open");
@@ -4176,9 +4195,32 @@ step_smelt(
 		job->timer = (job->phase == 1) ? 0.0 : job->timer;
 		return CRAFT_JOB_GOES_ON;
 	case 1:
-		/* what it is made of (the furnace's own three slots come first) */
 		if (job->timer < 0.3)
 			return CRAFT_JOB_GOES_ON;
+		/* what lies in it from another time comes out first: it is in the way,
+		 * or it is just what is wanted */
+		if (job->tries < 4)
+		{
+			const GArray *slots = craft_input_slots();
+			gint old = !craft_item_stack_is_empty(&c->container[2]) ? 2 :
+			           (!craft_item_stack_is_empty(&c->container[0]) && c->container[0].item != job->block) ? 0 : -1;
+
+			if (old >= 0 && slots != NULL && slots->len > 2)
+			{
+				points_at(&g_array_index(slots, CraftScreenSlot, old));
+				job->tries++;
+				job->phase = 11;
+				job->timer = 0.0;
+				return CRAFT_JOB_GOES_ON;
+			}
+		}
+		if (craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count))
+		{
+			job->phase = 13;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		/* what it is made of (the furnace's own three slots come first) */
 		if (shown(job->block, 3, &x, &y))
 		{
 			craft_input_point(x, y);
@@ -4192,6 +4234,8 @@ step_smelt(
 	case 2:
 	case 5:
 	case 8:
+	case 11:
+	case 14:
 		/* (the mouse is there since the last frame) */
 		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
 		job->phase++;
@@ -4200,10 +4244,32 @@ step_smelt(
 	case 3:
 	case 6:
 	case 9:
+	case 12:
+	case 15:
 		if (job->timer < 0.5)
 			return CRAFT_JOB_GOES_ON;
 		craft_input_release(KEY_LEFT_SHIFT);
-		job->phase = (job->phase == 3) ? 4 : 7;
+		job->phase = (job->phase == 3) ? 4 : (job->phase == 12) ? 1 : (job->phase == 15) ? 13 : 7;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 13:
+		/* done: the rest of the ore and of the fuel goes back into the bag */
+		{
+			const GArray *slots = craft_input_slots();
+			gint left = !craft_item_stack_is_empty(&c->container[0]) ? 0 : !craft_item_stack_is_empty(&c->container[1]) ? 1 : -1;
+
+			if (left >= 0 && slots != NULL && slots->len > 2 && job->sides < 3)
+			{
+				points_at(&g_array_index(slots, CraftScreenSlot, left));
+				job->sides++;
+				job->phase = 14;
+			}
+			else
+			{
+				craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+				job->phase = 10;
+			}
+		}
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
 	case 4:
@@ -4225,27 +4291,23 @@ step_smelt(
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
 	default:
-		/* until enough is done, or all of it */
-		if ((gint)job->number[0] < 0)
-			job->number[0] = craft_control_count(self, job->what);
+		/* until enough is done, or all of it; and what is done by the end of its
+		 * time is not left in it */
 		if (craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count))
 		{
-			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
-			job->phase = 10;
+			job->phase = 13;
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
 		if (!craft_item_stack_is_empty(&c->container[2]) &&
-		    (c->container[2].count + craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count) || craft_item_stack_is_empty(&c->container[0])))
+		    (c->container[2].count + craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count) || craft_item_stack_is_empty(&c->container[0]) ||
+		     job->took > job->limit - 4.0))
 		{
 			const GArray *slots = craft_input_slots();
 
 			if (slots != NULL && slots->len > 2)
 			{
-				const CraftScreenSlot *o = &g_array_index(slots, CraftScreenSlot, 2);
-
-				craft_input_point(o->x + o->size / 2.0f, o->y + o->size / 2.0f);
-				craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+				points_at(&g_array_index(slots, CraftScreenSlot, 2));
 				job->phase = 8;
 				job->timer = 0.0;
 			}
@@ -4325,7 +4387,7 @@ on_smelt(
 		if (in != NULL)
 			i = MIN(i, (guint)MAX(craft_control_count(self, in->name), 1) * gives);
 	}
-	job = craft_control_begin(self, "smelt", call, step_use, 60.0 + 12.0 * i);
+	job = craft_control_begin(self, "smelt", call, step_use, 150.0);
 	memcpy(job->cell, cell, sizeof(cell));
 	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
 	job->then = step_smelt;
@@ -4657,7 +4719,7 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "craft", "Crafts an item in the inventory's grid, or at the nearest crafting table.", late, on_craft);
 	lrg_command_add_param_full(c, "item", string, must, "the item");
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
-	c = craft_control_tool(self, "smelt", "Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out.", late, on_smelt);
+	c = craft_control_tool(self, "smelt", "Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out, with what is left of the ore and the fuel.", late, on_smelt);
 	lrg_command_add_param_full(c, "item", string, must, "what it becomes");
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
 	c = craft_control_tool(self, "drop", "Throws away what is held (the whole stack), to make room.", late, on_drop);

@@ -101,6 +101,7 @@ Where no way leads there, the walk ends as near as it gets and says so. A walk w
 - It does not climb, swim down, or aim ahead of a moving target. =drive= takes a train along its track, but a car straight at the place: it finds no way round a block of houses.
 - =find= looks at most 64 blocks away, and only at what the client has loaded.
 - Fighting with a gun aims at the body and does not lead.
+- =smelt= takes out what lies in the furnace from another time before it puts anything in, and takes the rest of the ore and of the fuel back at the end (0.102). Its time (30 s and 12 s for each piece) runs from when the furnace opens; the way there has 150 s of its own.
 - Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97), other than to hunger: the answer says so, and what to do about it is up to the caller.
 - One controlled player a game. For many players at once there is =make loadtest=.
 

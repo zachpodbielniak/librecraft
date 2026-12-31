@@ -28,7 +28,9 @@
 
 Every machine here is an electrical load: it works a tick only with 90 % of its watts (see [[file:../power/index.org][electricity]]); its window shows the power it got and what it is waiting for. Fluids move through pipes to anything that takes them: tanks (one fluid each; a tank fills empty canisters with 1000 mB of a fluid that has a canister), machines, generators.
 
-- *Fuel into canisters.* Use a refinery, a tank or a fuel pump with an empty canister or a jerry can in the hand (0.97): it is filled. A refinery gives what it has most of, then the next.
+- *Fuel into canisters.* Use a refinery, a tank or a fuel pump with an empty canister or a jerry can in the hand (0.97): it is filled. A refinery's window has a button for each of its products (0.113): the one that is lit is what a canister gets, and /Fill: any/ is what there is most of. It stays set.
+- *A refinery that stands still* says why in its window (0.113). It holds 4000 mB of each product and stops when one of them is full, however empty the others are: "Stopped: full of heavy oil. Take some out." Of heavy crude nearly half becomes heavy oil, so it stops with 888 mB of gasoline made, not yet a canister. Take heavy oil out in canisters, or lay a pipe to a tank for it. A canister held to it says the same. [[file:../../images/m106-refinery.png]]
+- *An empty tank* remembers for five minutes what was in it and takes nothing else through a pipe (0.113): /Empty, kept for sour crude/. A tank between pumpjack and refinery that ran dry for a moment took the refinery's lubricant before, and no crude came through it again. To use a tank for something else, wait, or break it and set it down anew.
 - *Wire.* A pumpjack (3 kW) and a refinery (5 kW) draw 33 A at 240 V together. AC wire carries 30 and melts: lay [[file:../power/wiring.org][industrial cable]], or give each its own generator.
 
 ** Finding oil

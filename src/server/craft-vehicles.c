@@ -1569,6 +1569,21 @@ craft_vehicles_fill_can(
 		fluid = (craft_tank_get_amount(CRAFT_TANK(be)) >= FILL_MB) ? craft_tank_get_fluid(CRAFT_TANK(be)) : NULL;
 	else
 		fluid = craft_refinery_most(be, FILL_MB);
+	if (fluid == NULL && craft_refinery_get_tap(be) != NULL)
+	{
+		const gchar *full = craft_refinery_get_full(be);
+		g_autofree gchar *words = craft_recipe_humanize(craft_refinery_get_tap(be));
+
+		if (full != NULL)
+		{
+			g_autofree gchar *of = g_strdelimit(g_strdup(full), "_", ' ');
+
+			sayf(s, "%s: not a canister of it yet, and the refinery has stopped: it is full of %s. Take some of that out first.", words, of);
+		}
+		else
+			sayf(s, "%s: not a canister of it in there yet. Its window sets what it fills.", words);
+		return TRUE;
+	}
 	if (fluid == NULL)
 	{
 		say(s, tank ? "It is dry: a canister takes a bucket's worth." : "Not a canister of anything in it yet.");

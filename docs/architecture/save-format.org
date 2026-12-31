@@ -88,6 +88,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 55 | 0.95.0 | In a player's file the =armour= entries have =count= and =data=: the [[file:../gameplay/hands.org][off hand]] (slot 4) holds whole stacks of anything. Nothing is converted: an entry without them is one piece. |
 | 56 | 0.96.0 | A body in =bodies.yaml= may say =aboard:= (the lasting id of the camper or train car it lies in) and =at:= (where in it). Nothing is converted. |
 | 57 | 0.97.0 | =lying.yaml= holds what lies on the ground, a line each: =[x, y, z, age, forgotten at, item, count, wear, data, who lost it by dying]= (0: nobody, 1: not known, else a number made of their name), the age in ticks of its five minutes, the other in world time. A player's file may have =fell: [x, y, z, until]=: where what they dropped when they died lies. A body in =bodies.yaml= may say =player: true=: people pick at it slowly. Nothing is converted. |
+| 58 | 0.113.0 | A refinery in =blockdata/= may have =tap=: the product a canister held to it is filled with; without it that is what there is most of. A name it has made nothing of is dropped when it is loaded. Nothing is converted. |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

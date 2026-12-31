@@ -1502,6 +1502,19 @@ upgrade_56_to_57(
 	return TRUE;
 }
 
+/* 57 → 58 (0.113): what a refinery fills canisters with */
+static gboolean
+upgrade_57_to_58(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1625,4 +1638,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_55_to_56, NULL, NULL);
 	craft_world_upgrader_add_step(self, 56, "what lies on the ground: lying.yaml (nothing to convert)",
 	                              upgrade_56_to_57, NULL, NULL);
+	craft_world_upgrader_add_step(self, 57, "what a refinery fills canisters with, in blockdata/ (nothing to convert)",
+	                              upgrade_57_to_58, NULL, NULL);
 }

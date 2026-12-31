@@ -188,7 +188,7 @@ chapters:
         goal: { research: [machining] }
       - id: chemistry
         title: Research chemistry
-        text: "Two canisters of gasoline from your refinery, and four sulfur: its ore lies far down, below height -80, and higher up only in volcanic country."
+        text: "Two canisters of gasoline from your refinery (its window sets what a canister gets), and four sulfur: its ore lies far down, below height -80, and higher up only in volcanic country."
         goal: { research: [chemistry] }
       - id: column
         title: Set up a distillation column

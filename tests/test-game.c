@@ -198,6 +198,89 @@ test_art(
 	g_assert_false(item_rgba[0] == 255 && item_rgba[1] == 255 && item_rgba[2] == 255);
 }
 
+/* a refinery from what one of 0.112 saved, with @tap (nullable) in it */
+static CraftBlockEntity *
+refinery_with(
+	Game        *g,
+	const gchar *tap
+){
+	CraftBlockEntity *be = craft_machine_new_for_block("refinery", g->items, NULL);
+	GVariantDict d;
+	GVariantBuilder b;
+	g_autoptr(GVariant) state = NULL;
+
+	g_assert_nonnull(be);
+	g_variant_dict_init(&d, NULL);
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a{su}"));
+	g_variant_builder_add(&b, "{su}", "heavy_oil", 3000u);
+	g_variant_builder_add(&b, "{su}", "gasoline", 1500u);
+	g_variant_builder_add(&b, "{su}", "diesel", 400u);
+	g_variant_dict_insert_value(&d, "products", g_variant_builder_end(&b));
+	if (tap != NULL)
+		g_variant_dict_insert(&d, "tap", "s", tap);
+	state = g_variant_ref_sink(g_variant_dict_end(&d));
+	craft_block_entity_load(be, state);
+	return be;
+}
+
+/* what a canister held to a refinery gets (0.113): what there is most of, or
+ * what its window was told, which it keeps */
+static void
+test_refinery_tap(
+	Game          *g,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) be = refinery_with(g, NULL);
+	g_autoptr(CraftBlockEntity) again = NULL;
+	g_autoptr(CraftBlockEntity) spoiled = NULL;
+	g_autoptr(GVariant) props = NULL;
+	g_autoptr(GVariant) saved = NULL;
+	const gchar *label = NULL;
+
+	(void)data;
+	g_assert_null(craft_refinery_get_tap(be));
+	g_assert_cmpstr(craft_refinery_most(be, 1000), ==, "heavy_oil");
+	/* gasoline, though there is more of the other */
+	craft_block_entity_action(be, "tap:gasoline", "");
+	g_assert_cmpstr(craft_refinery_most(be, 1000), ==, "gasoline");
+	props = g_variant_ref_sink(craft_block_entity_describe(be));
+	g_assert_true(g_variant_lookup(props, "button:02:tap:gasoline", "&s", &label));
+	g_assert_cmpstr(label, ==, "*Fill: gasoline");
+	g_assert_true(g_variant_lookup(props, "button:03:tap:heavy_oil", "&s", &label));
+	g_assert_cmpstr(label, ==, "Fill: heavy oil");
+	/* a batch more: 3 000 and a thousand of heavy oil fit, one more does not */
+	{
+		g_autoptr(GHashTable) yields = g_hash_table_new(g_direct_hash, g_direct_equal);
+
+		g_hash_table_insert(yields, (gpointer)g_intern_string("heavy_oil"), GUINT_TO_POINTER(1000));
+		g_hash_table_insert(yields, (gpointer)g_intern_string("kerosene"), GUINT_TO_POINTER(4000));
+		g_assert_null(craft_refinery_no_room(be, yields));
+		g_hash_table_insert(yields, (gpointer)g_intern_string("heavy_oil"), GUINT_TO_POINTER(1001));
+		g_assert_cmpstr(craft_refinery_no_room(be, yields), ==, "heavy_oil");
+		g_assert_null(craft_refinery_get_full(be));
+	}
+	/* out of it: nothing else instead */
+	g_assert_cmpuint(craft_refinery_drain(be, craft_refinery_get_tap(be), 1000), ==, 1000);
+	g_assert_null(craft_refinery_most(be, 1000));
+	/* it is kept */
+	saved = g_variant_ref_sink(craft_block_entity_save(be));
+	again = craft_machine_new_for_block("refinery", g->items, NULL);
+	craft_block_entity_load(again, saved);
+	g_assert_cmpstr(craft_refinery_get_tap(again), ==, "gasoline");
+	/* any again; and so with a name it knows nothing of, from a window or a file */
+	craft_block_entity_action(be, "tap:", "");
+	g_assert_cmpstr(craft_refinery_most(be, 1000), ==, "heavy_oil");
+	craft_block_entity_action(be, "tap:diesel", "");
+	craft_block_entity_action(be, "tap:no such thing", "");
+	g_assert_null(craft_refinery_get_tap(be));
+	craft_block_entity_action(be, "nonsense", "");
+	g_assert_null(craft_refinery_get_tap(be));
+	spoiled = refinery_with(g, "%s%s%n");
+	g_assert_null(craft_refinery_get_tap(spoiled));
+	/* and nothing that is no refinery has one */
+	g_assert_null(craft_refinery_get_tap(NULL));
+}
+
 /* facing blocks: which face, the state a placement gets, the lit
  * variant through the facing bits, and the shift craft_blocks_load()
  * insists on */
@@ -1052,6 +1135,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/game/items", Game, NULL, game_setup, test_items, game_teardown);
 	g_test_add("/game/art", Game, NULL, game_setup, test_art, game_teardown);
+	g_test_add("/game/refinery-tap", Game, NULL, game_setup, test_refinery_tap, game_teardown);
 	g_test_add("/game/facing", Game, NULL, game_setup, test_facing, game_teardown);
 	g_test_add("/game/materials", Game, NULL, game_setup, test_materials, game_teardown);
 	g_test_add("/game/inventory-add", Game, NULL, game_setup, test_inventory_add, game_teardown);

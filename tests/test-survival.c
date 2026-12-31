@@ -1183,6 +1183,72 @@ test_oil(
 		g_assert_true(pumping);
 		g_assert_true(refining);
 	}
+	/* (0.113) the tank between the two ran dry, and what the refinery makes does
+	 * not go into it: crude goes on through it, until there is a canister of
+	 * what its window is told to fill */
+	{
+		g_autofree gchar *use = g_strdup_printf("/use %d %d %d", x + 4, y, z);
+		g_autofree gchar *tap = NULL;
+		gboolean heavy;
+
+		/* (the one wire has melted by now, with both machines on it: a generator
+		 * for each) */
+		for (n = 0; n < 2; n++)
+		{
+			gint of = x + ((n == 0) ? 0 : 4);
+			g_autofree gchar *wire = g_strdup_printf("/fill %d %d %d %d %d %d cable", of, y, z - 1, of, y, z - 1);
+			g_autofree gchar *engine = g_strdup_printf("/fill %d %d %d %d %d %d combustion_generator", of, y, z - 2, of, y, z - 2);
+			g_autofree gchar *coal = g_strdup_printf("/put %d %d %d coal 64", of, y, z - 2);
+
+			command(w, wire);
+			command(w, engine);
+			BOT_WAIT(b, bot_block(b, of, y, z - 2) == (gint)ITEM("combustion_generator"));
+			command(w, coal);
+		}
+		command(w, "/give Hero canister 2");
+		BOT_WAIT(b, bot_count(b, ITEM("canister")) == 2);
+		/* (the tank after it takes whichever product came first: another one, then) */
+		{
+			g_autofree gchar *after = g_strdup_printf("/use %d %d %d", x + 5, y, z);
+			g_autofree gchar *takes = NULL;
+
+			command(w, after);
+			BOT_WAIT(b, g_strcmp0(b->container_kind, "tank") == 0);
+			takes = bar_named(b, "bar:");
+			heavy = strstr(takes, "heavy_oil") == NULL;
+			g_test_message("the tank after: %s", takes);
+		}
+		command(w, use);
+		BOT_WAIT(b, g_strcmp0(b->container_kind, "refinery") == 0);
+		tap = bar_named(b, heavy ? "button:03:tap:heavy_oil" : "button:01:tap:diesel");
+		g_assert_nonnull(tap);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CONTAINER_ACTION, "(ss)", heavy ? "tap:heavy_oil" : "tap:diesel", ""));
+		bot_pump(b, 150);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("canister"))));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", x + 4.5, 65.0, z + 3.5, 0.0, 0.0, TRUE));
+		bot_pump(b, 150);
+		for (n = 0; n < 300 && bot_count(b, ITEM(heavy ? "heavy_oil_canister" : "diesel_canister")) == 0; n++)
+		{
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x + 4, y, z));
+			bot_pump(b, 250);
+		}
+		g_assert_cmpuint(bot_count(b, ITEM(heavy ? "heavy_oil_canister" : "diesel_canister")), ==, 1);
+		g_assert_cmpuint(bot_count(b, ITEM("canister")), ==, 1);
+		{
+			g_autofree gchar *crude = g_strdup_printf("/use %d %d %d", x + 3, y, z);
+			g_autofree gchar *held = NULL;
+
+			/* (with a canister in the hand it would be filled there) */
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot_of(b, ITEM("prospector"))));
+			bot_pump(b, 150);
+			command(w, crude);
+			BOT_WAIT(b, g_strcmp0(b->container_kind, "tank") == 0);
+			held = bar_named(b, "bar:");
+			g_test_message("the tank between: %s", held);
+			g_assert_true(strstr(held, "crude") != NULL);
+		}
+	}
 	/* and the pumpjack shows the reservoir it draws from */
 	{
 		g_autofree gchar *use = g_strdup_printf("/use %d %d %d", x, y, z);

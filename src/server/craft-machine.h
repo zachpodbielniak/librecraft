@@ -103,6 +103,22 @@ G_DECLARE_FINAL_TYPE(CraftPumpjack, craft_pumpjack, CRAFT, PUMPJACK, CraftBlockE
 G_DECLARE_FINAL_TYPE(CraftTank, craft_tank, CRAFT, TANK, CraftBlockEntity)
 
 const gchar *
+craft_refinery_no_room(
+	CraftBlockEntity *entity,
+	GHashTable       *yields
+);
+
+const gchar *
+craft_refinery_get_full(
+	CraftBlockEntity *entity
+);
+
+const gchar *
+craft_refinery_get_tap(
+	CraftBlockEntity *entity
+);
+
+const gchar *
 craft_refinery_most(
 	CraftBlockEntity *entity,
 	guint             least

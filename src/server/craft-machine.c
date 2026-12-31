@@ -557,6 +557,7 @@ craft_pumpjack_init(
 #define TANK_CAPACITY (16000)
 #define TANK_PUSHES   (100)
 #define CANISTER_MB   (1000)
+#define TANK_KEPT     (6000)    /* ticks an emptied tank takes nothing but what it held (0.113) */
 
 struct _CraftTank
 {
@@ -565,6 +566,8 @@ struct _CraftTank
 	CraftItemRegistry *items;    /* (owned) */
 	const gchar       *fluid;    /* interned, NULL when empty */
 	guint              amount;
+	const gchar       *was;      /* interned, NULL: what it held before it ran dry just now, */
+	guint              dry;      /* and for how many ticks it has been (0.113) */
 };
 
 static void craft_tank_fluid_init (CraftFluidHandlerInterface *iface);
@@ -599,6 +602,16 @@ craft_tank_get_contents(
 	return tank->fluid != NULL ? tank->amount : 0u;
 }
 
+/* empty: for some minutes it is kept for what was in it */
+static void
+tank_ran_dry(
+	CraftTank *self
+){
+	self->was = self->fluid;
+	self->dry = 0;
+	self->fluid = NULL;
+}
+
 static guint
 tank_fill(
 	CraftFluidHandler *h,
@@ -611,10 +624,15 @@ tank_fill(
 
 	if (self->fluid != NULL && self->fluid != fluid)
 		return 0;
+	/* (0.113) dry for a moment between pumpjack and refinery it took the
+	 * refinery's lubricant, and no crude went through it ever again */
+	if (self->fluid == NULL && self->was != NULL && self->was != fluid)
+		return 0;
 	took = MIN(amount, (guint)TANK_CAPACITY - self->amount);
 	if (took > 0 && !simulate)
 	{
 		self->fluid = fluid;
+		self->was = NULL;
 		self->amount += took;
 		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 	}
@@ -689,7 +707,12 @@ craft_tank_tick(
 	}
 	if (self->amount == 0 && self->fluid != NULL)
 	{
-		self->fluid = NULL;
+		tank_ran_dry(self);
+		changed = TRUE;
+	}
+	else if (self->was != NULL && ++self->dry > TANK_KEPT)
+	{
+		self->was = NULL;
 		changed = TRUE;
 	}
 	if (changed)
@@ -750,7 +773,7 @@ craft_tank_drain(
 	took = MIN(want, self->amount);
 	self->amount -= took;
 	if (self->amount == 0)
-		self->fluid = NULL;
+		tank_ran_dry(self);
 	if (took > 0)
 		craft_block_entity_changed(CRAFT_BLOCK_ENTITY(self));
 	return took;
@@ -803,7 +826,9 @@ craft_tank_describe(
 ){
 	CraftTank *self = CRAFT_TANK(entity);
 
-	add_bar(props, self->fluid != NULL ? self->fluid : "Empty", self->amount, TANK_CAPACITY);
+	g_autofree gchar *empty = (self->was != NULL) ? g_strdup_printf("Empty, kept for %s", self->was) : g_strdup("Empty");
+
+	add_bar(props, self->fluid != NULL ? self->fluid : empty, self->amount, TANK_CAPACITY);
 }
 
 static void
@@ -878,6 +903,8 @@ struct _CraftRefinery
 	const gchar      *crude;      /* interned, NULL when empty */
 	guint             crude_mb;
 	GHashTable       *products;   /* interned product → GUINT mB */
+	const gchar      *full;       /* interned: the product there is no room for any more, it stands still for that; NULL: none (0.113) */
+	const gchar      *tap;        /* interned: what a canister held to it gets, NULL: what there is most of (0.113) */
 	guint             progress;   /* ticks into the batch */
 	guint             running;    /* ticks left showing "running" */
 };
@@ -965,6 +992,34 @@ craft_refinery_fluid_init(
 	iface->fill = refinery_fill;
 }
 
+/**
+ * craft_refinery_no_room: (skip)
+ * @entity: a refinery
+ * @yields: (element-type utf8 guint): what a batch makes, interned product → mB
+ *
+ * The product a batch more would not fit of (0.113): it stands still until
+ * some of that is out.
+ *
+ * Returns: (transfer none) (nullable): its name, %NULL when all of it fits
+ */
+const gchar *
+craft_refinery_no_room(
+	CraftBlockEntity *entity,
+	GHashTable       *yields
+){
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+
+	g_return_val_if_fail(CRAFT_IS_REFINERY(entity), NULL);
+	g_return_val_if_fail(yields != NULL, NULL);
+	g_hash_table_iter_init(&iter, yields);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (GPOINTER_TO_UINT(g_hash_table_lookup(CRAFT_REFINERY(entity)->products, k)) + GPOINTER_TO_UINT(v) > REFINERY_PRODUCT)
+			return k;
+	return NULL;
+}
+
 static void
 craft_refinery_tick(
 	CraftBlockEntity *entity,
@@ -982,11 +1037,10 @@ craft_refinery_tick(
 	if (yields != NULL && self->crude_mb >= craft_refining_table_get_batch(table) &&
 	    machine_powered(&self->power, "refinery"))
 	{
-		gboolean room = TRUE;
+		gboolean room;
 
-		g_hash_table_iter_init(&iter, yields);
-		while (room && g_hash_table_iter_next(&iter, &k, &v))
-			room = GPOINTER_TO_UINT(g_hash_table_lookup(self->products, k)) + GPOINTER_TO_UINT(v) <= REFINERY_PRODUCT;
+		self->full = craft_refinery_no_room(entity, yields);
+		room = self->full == NULL;
 		if (room)
 			self->running = MACHINE_RUN_HOLD;
 		if (room && ++self->progress >= craft_refining_table_get_ticks(table))
@@ -1005,8 +1059,12 @@ craft_refinery_tick(
 		changed = TRUE;
 	}
 
-	else if (self->running > 0)
-		self->running--;
+	else
+	{
+		self->full = NULL;
+		if (self->running > 0)
+			self->running--;
+	}
 
 	/* 2. push every product to the tanks */
 	g_hash_table_iter_init(&iter, self->products);
@@ -1026,6 +1084,23 @@ craft_refinery_tick(
 	}
 	if (changed)
 		craft_block_entity_changed(entity);
+}
+
+/* the product of that name it has made some of already, as its own string;
+ * NULL: none is (a name from a client or a file is not kept as it comes) */
+static const gchar *
+refinery_product(
+	CraftRefinery *self,
+	const gchar   *name
+){
+	GHashTableIter iter;
+	gpointer k;
+
+	g_hash_table_iter_init(&iter, self->products);
+	while (g_hash_table_iter_next(&iter, &k, NULL))
+		if (g_strcmp0(k, name) == 0)
+			return k;
+	return NULL;
 }
 
 static void
@@ -1049,6 +1124,8 @@ craft_refinery_save(
 		if (GPOINTER_TO_UINT(v) > 0)
 			g_variant_builder_add(&b, "{su}", (const gchar *)k, GPOINTER_TO_UINT(v));
 	g_variant_dict_insert_value(state, "products", g_variant_builder_end(&b));
+	if (self->tap != NULL)
+		g_variant_dict_insert(state, "tap", "s", self->tap);
 }
 
 static void
@@ -1080,6 +1157,11 @@ craft_refinery_load(
 			g_hash_table_insert(self->products, (gpointer)g_intern_string(name),
 			                    GUINT_TO_POINTER(MIN(mb, (guint32)REFINERY_PRODUCT)));
 	}
+	{
+		const gchar *tap = NULL;
+
+		self->tap = g_variant_lookup(state, "tap", "&s", &tap) ? refinery_product(self, tap) : NULL;
+	}
 }
 
 static void
@@ -1090,12 +1172,73 @@ craft_refinery_describe(
 	CraftRefinery *self = CRAFT_REFINERY(entity);
 	g_autoptr(GList) keys = g_hash_table_get_keys(self->products);
 	GList *l;
+	guint n = 0;
 
 	machine_power_bar(props, &self->power, "refinery");
 	add_bar(props, self->crude != NULL ? self->crude : "Crude", self->crude_mb, REFINERY_CRUDE);
 	keys = g_list_sort(keys, (GCompareFunc)g_strcmp0);
+	/* (it stood still, and nothing said why) */
+	if (self->full != NULL)
+	{
+		g_autofree gchar *line = g_strdup_printf("text:Stopped: full of %s. Take some out.", self->full);
+
+		g_variant_dict_insert(props, g_strdelimit(line, "_", ' '), "d", 0.0);
+	}
+	/* what a canister held to it gets (0.113): of heavy crude it took eighteen
+	 * cans of other things before there was one of gasoline */
+	if (keys != NULL)
+		g_variant_dict_insert(props, "button:00:tap:", "s", (self->tap == NULL) ? "*Fill: any" : "Fill: any");
 	for (l = keys; l != NULL; l = l->next)
+	{
+		g_autofree gchar *id = g_strdup_printf("button:%02u:tap:%s", ++n, (const gchar *)l->data);
+		g_autofree gchar *label = g_strdup_printf("%sFill: %s", (self->tap == l->data) ? "*" : "", (const gchar *)l->data);
+
 		add_bar(props, l->data, GPOINTER_TO_UINT(g_hash_table_lookup(self->products, l->data)), REFINERY_PRODUCT);
+		g_variant_dict_insert(props, id, "s", g_strdelimit(label, "_", ' '));
+	}
+}
+
+static void
+craft_refinery_action(
+	CraftBlockEntity *entity,
+	const gchar      *id,
+	const gchar      *arg
+){
+	CraftRefinery *self = CRAFT_REFINERY(entity);
+
+	(void)arg;
+	if (!g_str_has_prefix(id, "tap:"))
+		return;
+	self->tap = refinery_product(self, id + 4);
+	craft_block_entity_changed(entity);
+}
+
+/**
+ * craft_refinery_get_full: (skip)
+ * @entity: a refinery, or anything
+ *
+ * Returns: (transfer none) (nullable): the product it has no more room for
+ *   and stands still for, %NULL for none (0.113)
+ */
+const gchar *
+craft_refinery_get_full(
+	CraftBlockEntity *entity
+){
+	return CRAFT_IS_REFINERY(entity) ? CRAFT_REFINERY(entity)->full : NULL;
+}
+
+/**
+ * craft_refinery_get_tap: (skip)
+ * @entity: a refinery, or anything
+ *
+ * Returns: (transfer none) (nullable): the product its canisters are filled
+ *   with, %NULL for whatever there is most of (0.113)
+ */
+const gchar *
+craft_refinery_get_tap(
+	CraftBlockEntity *entity
+){
+	return CRAFT_IS_REFINERY(entity) ? CRAFT_REFINERY(entity)->tap : NULL;
 }
 
 /**
@@ -1119,6 +1262,10 @@ craft_refinery_most(
 
 	if (!CRAFT_IS_REFINERY(entity))
 		return NULL;
+	/* (it was told what: that or nothing) */
+	if (CRAFT_REFINERY(entity)->tap != NULL)
+		return (GPOINTER_TO_UINT(g_hash_table_lookup(CRAFT_REFINERY(entity)->products, CRAFT_REFINERY(entity)->tap)) >= MAX(least, 1u))
+		       ? CRAFT_REFINERY(entity)->tap : NULL;
 	g_hash_table_iter_init(&iter, CRAFT_REFINERY(entity)->products);
 	while (g_hash_table_iter_next(&iter, &k, &v))
 		if (GPOINTER_TO_UINT(v) >= MAX(least, 1u) && GPOINTER_TO_UINT(v) > most)
@@ -1187,6 +1334,7 @@ craft_refinery_class_init(
 	be->save = craft_refinery_save;
 	be->load = craft_refinery_load;
 	be->describe = craft_refinery_describe;
+	be->action = craft_refinery_action;
 }
 
 static void

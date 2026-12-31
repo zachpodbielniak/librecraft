@@ -98,6 +98,10 @@ $ librecraftctl brain lines=4
 | step | four pieces or more are to be smelted under the open sky, it has 160 seconds of fuel, and a second furnace stands there, is in the bag or can be made of eight cobblestone (0.112) | half of ore and coal goes into each, up to sixteen pieces at a time, and it empties one after the other. Not in a cave: two fires foul the air twice as fast |
 | step | a machine wants its generator (0.112) | rather on a side with firm ground under it than hung onto its wire over a hole |
 | step | the machine it wires up stands over the cave it is in (0.112) | climbs out before it goes on with it; and walks back to it when it has strayed, instead of waiting for it where it is |
+| step | a fuel in canisters is wanted, and it has a refinery (0.113) | makes canisters, goes there, sets the refinery's window to that fuel and fills them; when it has stopped for want of room, what it is full of goes out first |
+| step | one of the samples a desk wants cannot be had for the moment (0.113) | looks for the next one instead of roaming |
+| step | its research desk is far below or above it (0.113) | walks to its height, not only to the place on the map |
+| step | trees stand over the desk or machine it wires up (0.113) | digs a place for the generator as in the open: leaves are no roof |
 | loot | hardly a pocket is free (0.112) | throws all of a kind of rubble away in one go but for a stack, and all of what it has no use for |
 | step | it would climb out for the next thing between dusk and dawn, has pickaxe enough left for the way up as well (0.110) and is not hungry (0.109) | stays below and digs copper, tin, iron and coal for the steps to come, and goes up in the morning |
 | find-food | no animal in sight (0.109) | goes on nearly straight, eight degrees to a side at most, and not in a circle |

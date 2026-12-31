@@ -170,8 +170,10 @@ G_BEGIN_DECLS
  * 56. bodies aboard (0.96): one in bodies.yaml may say `aboard:` and `at:`:
  *    nothing to convert
  * 57. what lies on the ground (0.97): lying.yaml: nothing to convert
+ * 58. what a refinery fills canisters with (0.113): `tap` of its block entity:
+ *    nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (57)
+#define CRAFT_WORLD_FORMAT_VERSION (58)
 
 /**
  * CraftWorldUpgradeContext:

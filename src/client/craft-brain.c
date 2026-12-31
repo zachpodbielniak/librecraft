@@ -112,6 +112,10 @@ struct _CraftBrain
 	guint            cot_tries;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
 	guint            wire_side;   /* which side of it is being wired */
+	gint             cans;        /* empty canisters it had when it was last at its refinery (0.113), */
+	guint            can_goes;    /* and goes there without one filled */
+	gchar           *tap;         /* (owned) (nullable): the button it opened its refinery for */
+	gboolean         tapping;
 	guint            wire_climbs; /* goes at getting up to it out of a cave (0.112) */
 	guint            bad_sides;   /* bits: where that did not go */
 	gboolean         stoking;     /* it opened a generator to put coal in */
@@ -762,11 +766,14 @@ on_completed(
 	 * studied then (no second set of samples) */
 	if (ok && b->key != NULL && strcmp(b->key, "stoke") == 0)
 	{
+		const gboolean desks = b->dark;
+
 		b->stoking = TRUE;
 		b->dark = FALSE;
 		rest(b, "stoke", 5 * 60 * G_USEC_PER_SEC);
-		/* (a bench is no desk) */
-		if (b->work_phase == 0)
+		/* (a bench is no desk; and it was the desk's, not the refinery's: it waited
+		 * four minutes for a desk that had nothing to do, 0.113) */
+		if (b->work_phase == 0 && desks)
 			rest(b, "studying", 4 * 60 * G_USEC_PER_SEC);
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
@@ -2134,6 +2141,129 @@ at_the_pump(
 	return goes;
 }
 
+static gboolean
+knows_well(
+	CraftBrain *b
+);
+
+static gboolean
+walks_to(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	gdouble         x,
+	gdouble         z,
+	gdouble         within
+);
+
+static gboolean
+wire_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *what
+);
+
+static void
+waits_by(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gint     *at
+);
+
+/*
+ * at_the_refinery:
+ *
+ * Fuel out of its own refinery (0.113): the canisters for it, the way there,
+ * its window set to the fuel that is wanted, and one after another held to it.
+ * It wandered over the hills for
+ * an hour with the two it had been asked for in its own tanks.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+at_the_refinery(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *item
+){
+	CraftClient *c = b->control->client;
+	JsonObject *o;
+	gint at[3];
+	gint cans = craft_control_count(b->control, "canister");
+	gboolean near;
+
+	if (c->grid_on || resting(b, "refinery") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	near = craft_control_nearest(b->control, "refinery", 32, TRUE, at);
+	if (!near && !knows_well(b))
+		return FALSE;
+	/* (filled ones are gone from the bag: something comes out of it) */
+	if (cans != b->cans)
+		b->can_goes = 0;
+	b->cans = cans;
+	if (cans == 0)
+	{
+		if (!resting(b, "canisters") && obtain(b, rule, "canister", 4))
+			return TRUE;
+		rest(b, "canisters", RESTS);
+		return FALSE;
+	}
+	if (!near)
+	{
+		if (hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) < 600.0 && !resting(b, "to the well") &&
+		    walks_to(b, rule, b->well[0] + 0.5, b->well[2] + 0.5, 6.0))
+			return TRUE;
+		/* (there, and none stands there) */
+		rest(b, "refinery", 3 * RESTS);
+		return FALSE;
+	}
+	/* (it runs dry when its generator does, and that is seen to by the way) */
+	if (++b->can_goes > 40)
+	{
+		b->can_goes = 0;
+		rest(b, "refinery", 5 * 60 * G_USEC_PER_SEC);
+		return FALSE;
+	}
+	if (b->can_goes % 6u == 5u && wire_up(b, rule, "refinery"))
+		return TRUE;
+	if (resting(b, "a can full"))
+	{
+		waits_by(b, rule, at);
+		return TRUE;
+	}
+	/* (what it is to fill them with; the window opens to a hand without one) */
+	if (!resting(b, "tap"))
+	{
+		guint i;
+
+		for (i = 0; i < CRAFT_INVENTORY_PLAYER_SIZE; i++)
+		{
+			const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+			/* (no block either: a pipe is laid against it) */
+			if (def == NULL || def->block != LRG_VOXEL_AIR || g_str_has_suffix(def->name, "canister") || strcmp(def->name, "jerry_can") == 0)
+				continue;
+			rest(b, "tap", 60 * G_USEC_PER_SEC);
+			g_free(b->tap);
+			b->tap = g_strdup_printf("Fill: %.*s", (gint)(strlen(item) - strlen("_canister")), item);
+			g_strdelimit(b->tap, "_", ' ');
+			b->tapping = TRUE;
+			o = with_string("with", def->name);
+			json_object_set_double_member(o, "x", at[0]);
+			json_object_set_double_member(o, "y", at[1]);
+			json_object_set_double_member(o, "z", at[2]);
+			act(b, rule, NULL, "use", o);
+			return TRUE;
+		}
+	}
+	rest(b, "a can full", 8 * G_USEC_PER_SEC);
+	o = with_string("with", "canister");
+	json_object_set_double_member(o, "x", at[0]);
+	json_object_set_double_member(o, "y", at[1]);
+	json_object_set_double_member(o, "z", at[2]);
+	act(b, rule, NULL, "use", o);
+	return TRUE;
+}
+
 /*
  * quench:
  *
@@ -2466,7 +2596,7 @@ obtain(
 		}
 	}
 	/* fuel: out of an old pump, when one is about and something to put it in */
-	if (g_str_has_suffix(item, "_canister") && at_the_pump(b, rule))
+	if (g_str_has_suffix(item, "_canister") && (at_the_pump(b, rule) || at_the_refinery(b, rule, item)))
 		return TRUE;
 	/* water: out of a lake or a river into an empty bottle */
 	/* (one is enough where it is to be boiled first) */
@@ -3802,8 +3932,12 @@ wire_up(
 		for (i = 1; i < 16 && thick < 3; i++)
 		{
 			guint16 over = lrg_voxel_world_get_voxel(c->world, at[0], at[1] + i, at[2]);
+			const gchar *name = lrg_voxel_block_registry_get_name(c->registry, over);
 
-			if (!lrg_voxel_block_registry_is_collidable(c->registry, over))
+			/* (nor is a tree a house: under one, on a slope, it found no place for
+			 * the desk's generator, for an hour, 0.113) */
+			if (!lrg_voxel_block_registry_is_collidable(c->registry, over) ||
+			    (name != NULL && (strstr(name, "leaves") != NULL || g_str_has_suffix(name, "_log"))))
 			{
 				/* (one ceiling above another is a house of several floors) */
 				thick = 0;
@@ -4832,6 +4966,7 @@ study(
 	CraftClient *c = b->control->client;
 	const CraftResearchNode *n = to_study(c, title);
 	gboolean fed;
+	gboolean lacks = FALSE;
 	gdouble away = 0.0;
 	gint cell[3];
 	guint i;
@@ -4868,7 +5003,10 @@ study(
 			{
 				JsonObject *o = json_object_new();
 
+				/* (with its height: it stood over a desk forty blocks down, and was
+				 * there, and there again, for a quarter of an hour, 0.113) */
 				json_object_set_double_member(o, "x", b->desk[0]);
+				json_object_set_double_member(o, "y", b->desk[1]);
 				json_object_set_double_member(o, "z", b->desk[2]);
 				json_object_set_double_member(o, "within", 4.0);
 				json_object_set_double_member(o, "seconds", 180.0);
@@ -4913,16 +5051,23 @@ study(
 		guint held = sample_held(c, &n->samples[i], &name);
 		guint in = (fed && i < G_N_ELEMENTS(b->fed)) ? MIN(b->fed[i], n->samples[i].count) : 0;
 
-		if (held + in < n->samples[i].count)
-			return obtain(b, rule, (n->samples[i].any != NULL) ? sample_tag(c, &n->samples[i]) : name,
-			              n->samples[i].count - in - (n->samples[i].any != NULL ? held : 0));
+		if (held + in >= n->samples[i].count)
+			continue;
+		lacks = TRUE;
+		if (obtain(b, rule, (n->samples[i].any != NULL) ? sample_tag(c, &n->samples[i]) : name,
+		           n->samples[i].count - in - (n->samples[i].any != NULL ? held : 0)))
+			return TRUE;
 	}
+	/* (nothing to be done about the one: about the next, 0.113) */
+	if (lacks)
+		return FALSE;
 	/* (the rest goes to where the first part is) */
 	if (fed && away > 28.0)
 	{
 		JsonObject *o = json_object_new();
 
 		json_object_set_double_member(o, "x", b->fed_desk[0]);
+		json_object_set_double_member(o, "y", b->fed_desk[1]);
 		json_object_set_double_member(o, "z", b->fed_desk[2]);
 		json_object_set_double_member(o, "within", 4.0);
 		json_object_set_double_member(o, "seconds", 180.0);
@@ -7214,6 +7359,33 @@ craft_brain_frame(
 			return;
 		b->study = -1;
 	}
+	/* and a refinery told what to fill (0.113) */
+	if (b->tapping && s.window && g_strcmp0(c->container_kind, "refinery") == 0)
+	{
+		static const gchar *const stopped = "text:Stopped: full of ";
+		g_autofree gchar *of = NULL;
+		GVariantIter iter;
+		const gchar *line;
+
+		/* (it stands still for want of room: that goes out first) */
+		b->tapping = FALSE;
+		if (c->container_props != NULL)
+		{
+			g_variant_iter_init(&iter, c->container_props);
+			while (g_variant_iter_next(&iter, "{&sv}", &line, NULL))
+				if (g_str_has_prefix(line, stopped) && strchr(line + strlen(stopped), '.') != NULL)
+				{
+					g_free(of);
+					of = g_strndup(line + strlen(stopped), (gsize)(strchr(line + strlen(stopped), '.') - line) - strlen(stopped));
+				}
+		}
+		{
+			g_autofree gchar *first = (of != NULL) ? g_strdup_printf("Fill: %s", of) : NULL;
+
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", with_string("text", (first != NULL) ? first : b->tap));
+		}
+		return;
+	}
 	/* a searched box is emptied before its window is shut */
 	if (b->looting && s.window && c->container_kind != NULL)
 	{
@@ -7767,6 +7939,7 @@ craft_brain_free(
 	g_free(b->doing);
 	g_free(b->kiln_item);
 	g_free(b->fire_item);
+	g_free(b->tap);
 	g_array_unref(b->trail);
 	g_array_unref(b->grounds);
 	g_hash_table_unref(b->wrong);

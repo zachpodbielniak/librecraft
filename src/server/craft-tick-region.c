@@ -975,6 +975,17 @@ look_seated(
 	}
 }
 
+/* one packet for everybody who sees the same thing (0.110): a packet does not
+ * change once it is made, and a connection takes a reference of its own.  With
+ * fifty players about, making one for each viewer was a third of the tick */
+static void
+send_shared(
+	CraftSession *viewer,
+	CraftPacket  *packet
+){
+	craft_session_send(viewer, craft_packet_ref(packet));
+}
+
 /*
  * update_players:
  *
@@ -987,9 +998,12 @@ update_players(
 	CraftTickRegion *region
 ){
 	gdouble range = (gdouble)(self->view_h * CRAFT_CHUNK_SIZE);
+	/* where each of them went, made when the first one sees it */
+	g_autoptr(GPtrArray) moves = g_ptr_array_new_with_free_func((GDestroyNotify)craft_packet_unref);
 	guint i;
 	guint j;
 
+	g_ptr_array_set_size(moves, (gint)region->sessions->len);
 	/* (0.95) what everybody holds, for those who see them */
 	for (i = 0; i < region->sessions->len; i++)
 	{
@@ -1038,9 +1052,11 @@ update_players(
 			}
 			else if (other->moved)
 			{
-				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_PLAYER_MOVE, "(udddddbd)", other->id,
-				                                             other->pos[0], other->pos[1], other->pos[2],
-				                                             other->yaw, other->pitch, other->sits, other->seat_yaw));
+				if (g_ptr_array_index(moves, j) == NULL)
+					g_ptr_array_index(moves, j) = craft_packet_new_printf(CRAFT_PACKET_PLAYER_MOVE, "(udddddbd)", other->id,
+					                                                      other->pos[0], other->pos[1], other->pos[2],
+					                                                      other->yaw, other->pitch, other->sits, other->seat_yaw);
+				send_shared(viewer, g_ptr_array_index(moves, j));
 			}
 			if (other->held_changed || (fresh && (other->held_told[0] != CRAFT_ITEM_NONE || other->held_told[1] != CRAFT_ITEM_NONE)))
 				craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_HELD, "(uqq)", other->id, other->held_told[0],
@@ -2039,9 +2055,14 @@ update_entities(
 	gdouble range = (gdouble)(self->view_h * CRAFT_CHUNK_SIZE);
 	g_autoptr(GHashTable) moved = g_hash_table_new(g_direct_hash, g_direct_equal);
 	g_autoptr(GHashTable) redescribed = g_hash_table_new(g_direct_hash, g_direct_equal);
+	/* where each of them went, and what became of it, made when the first one sees it */
+	g_autoptr(GPtrArray) moves = g_ptr_array_new_with_free_func((GDestroyNotify)craft_packet_unref);
+	g_autoptr(GPtrArray) words = g_ptr_array_new_with_free_func((GDestroyNotify)craft_packet_unref);
 	guint i;
 	guint j;
 
+	g_ptr_array_set_size(moves, (gint)region->entities->len);
+	g_ptr_array_set_size(words, (gint)region->entities->len);
 	for (i = 0; i < region->entities->len; i++)
 	{
 		CraftEntity *e = g_ptr_array_index(region->entities, i);
@@ -2081,12 +2102,20 @@ update_entities(
 			else
 			{
 				if (g_hash_table_contains(moved, e))
-					craft_session_send(viewer, craft_packet_new_printf(CRAFT_PACKET_ENTITY_MOVE, "(udddd)", eid, p[0], p[1],
-					                                                   p[2], craft_entity_get_yaw(e)));
+				{
+					if (g_ptr_array_index(moves, j) == NULL)
+						g_ptr_array_index(moves, j) = craft_packet_new_printf(CRAFT_PACKET_ENTITY_MOVE, "(udddd)", eid, p[0], p[1],
+						                                                      p[2], craft_entity_get_yaw(e));
+					send_shared(viewer, g_ptr_array_index(moves, j));
+				}
 				/* its data changed (0.33): a trailer hitched, lights switched */
 				if (g_hash_table_contains(redescribed, e))
-					craft_session_send(viewer, craft_packet_new(CRAFT_PACKET_ENTITY_DATA,
-					                   g_variant_new("(u@a{sv})", eid, craft_entity_describe(e))));
+				{
+					if (g_ptr_array_index(words, j) == NULL)
+						g_ptr_array_index(words, j) = craft_packet_new(CRAFT_PACKET_ENTITY_DATA,
+						                                               g_variant_new("(u@a{sv})", eid, craft_entity_describe(e)));
+					send_shared(viewer, g_ptr_array_index(words, j));
+				}
 			}
 		}
 		g_hash_table_iter_init(&iter, viewer->visible_entities);

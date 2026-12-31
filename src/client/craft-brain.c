@@ -38,6 +38,9 @@
 #define ENGINE_WAY   (200.0)                 /* as far as it goes back for a generator */
 #define HURT         (10.0)                  /* this badly hurt, it eats up to where one heals */
 #define FLEES_AT     (8.0)                   /* this badly hurt, it leaves a fight (0.106) */
+#define BLEEDING     (6.0)                   /* this badly hurt it does nothing but heal, */
+#define MENDED       (15.0)                  /* ... up to here */
+#define FETCH_LEGS   (14)                    /* legs towards what it lost, and then it may lie there */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
@@ -174,6 +177,9 @@ struct _CraftBrain
 	guint            deaths;
 	gboolean         buried;      /* no way leads to what it lost: it is dug for */
 	guint            fetch_kit;   /* goes at a pickaxe for that */
+	guint            fetch_side;  /* it could not be dug for from here: from which side next, 0: from where it is (0.110) */
+	gboolean         fetch_there; /* it has gone over to that side */
+	gboolean         mends;       /* badly hurt and well fed: it walls itself in until that has healed (0.110) */
 	gdouble          health_seen; /* as of the last frame (0.98) */
 	gint64           bitten;      /* until when what is about counts as having got at it */
 	GArray          *grounds;     /* (owned) (element-type gdouble) pairs: where it saw animals */
@@ -281,6 +287,27 @@ foes_close(
 			}
 	}
 	return n;
+}
+
+/**
+ * craft_brain_mends:
+ * @already: whether it is at it
+ * @health: how much is left of twenty
+ * @food: the same of its food
+ *
+ * Whether it does nothing but heal (0.110): begun when next to dead, and gone
+ * on with until it can take a fight again.  Under eighteen of food nothing
+ * heals, so then it eats, or looks for something to.
+ *
+ * Returns: whether it walls itself in and waits
+ */
+gboolean
+craft_brain_mends(
+	gboolean already,
+	gdouble  health,
+	gdouble  food
+){
+	return food >= 18.0 && health > 0.0 && health <= (already ? MENDED : BLEEDING);
 }
 
 /**
@@ -785,6 +812,15 @@ on_completed(
 			else if (strcmp(b->key, "wire up") == 0)
 				/* (another side of it, at once) */
 				b->bad_sides |= 1u << b->wire_side;
+			/* (a pond over it: from the other sides, and then it may lie there.  It
+			 * began at the same shore every time, and walked 250 blocks to the
+			 * guide's marker and back in between, five times, 0.109) */
+			else if (strcmp(b->key, "fetch") == 0 && b->buried && (strstr(why, "is in the way") != NULL || strstr(why, "cannot be dug") != NULL))
+			{
+				b->fetch_there = FALSE;
+				if (++b->fetch_side > 4)
+					b->fetches = FETCH_LEGS;
+			}
 			else
 			{
 				b->mine_failed = 0;
@@ -2154,6 +2190,13 @@ to_the_seep(
 	}
 	if (away < 6.0)
 		return FALSE;
+	/* (out of the mine first, as walks_to() has it: "no way there" from forty
+	 * blocks down, and it dug about there for half an hour, 0.109) */
+	if ((craft_brain_deep_down(c) || under_ground(c)) && !resting(b, "surface"))
+	{
+		climb(b, rule, "surface");
+		return TRUE;
+	}
 	b->seep[0] = x;
 	b->seep[1] = z;
 	b->seep_away = away;
@@ -2887,7 +2930,6 @@ under_ground(
 /* ── the night, and what was lost ────────────────────────────────────── */
 
 /* legs it walks towards what it lost before it lets it be */
-#define FETCH_LEGS (14)
 /* a hole is no deeper than this, and nobody sits in one longer (an ordinary
  * night takes nine minutes; where the sun stands still it would starve) */
 #define HOLE_DEPTH (5)
@@ -4884,6 +4926,9 @@ forget_place(
 	b->bitten = 0;
 	b->buried = FALSE;
 	b->fetch_kit = 0;
+	b->fetch_side = 0;
+	b->fetch_there = FALSE;
+	b->mends = FALSE;
 	b->fetches = 0;
 	b->deaths = 0;
 	/* (creatures there have the same numbers) */
@@ -5020,7 +5065,11 @@ stays_below(
 	gboolean busy;
 
 	if (rule != CRAFT_BRAIN_RULE_STEP || b->works_on || c->mode != CRAFT_GAME_MODE_SURVIVAL || c->grid_on || t < 13000u || t >= 22500u ||
-	    craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD || !under_way(c) || pickaxe_left(c) < SPENT ||
+	    craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD || !under_way(c) ||
+	    /* (what the way up takes is not dug away for a pastime: with its last
+	     * pickaxe gone sixty blocks down it scratched itself out by hand, for
+	     * eleven minutes, 0.109) */
+	    pickaxe_left(c) < way_up(b) ||
 	    (c->food <= HUNGRY_BELOW && larder(c) == 0))
 		return FALSE;
 	/* (what it looks for may itself lead to a climb: not round in a circle) */
@@ -6724,6 +6773,12 @@ craft_brain_frame(
 		s.night = dark && !starves && afoot && (b->hid ? !craft_brain_deep_down(c) : !under_way(c)) && !out_to_fight && !resting(b, "night") &&
 		          craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD &&
 		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
+		/* (0.110) next to dead, with a full stomach: nothing else until that has
+		 * healed.  It went on its way with two of health, and the next zombie had it */
+		b->mends = afoot && !s.dead && craft_brain_mends(b->mends, c->health, c->food);
+		if (b->mends && !resting(b, "night") && (b->hid || b->hole != G_MININT || !under_roof(c)) && craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD)
+			s.night = TRUE;
+		dark |= b->mends;
 		if (!dark)
 			b->hole = b->hid ? b->hole : G_MININT;
 		if (too_long && b->hid)
@@ -6979,6 +7034,9 @@ craft_brain_frame(
 		b->died_at = g_get_monotonic_time();
 		b->buried = FALSE;
 		b->fetch_kit = 0;
+		b->fetch_side = 0;
+		b->fetch_there = FALSE;
+		b->mends = FALSE;
 		b->bitten = 0;
 		/* (what it rested from belongs to its last life) */
 		g_hash_table_remove(b->rests, "fetch");
@@ -6991,7 +7049,7 @@ craft_brain_frame(
 		break;
 	case CRAFT_BRAIN_RULE_NIGHT:
 		/* a bed first: the night is over in a moment */
-		if (!b->hid && !resting(b, "bed") && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 22500u)
+		if (!b->hid && !(b->mends && under_way(c)) && !resting(b, "bed") && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 22500u)
 		{
 			const gchar *bed = bed_near(b, 5);
 
@@ -7017,7 +7075,7 @@ craft_brain_frame(
 		 * next in the bag; it sat through three nights of three) */
 		/* (nor while the desk beside it is at work: the way down went through it,
 		 * 0.103) */
-		if (craft_brain_shut_in(c) && b->hid && !resting(b, "studying") && (pickaxe_left(c) >= 3 * SPENT || spare_pickaxe(b)) && (c->food > STARVING || larder(c) > 0) &&
+		if (craft_brain_shut_in(c) && b->hid && !b->mends && !resting(b, "studying") && (pickaxe_left(c) >= 3 * SPENT || spare_pickaxe(b)) && (c->food > STARVING || larder(c) > 0) &&
 		    !resting(b, "night shift"))
 		{
 			rest(b, "night shift", RESTS);
@@ -7076,6 +7134,48 @@ craft_brain_frame(
 				rest(b, "fetch", RESTS);
 			}
 			break;
+		}
+		/* (over to another side of it first, far enough for a stair down) */
+		if (b->buried && d < 40.0 && b->fetch_side > 0 && !b->fetch_there)
+		{
+			const gint *to = beside[(b->fetch_side - 1) & 3u];
+
+			b->fetch_there = TRUE;
+			o = json_object_new();
+			json_object_set_double_member(o, "x", floor(lost[0]) + to[0] * 30);
+			json_object_set_double_member(o, "z", floor(lost[2]) + to[1] * 30);
+			json_object_set_double_member(o, "within", 3.0);
+			json_object_set_double_member(o, "seconds", 40.0);
+			json_object_set_boolean_member(o, "dig", FALSE);
+			act(b, CRAFT_BRAIN_RULE_FETCH, NULL, "walk", o);
+			break;
+		}
+		/* from over there a stair straight to it: a walk would go back to where it
+		 * is right over it, and that is the pond.  What is dug for is the ground
+		 * it lies on */
+		if (b->buried && d >= 4.0 && d < 40.0 && b->fetch_side > 0)
+		{
+			gint y = (gint)floor(lost[1] + 0.05) - 1;
+			gint k;
+
+			for (k = 0; k < 4 && !blocked(c, (gint)floor(lost[0]), y - k, (gint)floor(lost[2])); k++)
+				;
+			if (k < 4)
+			{
+				const CraftItemDef *with = tool_for(c, "stone");
+
+				b->fetches++;
+				o = json_object_new();
+				json_object_set_double_member(o, "x", floor(lost[0]));
+				json_object_set_double_member(o, "y", y - k);
+				json_object_set_double_member(o, "z", floor(lost[2]));
+				json_object_set_boolean_member(o, "straight", TRUE);
+				json_object_set_double_member(o, "seconds", 150.0);
+				if (with != NULL)
+					json_object_set_string_member(o, "with", with->name);
+				act(b, CRAFT_BRAIN_RULE_FETCH, "fetch", "dig", o);
+				break;
+			}
 		}
 		o = json_object_new();
 		b->fetches++;

@@ -1957,7 +1957,15 @@ step_dig(
 			return CRAFT_JOB_FAILED;
 		}
 		craft_control_walk_to(&job->walk, job->cell[0] + 0.5, job->cell[1], job->cell[2] + 0.5, 1.0);
-		job->phase = 1;
+		/* (from the shore under a pond: a walk ends right over it, in the water) */
+		if (job->straight && !in_arm(c, job->cell))
+		{
+			job->phase = 5;
+			job->number[2] = 0.0;
+			job->stepping = 0.0;
+		}
+		else
+			job->phase = 1;
 		job->tries = 0;
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
@@ -3898,6 +3906,7 @@ on_dig(
 	job->what = g_strdup(what);
 	job->count = (guint)CLAMP(lrg_command_call_get_int(call, "count", 1), 1, 256);
 	job->vein = lrg_command_call_get_boolean(call, "vein", FALSE);
+	job->straight = !job->any && lrg_command_call_get_boolean(call, "straight", FALSE);
 	with_item(job, call);
 }
 
@@ -4938,6 +4947,7 @@ craft_control_add_acts(
 	CELL(c);
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "how many (1)");
 	lrg_command_add_param_full(c, "vein", LRG_COMMAND_PARAM_BOOLEAN, may, "with `block`: and the rest of the vein the last one was in, up to 16");
+	lrg_command_add_param_full(c, "straight", LRG_COMMAND_PARAM_BOOLEAN, may, "with x, y, z: a stair to it from where you stand, instead of walking over to it first (under a pond, say)");
 	lrg_command_add_param_full(c, "seconds", number, may, "give up after (120)");
 	WITH(c);
 	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.", late, on_surface);

@@ -24,6 +24,7 @@ typedef struct
 	gdouble       spawn[3];
 	GHashTable   *chunks;   /* chunk key → LrgVoxelChunk */
 	GPtrArray    *chat;     /* received chat lines */
+	GPtrArray    *moves;      /* (element-type CraftPacket): the packets others moved by, as they came */
 	GHashTable   *players;  /* other player ids seen */
 	guint         block_changes;
 	gint          last_change[4];
@@ -110,6 +111,7 @@ bot_new(
 	b->conn = conn;
 	b->chunks = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, g_object_unref);
 	b->chat = g_ptr_array_new_with_free_func(g_free);
+	b->moves = g_ptr_array_new_with_free_func((GDestroyNotify)craft_packet_unref);
 	b->players = g_hash_table_new(g_direct_hash, g_direct_equal);
 	return b;
 }
@@ -123,6 +125,7 @@ bot_free(
 	g_object_unref(b->conn);
 	g_hash_table_unref(b->chunks);
 	g_ptr_array_unref(b->chat);
+	g_ptr_array_unref(b->moves);
 	g_hash_table_unref(b->players);
 	g_free(b->mode);
 	g_clear_object(&b->keys);
@@ -276,6 +279,9 @@ bot_pump(
 				g_hash_table_add(b->players, GUINT_TO_POINTER(id));
 				break;
 			}
+		case CRAFT_PACKET_PLAYER_MOVE:
+			g_ptr_array_add(b->moves, craft_packet_ref(p));
+			break;
 		case CRAFT_PACKET_PLAYER_REMOVE:
 			{
 				guint id;
@@ -445,6 +451,57 @@ test_play(void)
 	bot_free(bob);
 	WAIT_FOR(alice, chat_contains(alice, "Bob left"));
 	WAIT_FOR(alice, !g_hash_table_contains(alice->players, GUINT_TO_POINTER(2)));
+	bot_free(alice);
+	craft_server_stop(server, "test over");
+	rm_rf(dir);
+}
+
+/*
+ * Where somebody went is one packet for all who see it (0.110): with one made
+ * for each of them, half of a busy tick went into that.  A local connection
+ * hands over what the server sent, so the two must be the very same.
+ */
+static void
+test_shared_moves(void)
+{
+	g_autofree gchar *dir = make_world_dir();
+	g_autoptr(CraftConfig) config = test_config("flat");
+	g_autoptr(CraftServer) server = craft_server_new(config, dir);
+	g_autoptr(GError) error = NULL;
+	Bot *alice;
+	Bot *bob;
+	Bot *carol;
+	gboolean same = FALSE;
+	guint i;
+	guint k;
+
+	g_assert_true(craft_server_start(server, FALSE, &error));
+	g_assert_no_error(error);
+	alice = join_local(server, "Alice");
+	WAIT_FOR(alice, alice->id != 0);
+	bob = join_local(server, "Bob");
+	carol = join_local(server, "Carol");
+	WAIT_FOR(bob, g_hash_table_contains(bob->players, GUINT_TO_POINTER(alice->id)));
+	WAIT_FOR(carol, g_hash_table_contains(carol->players, GUINT_TO_POINTER(alice->id)));
+	/* (a few steps: each of them sees at least one) */
+	for (i = 0; i < 200 && !same; i++)
+	{
+		guint n;
+
+		craft_connection_send(alice->conn, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", alice->spawn[0] + 0.02 * (i % 20),
+		                                                           alice->spawn[1], alice->spawn[2], (gdouble)(i % 90), 0.0, TRUE));
+		bot_pump(alice, 5);
+		bot_pump(bob, 25);
+		bot_pump(carol, 25);
+		for (k = 0; k < bob->moves->len && !same; k++)
+			for (n = 0; n < carol->moves->len; n++)
+				same |= g_ptr_array_index(bob->moves, k) == g_ptr_array_index(carol->moves, n);
+	}
+	g_assert_cmpuint(bob->moves->len, >, 0);
+	g_assert_cmpuint(carol->moves->len, >, 0);
+	g_assert_true(same);
+	bot_free(carol);
+	bot_free(bob);
 	bot_free(alice);
 	craft_server_stop(server, "test over");
 	rm_rf(dir);
@@ -1657,6 +1714,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/server/generator", test_generator);
 	g_test_add_func("/server/play", test_play);
+	g_test_add_func("/server/shared-moves", test_shared_moves);
 	g_test_add_func("/server/pause", test_pause);
 	g_test_add_func("/server/daylight-cycle", test_daylight_cycle);
 	g_test_add_func("/server/view-distance", test_view_distance);

@@ -90,6 +90,7 @@ struct _CraftJob
 	guint           tries;
 	gboolean        tooled;    /* it had a pickaxe when it began */
 	gboolean        closer;    /* has to be walked up to, near as it is */
+	gboolean        straight;  /* a stair to it from where one stands, not over to it first (0.110) */
 	gboolean        gathers;   /* the fight is over: what the dead left is picked up */
 	gdouble         hunger;    /* the health lost to an empty stomach since it began */
 	guint           sides;     /* how many of its four sides were gone to for a view of it */

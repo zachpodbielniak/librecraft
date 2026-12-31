@@ -73,7 +73,7 @@ Crafts an item in the inventory's grid, or at the nearest crafting table.
 
 * dig
 #+begin_example
-dig [x] [y] [z] [block] [count] [seconds] [with]
+dig [x] [y] [z] [block] [count] [vein] [straight] [seconds] [with]
 #+end_example
 Walks to a block, breaks it with what is held and picks up what falls; with `block` and `count` one after another.
 
@@ -84,6 +84,8 @@ Walks to a block, breaks it with what is held and picks up what falls; with `blo
 | =z= | number | its z |
 | =block= | string | or the nearest block with this name (* for anything) |
 | =count= | int | how many (1) |
+| =vein= | boolean | with `block`: and the rest of the vein the last one was in, up to 16 |
+| =straight= | boolean | with x, y, z: a stair to it from where you stand, instead of walking over to it first (under a pond, say) |
 | =seconds= | number | give up after (120) |
 | =with= | string | the item to do it with, taken into the hand first |
 
@@ -114,14 +116,15 @@ Throws away what is held (the whole stack), to make room.
 
 * fight
 #+begin_example
-fight entity [seconds] [with]
+fight entity [seconds] [until_health] [with]
 #+end_example
-Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead, and picks up what it leaves nearby. One within six blocks that no way leads to is waited for, facing it, for up to six seconds (0.98).
+Goes after a creature and hits it, or shoots it with the gun in hand, until it is dead, and picks up what it leaves nearby.
 
 | Argument | Type | Meaning |
 |----------+------+---------|
 | =entity= | string | an id from state, or the nearest of this kind, vehicle or lying item |
 | =seconds= | number | give up after (60) |
+| =until_health= | number | leave the fight with this much health or less (0: to the end) |
 | =with= | string | the item to do it with, taken into the hand first |
 
 * find
@@ -267,14 +270,15 @@ Whether the world is drawn. on=false: only windows, words and the pictures asked
 
 * smelt
 #+begin_example
-smelt item [count]
+smelt item [count] [do]
 #+end_example
-Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out.
+Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out, with what is left of the ore and the fuel.
 
 | Argument | Type | Meaning |
 |----------+------+---------|
 | =item= | string | what it becomes |
 | =count= | int | at least this many (1) |
+| =do= | string | leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each) |
 
 * state
 #+begin_example
@@ -305,13 +309,14 @@ Puts a stack into a part of the grid inventory (zombie and haul modes): the secu
 
 * surface
 #+begin_example
-surface [rise]
+surface [rise] [seconds]
 #+end_example
-Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three. Under a river, sand or gravel it digs aside first, to where nothing falls or flows down the shaft (0.99).
+Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.
 
 | Argument | Type | Meaning |
 |----------+------+---------|
 | =rise= | number | and at least so many blocks higher: out of a canyon with walls all round |
+| =seconds= | number | give up after (240) |
 
 * type
 #+begin_example

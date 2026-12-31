@@ -113,6 +113,22 @@ test_decide(void)
 	g_assert_cmpstr(craft_brain_rule_to_string(CRAFT_BRAIN_RULE_ROAM), ==, "roam");
 }
 
+/* next to dead it heals before anything else, and not only for a moment */
+static void
+test_mends(void)
+{
+	g_assert_true(craft_brain_mends(FALSE, 2.0, 20.0));
+	g_assert_true(craft_brain_mends(FALSE, 6.0, 18.0));
+	/* (that is no reason to stop yet, but one to go on healing) */
+	g_assert_false(craft_brain_mends(FALSE, 9.0, 20.0));
+	g_assert_true(craft_brain_mends(TRUE, 9.0, 20.0));
+	g_assert_false(craft_brain_mends(TRUE, 16.0, 20.0));
+	/* (hungry nothing heals: it would sit there for good) */
+	g_assert_false(craft_brain_mends(FALSE, 2.0, 17.0));
+	g_assert_false(craft_brain_mends(TRUE, 9.0, 17.0));
+	g_assert_false(craft_brain_mends(TRUE, 0.0, 20.0));
+}
+
 /* what goes into the research desk next, whatever lies in it already */
 static void
 test_samples(void)
@@ -834,6 +850,7 @@ main(
 	g_test_add_func("/client/control/decide", test_decide);
 	g_test_add_func("/client/control/words", test_words);
 	g_test_add_func("/client/control/samples", test_samples);
+	g_test_add_func("/client/control/mends", test_mends);
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);
 	g_test_add_func("/client/control/tools", test_tools);

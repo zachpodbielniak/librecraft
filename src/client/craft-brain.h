@@ -127,6 +127,13 @@ typedef struct
 	gboolean       game;
 } CraftBrainSense;
 
+gboolean
+craft_brain_mends(
+	gboolean already,
+	gdouble  health,
+	gdouble  food
+);
+
 CraftBrainRule
 craft_brain_decide(
 	const CraftBrainSense *sense

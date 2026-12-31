@@ -193,8 +193,20 @@ chapters:
         goal: { research: [chemistry] }
       - id: column
         title: Set up a distillation column
-        text: "With trays stacked on it, it gets more out of crude than the refinery, and natural gas at the top. A cracker turns heavy oil into ethylene, and a chemical plant makes plastic and, with sulfur, rubber of that."
+        text: "With trays stacked on it, it gets more out of crude than the refinery, and natural gas at the top. The residue leaves its base as bitumen."
         goal: { place: [distillation_column] }
+      # (0.117) the robot wants rubber, and nothing said that two machines more
+      # stand between the oil and that
+      - id: cracker
+        title: Crack heavy oil
+        text: "Pipe heavy oil or diesel from the refinery into a cracker: it makes ethylene. It takes 15 kW: two combustion generators, joined by industrial cable, as AC wire would melt."
+        back: { refinery: rubber, count: 3 }
+        goal: { run: [cracker] }
+      - id: rubber
+        title: Make rubber
+        text: "Pipe the ethylene on into a chemical plant, 10 kW, and put sulfur in it: two rubber for each. Without sulfur it makes plastic; take that out first, or no rubber follows."
+        back: { refinery: rubber, count: 3 }
+        goal: { have: [rubber], count: 3 }
       - id: robotics
         title: Research robotics
         text: "Eight circuit boards and four electric motors. A robot digs, builds and carries while you do something else."
@@ -204,8 +216,9 @@ chapters:
         text: "A computer, four servo motors, two battery cells, a radio, and a chassis of steel and rubber. Set it down and press {use} on it: a pickaxe into the slot marked tool, a chest behind it, and Quarry does the rest."
         goal: { have: [worker_robot] }
       - id: network
-        title: Join workstation and computer
-        text: "Network cable from one to the other. If this server has AI switched on, type ai info on the computer, then ai and a question: your own racks answer it."
+        title: Lay a network cable
+        text: "From the workstation to the computer: two plastic round a copper ingot, and the chemical plant makes plastic when no sulfur is in it. Is AI switched on here? Then type ai info on the computer, and ai with a question."
+        back: { refinery: plastic, count: 2 }
         goal: { place: [network_cable] }
       - id: heavy-industry
         title: Research heavy industry

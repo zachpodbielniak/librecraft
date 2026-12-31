@@ -232,6 +232,51 @@ test_cracker(
 	g_assert_cmpuint(craft_plant_get_amount(CRAFT_PLANT(ck), "heavy_oil"), ==, 900);
 }
 
+/* what a machine's window says it waits for, and what it is called (0.117) */
+static gboolean
+says(
+	CraftBlockEntity *be,
+	const gchar      *what
+){
+	g_autoptr(GVariant) props = g_variant_ref_sink(craft_block_entity_describe(be));
+	g_autofree gchar *text = g_variant_print(props, FALSE);
+
+	return strstr(text, what) != NULL;
+}
+
+static void
+test_windows(
+	Fixture       *f,
+	gconstpointer  data
+){
+	g_autoptr(CraftBlockEntity) ck = plant(f, "cracker");
+	g_autoptr(CraftBlockEntity) cp = plant(f, "chemical_plant");
+	guint i;
+
+	(void)data;
+	/* two machines, two names */
+	g_assert_true(says(ck, "'Cracker'"));
+	g_assert_true(says(cp, "'Chemical plant'"));
+	tick(ck, 1.0);
+	g_assert_true(says(ck, "heavy oil or diesel, by pipe"));
+	tick(cp, 1.0);
+	g_assert_true(says(cp, "ethylene, by pipe from a cracker"));
+	/* one generator of the two it takes: that is what it says, and with both it
+	 * says nothing any more */
+	g_assert_cmpuint(fill(ck, "diesel", 1000), ==, 1000);
+	tick(ck, 0.67);
+	g_assert_true(says(ck, "enough power"));
+	tick(ck, 1.0);
+	g_assert_false(says(ck, "Waiting"));
+	/* plastic in its way */
+	g_assert_cmpuint(fill(cp, "ethylene", 400), ==, 400);
+	for (i = 0; i < 40; i++)
+		tick(cp, 1.0);
+	give(f, cp, 2, "rubber", 64);
+	tick(cp, 1.0);
+	g_assert_true(says(cp, "what it made to be taken out"));
+}
+
 /* the chemical plant: ethylene to plastic, ethylene and sulfur to rubber, plastic and glass to fibreglass */
 static void
 test_chemical(
@@ -409,6 +454,7 @@ main(
 	g_test_add("/industry/tables", Fixture, NULL, setup, test_tables, teardown);
 	g_test_add("/industry/column", Fixture, NULL, setup, test_column, teardown);
 	g_test_add("/industry/cracker", Fixture, NULL, setup, test_cracker, teardown);
+	g_test_add("/industry/windows", Fixture, NULL, setup, test_windows, teardown);
 	g_test_add("/industry/chemical", Fixture, NULL, setup, test_chemical, teardown);
 	g_test_add("/industry/disposal", Fixture, NULL, setup, test_disposal, teardown);
 	g_test_add("/industry/frack-idle", Fixture, NULL, setup, test_frack_idle, teardown);

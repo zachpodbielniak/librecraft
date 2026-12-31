@@ -57,6 +57,14 @@ A fraction whose tank is full (4000 mB inside the column) stops the column: give
 ** Cracking and chemicals
 - The *cracker* turns 100 mB of heavy oil into 45 gasoline, 25 ethylene, 15 natural gas and 15 diesel, or 100 mB of diesel into 50 gasoline, 30 ethylene and 20 natural gas.
 - The *chemical plant* (two input slots, one output, ethylene by pipe) runs the first recipe it can: 100 mB of ethylene and a sulfur → 2 rubber; 200 mB of ethylene → plastic; plastic and glass → 2 fibreglass. Rubber makes tires and cable sheathing, fibreglass makes turbine blades (a lighter recipe than aluminium).
+- *The way to rubber*, step by step (0.117, and two steps of the guide since then):
+  1. A pipe from the refinery to a cracker. It takes heavy oil or diesel, whichever comes first, and keeps to that until it is used up.
+  2. Two combustion generators for its 15 kW, joined to it by /industrial cable/: AC wire carries 30 A, and this is 62. Coal in both; with one of them out it stands still, and its window says /Waiting: enough power/.
+  3. A second pipe from the cracker to the chemical plant, clear of the first, and a generator for its 10 kW.
+  4. Sulfur into the plant. Ethylene that is there before the sulfur becomes plastic: take that out, as no rubber is made while it lies in the way. Without sulfur it goes on making plastic, for network cable.
+
+[[file:../../images/m110-rubber-works.png]]
+
 - Data: =data/refining.yaml= (=column:=, =cracking:=) and =data/chemistry.yaml=.
 
 ** Fracking

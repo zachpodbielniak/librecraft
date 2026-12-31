@@ -147,6 +147,32 @@ craft_brain_decide(
 	const CraftBrainSense *sense
 );
 
+/* the cracker and chemical plant beside a refinery: how many pieces (0.117) */
+#define CRAFT_BRAIN_WORKS (11)
+
+/* what is where about a refinery */
+typedef enum
+{
+	CRAFT_BRAIN_CELL_OPEN,
+	CRAFT_BRAIN_CELL_EARTH,
+	CRAFT_BRAIN_CELL_SHUT,
+	CRAFT_BRAIN_CELL_PIPE,
+	CRAFT_BRAIN_CELL_WIRE,
+	CRAFT_BRAIN_CELL_CABLE,
+	CRAFT_BRAIN_CELL_FLUID,
+	CRAFT_BRAIN_CELL_ENGINE,
+	CRAFT_BRAIN_CELL_CRACKER,
+	CRAFT_BRAIN_CELL_PLANT,
+	CRAFT_BRAIN_CELL_HOLLOW
+} CraftBrainCell;
+
+gboolean
+craft_brain_lay_out(
+	const guint8 *cells,
+	gint          size,
+	gint          out[CRAFT_BRAIN_WORKS][2]
+);
+
 const gchar *
 craft_brain_leftover(
 	const gchar *const *names,

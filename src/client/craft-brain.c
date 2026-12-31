@@ -45,6 +45,7 @@
 #define FETCH_LEGS   (14)                    /* legs towards what it lost, and then it may lie there */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
+#define RUBBER_WANTED (3)                   /* pieces of rubber: a robot's chassis */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
 
 struct _CraftBrain
@@ -71,6 +72,9 @@ struct _CraftBrain
 	gint             study;       /* what it researches at the desk it has open: the node, -1 none (0.97) */
 	guint            put;         /* and how many of its samples it has put in */
 	guint            lamp_climbs; /* how often it went up to set a lamp down (0.116) */
+	gchar           *getting;     /* (owned) (nullable): what it dug for last: that is not thrown away again (0.117) */
+	guint            crammed;     /* how often in a row something made did not fit (0.117) */
+	gboolean         building;    /* it builds at its refinery: the generators there are in use */
 	guint            no_room;     /* something made did not fit and lies at its feet: so many things more are dropped for it */
 	guint64          heard;       /* the chat's lines read so far: "No room" is acted on */
 	gboolean         box_tried;   /* the act is about a box: this one */
@@ -120,6 +124,7 @@ struct _CraftBrain
 	gboolean         tapping;
 	guint            wire_climbs; /* goes at getting up to it out of a cave (0.112) */
 	guint            bad_sides;   /* bits: where that did not go */
+	guint            halves;      /* several generators share its coal: half of what it has goes in (0.117): 1 to take it up, 2 to put it down */
 	gboolean         stoking;     /* it opened a generator to put coal in */
 	gboolean         leftover;    /* a whole stack went into the desk, and only some of it is used */
 	gboolean         emptying;    /* it opened the desk to take that back */
@@ -179,6 +184,16 @@ struct _CraftBrain
 	GHashTable      *wrong;       /* (owned) (element-type utf8): what the step was taken for and does not want */
 	gchar           *wrong_for;   /* (owned) (nullable): that step */
 	guint            uses;        /* how often what the step names was used, and it still waits */
+	gint             works[CRAFT_BRAIN_WORKS][3]; /* the cracker, the chemical plant and what joins them: where each goes (0.117) */
+	gboolean         works_set;
+	gint             works_bad[8][2]; /* cells it could put nothing in */
+	guint            works_n_bad;
+	guint            works_stage; /* which part of it was being built when it was last there */
+	gboolean         works_rubber; /* rubber is wanted of it, else plastic */
+	guint            works_goes;  /* looks into the plant without rubber in it */
+	guint            works_tries; /* pieces of it that did not go where they belong, in a row */
+	gboolean         works_fed;   /* it had sulfur and coal for it once */
+	gboolean         planting;    /* it opened the chemical plant */
 	gint             well[3];     /* where the pumpjack it set up stands (0.100) */
 	gboolean         has_well;
 	guint            rig_tries;   /* legs back to it in a row */
@@ -769,6 +784,8 @@ on_completed(
 	if (ok && b->key != NULL && strcmp(b->key, "bed") == 0 && b->control->client->world_time % 24000u < 1000u)
 		rest(b, "night", 60 * G_USEC_PER_SEC);
 	/* (its own only: not that of a house it slept in) */
+	if (ok && b->key != NULL && strcmp(b->key, "place crafting_table") == 0)
+		g_hash_table_remove(b->rests, "shut table");
 	if (ok && b->key != NULL && strcmp(b->key, "place bed") == 0)
 	{
 		static const gchar *const halves[] = { "bed_foot", "bed_head", "bed" };
@@ -840,6 +857,8 @@ on_completed(
 		b->climb_kit = 0;
 	if (ok)
 		b->broken_off = 0;
+	if (ok && b->key != NULL && g_str_has_prefix(b->key, "make "))
+		b->crammed = 0;
 	if (ok && g_strcmp0(b->key, "to the well") == 0)
 		b->lowered = 0;
 	if (ok)
@@ -880,7 +899,11 @@ on_completed(
 		if (g_strcmp0(b->key, "fetch") == 0 && strstr(why, "no way there") != NULL)
 			b->buried = TRUE;
 		if (strstr(why, "no room") != NULL)
+		{
 			b->no_room = 4;
+			b->crammed++;
+			rest(b, "make room", RESTS / 6);
+		}
 		/* its desk or the furnace it filled is under it, or behind rock: a way is
 		 * dug to where that stands.  It stood on the hill over its cave with all
 		 * the samples in the bag, and roamed for half an hour, 0.105 */
@@ -901,8 +924,15 @@ on_completed(
 		}
 		/* a table one cannot get at any more: another is quicker than a way to it */
 		else if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL) &&
-		    !resting(b, "old table"))
+		    !resting(b, "shut table"))
+		{
+			/* (the next one may stand as near, behind the same wall: then none of
+			 * those about, but one of its own.  It walked off, a cracker's steel in
+			 * its bag, and into a fight, 0.117) */
+			if (resting(b, "old table"))
+				rest(b, "shut table", 3 * RESTS);
 			rest(b, "old table", 3 * RESTS);
+		}
 		/* and a furnace */
 		else if (b->doing != NULL && strstr(b->doing, ": smelt ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL) &&
 		         !resting(b, "old furnace"))
@@ -947,6 +977,10 @@ on_completed(
 				                 * the next one goes down as many more; and a thousand
 				                 * blocks are more than one walk) */
 				                (strcmp(b->key, "to the well") == 0 && (strstr(why, "there is a drop") != NULL || strstr(why, "not done after") != NULL) && b->lowered++ < 8) ? RESTS / 30 :
+				                
+				                /* (it lies at the feet, and room is made for it: on with it.  It walked
+				                 * off for a minute and a half, 0.117) */
+				                (g_str_has_prefix(b->key, "make ") && strstr(why, "did not arrive") != NULL) ? RESTS / 18 :
 				                (strcmp(b->key, "to the engine") == 0 || strcmp(b->key, "empty the furnace") == 0) ? RESTS / 18 : RESTS);
 			}
 		}
@@ -1381,6 +1415,16 @@ leftover(
 	return (name != NULL) ? craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, name)) : NULL;
 }
 
+/* @def, unless that is what it was sent for last and has no whole stack of: the
+ * gravel for its frac sand went out as fast as it was dug, 0.117 */
+static const CraftItemDef *
+not_wanted(
+	CraftBrain         *b,
+	const CraftItemDef *def
+){
+	return (def != NULL && g_strcmp0(def->name, b->getting) == 0 && craft_control_count(b->control, def->name) <= 64) ? NULL : def;
+}
+
 /* the best weapon carried (a gun only with rounds is the game's to say: melee) */
 static const CraftItemDef *
 weapon(
@@ -1651,6 +1695,10 @@ dig_for(
 			continue;
 		if (e != NULL && e->inputs->len > 0)
 			block = ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name;
+		/* (what it builds on, and the generators of its refinery, are no stock: it
+		 * dug the ground away under its own cracker, 0.117) */
+		if (b->building && (strcmp(block, "cobblestone") == 0 || strcmp(block, "combustion_generator") == 0))
+			continue;
 		k = g_strdup_printf("dig %s", block);
 		/* (what lies open: nobody sees ore through the rock, but that there is
 		 * stone below) */
@@ -1738,6 +1786,8 @@ dig_for(
 		json_object_set_int_member(o, "seconds", strstr(json_object_get_string_member(o, "block"), "obsidian") != NULL ? 240 : 90);
 		if (with != NULL)
 			json_object_set_string_member(o, "with", with->name);
+		g_free(b->getting);
+		b->getting = g_strdup(item);
 		act(b, rule, k, "dig", o);
 	}
 	return TRUE;
@@ -2787,6 +2837,13 @@ stands_in(
 }
 
 static gboolean
+cracks_oil(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *out
+);
+
+static gboolean
 obtain(
 	CraftBrain     *b,
 	CraftBrainRule  rule,
@@ -2890,7 +2947,8 @@ obtain(
 
 			/* it takes a table: put one down, or make one first */
 			if ((s->entry->width > 2 || s->entry->height > 2) &&
-			    !craft_control_nearest(b->control, "crafting_table", (resting(b, "old table") || craft_brain_shut_in(c)) ? 3 : 24, TRUE, table))
+			    (resting(b, "shut table") ||
+			     !craft_control_nearest(b->control, "crafting_table", (resting(b, "old table") || craft_brain_shut_in(c)) ? 3 : 24, TRUE, table)))
 			{
 				json_object_unref(o);
 				/* (no room for it here a moment ago: somewhere else first) */
@@ -3002,6 +3060,15 @@ obtain(
 		}
 		json_object_unref(o);
 		if (s->entry->kind == CRAFT_RECIPE_KIND_MACHINE && work(b, rule, s->entry, s->runs, s->name))
+			return TRUE;
+	}
+	/* (rubber and plastic come out of the plant at its own refinery, whatever the
+	 * plan traces them back to: crude oil lies nowhere to be dug, 0.117) */
+	for (i = 0; i < plan->steps->len; i++)
+	{
+		const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, i);
+
+		if (s->entry->kind == CRAFT_RECIPE_KIND_CHEMISTRY && (strcmp(s->name, "rubber") == 0 || strcmp(s->name, "plastic") == 0) && cracks_oil(b, rule, s->name))
 			return TRUE;
 	}
 	/* 2. what is missing for that */
@@ -4283,6 +4350,12 @@ packs(
 			return TRUE;
 		if (!obtain(b, rule, parts[i], (guint)(counts[i])))
 		{
+			/* (it was made and lies at the feet: room for it first, 0.117) */
+			if (b->crammed > 0 && b->crammed < 8)
+			{
+				waits(b, rule);
+				return TRUE;
+			}
 			/* (nothing of it here: elsewhere) */
 			rest(b, "step", RESTS / 9);
 			roam(b, CRAFT_BRAIN_RULE_ROAM);
@@ -4724,6 +4797,558 @@ pipe_up(
 	}
 	rest(b, "pipe up", RESTS);
 	return FALSE;
+}
+
+static gboolean
+take_out(
+	CraftBrain *b,
+	guint16     item
+);
+
+/* ── from oil to rubber ──────────────────────────────────────────────── */
+
+/* what each piece is, and which one it has to touch: -1 the refinery */
+static const struct { const gchar *block; gint at; } works[CRAFT_BRAIN_WORKS] = {
+	/* (one to three pipes: with wire on two of the refinery's sides there is no
+	 * room for a machine right beside it) */
+	{ "pipe", -1 }, { "pipe", 0 }, { "pipe", 1 }, { "cracker", 2 }, { "pipe", 3 }, { "chemical_plant", 4 },
+	/* (15 kW are two generators, and more than AC wire carries) */
+	{ "industrial_cable", 3 }, { "combustion_generator", 6 }, { "combustion_generator", 6 },
+	{ "industrial_cable", 5 }, { "combustion_generator", 9 }
+};
+
+typedef struct
+{
+	const guint8 *cells;
+	gint          size;
+	gint          at[CRAFT_BRAIN_WORKS][2];
+	gint          best[CRAFT_BRAIN_WORKS][2];
+	guint         cost;
+	gboolean      begun;      /* a cracker stands there */
+} Layout;
+
+/* whether the cell beside (@x, @z) holds @what */
+static gboolean
+touches(
+	const Layout *l,
+	gint          x,
+	gint          z,
+	guint8        what
+){
+	guint i;
+
+	for (i = 0; i < 4; i++)
+	{
+		gint nx = x + beside[i][0];
+		gint nz = z + beside[i][1];
+
+		if (nx >= 0 && nz >= 0 && nx < l->size && nz < l->size && l->cells[nz * l->size + nx] == what)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* whether (@x, @z) lies beside the piece @k, -1 the refinery in the middle */
+static gboolean
+is_beside(
+	const Layout *l,
+	gint          x,
+	gint          z,
+	gint          k
+){
+	gint ox = (k < 0) ? l->size / 2 : l->at[k][0];
+	gint oz = (k < 0) ? l->size / 2 : l->at[k][1];
+
+	return ABS(x - ox) + ABS(z - oz) == 1;
+}
+
+/* whether (@x, @z) lies beside one of the pieces @a to @b */
+static gboolean
+beside_any(
+	const Layout *l,
+	gint          x,
+	gint          z,
+	gint          a,
+	gint          b
+){
+	gint k;
+
+	for (k = a; k <= b; k++)
+		if (is_beside(l, x, z, k))
+			return TRUE;
+	return FALSE;
+}
+
+/* whether the piece @k may go to (@x, @z), a cell of @cell, as far as what is
+ * there already and what was laid before it are concerned; @stands: it is that
+ * very piece, half of it was built when the game was started anew */
+static gboolean
+goes_there(
+	const Layout *l,
+	guint         k,
+	gint          x,
+	gint          z,
+	guint8        cell,
+	gboolean     *stands
+){
+	const gchar *what = works[k].block;
+	const gboolean pipe = strcmp(what, "pipe") == 0;
+	const gboolean wire = strcmp(what, "industrial_cable") == 0;
+	const gboolean engine = strcmp(what, "combustion_generator") == 0;
+	guint i;
+
+	*stands = (k == 3 && cell == CRAFT_BRAIN_CELL_CRACKER) || (k == 5 && cell == CRAFT_BRAIN_CELL_PLANT) ||
+	          /* (not the one the crude comes in by) */
+	          (pipe && cell == CRAFT_BRAIN_CELL_PIPE && l->begun && !touches(l, x, z, CRAFT_BRAIN_CELL_FLUID)) ||
+	          (wire && cell == CRAFT_BRAIN_CELL_CABLE) ||
+	          /* (nor the refinery's own generator: that hangs on wire that would melt) */
+	          (engine && cell == CRAFT_BRAIN_CELL_ENGINE && !touches(l, x, z, CRAFT_BRAIN_CELL_WIRE));
+	if (!*stands && cell != CRAFT_BRAIN_CELL_OPEN && cell != CRAFT_BRAIN_CELL_EARTH && cell != CRAFT_BRAIN_CELL_HOLLOW)
+		return FALSE;
+	/* 1. what is there already: pipes that touch are one, and so are wires */
+	if (!*stands && pipe)
+	{
+		if (touches(l, x, z, CRAFT_BRAIN_CELL_FLUID) || touches(l, x, z, CRAFT_BRAIN_CELL_ENGINE))
+			return FALSE;
+		for (i = 0; i < 4; i++)
+		{
+			gint nx = x + beside[i][0];
+			gint nz = z + beside[i][1];
+
+			if (nx < 0 || nz < 0 || nx >= l->size || nz >= l->size || l->cells[nz * l->size + nx] != CRAFT_BRAIN_CELL_PIPE)
+				continue;
+			/* (but for the one it goes on from) */
+			if (k == 0 || k == 4 || nx != l->at[k - 1][0] || nz != l->at[k - 1][1])
+				return FALSE;
+		}
+	}
+	if (!*stands && !pipe && touches(l, x, z, CRAFT_BRAIN_CELL_WIRE))
+		return FALSE;
+	if (!*stands && wire && (touches(l, x, z, CRAFT_BRAIN_CELL_CABLE) || touches(l, x, z, CRAFT_BRAIN_CELL_ENGINE)))
+		return FALSE;
+	/* (a generator beside a pipe drinks what is in it) */
+	if (!*stands && engine && touches(l, x, z, CRAFT_BRAIN_CELL_PIPE))
+		return FALSE;
+	/* 2. what was laid before it */
+	switch (k)
+	{
+	case 4:
+		return !beside_any(l, x, z, -1, 2);
+	case 5:
+		return !beside_any(l, x, z, 0, 2);
+	case 6:
+		return !is_beside(l, x, z, -1) && !is_beside(l, x, z, 5);
+	case 7:
+	case 8:
+		return !beside_any(l, x, z, 0, 2) && !is_beside(l, x, z, 4);
+	case 9:
+		return !is_beside(l, x, z, -1) && !is_beside(l, x, z, 3) && !beside_any(l, x, z, 6, 8);
+	case 10:
+		return !beside_any(l, x, z, 0, 2) && !is_beside(l, x, z, 4) && !is_beside(l, x, z, 6);
+	default:
+		return TRUE;
+	}
+}
+
+/* the pieces from @k on, each beside the one it belongs to and clear of what it
+ * must not touch */
+static void
+lay(
+	Layout *l,
+	guint   k,
+	guint   cost
+){
+	gint from[2];
+	guint i;
+
+	if (cost >= l->cost)
+		return;
+	if (k == CRAFT_BRAIN_WORKS)
+	{
+		l->cost = cost;
+		memcpy(l->best, l->at, sizeof(l->best));
+		return;
+	}
+	from[0] = (works[k].at < 0) ? l->size / 2 : l->at[works[k].at][0];
+	from[1] = (works[k].at < 0) ? l->size / 2 : l->at[works[k].at][1];
+	/* (a pipe less: the second and the third lie where the one before does) */
+	if (k == 1 || k == 2)
+	{
+		memcpy(l->at[k], l->at[k - 1], sizeof(l->at[k]));
+		lay(l, k + 1, cost);
+	}
+	for (i = 0; i < 4; i++)
+	{
+		gint x = from[0] + beside[i][0];
+		gint z = from[1] + beside[i][1];
+		gboolean stands;
+		guint8 cell;
+		guint n;
+
+		if (x < 0 || z < 0 || x >= l->size || z >= l->size || (x == l->size / 2 && z == l->size / 2))
+			continue;
+		for (n = 0; n < k && (l->at[n][0] != x || l->at[n][1] != z); n++)
+			;
+		cell = l->cells[z * l->size + x];
+		if (n < k || !goes_there(l, k, x, z, cell, &stands))
+			continue;
+		l->at[k][0] = x;
+		l->at[k][1] = z;
+		lay(l, k + 1, cost + (stands ? 0 : (cell == CRAFT_BRAIN_CELL_EARTH) ? 3 : (cell == CRAFT_BRAIN_CELL_HOLLOW) ? 4 : 1));
+	}
+}
+
+/**
+ * craft_brain_lay_out: (skip)
+ * @cells: (array): @size times @size of #CraftBrainCell, the refinery in the middle
+ * @size: how many cells a side has, an odd number
+ * @out: (out caller-allocates): where each piece goes, cell X and Z
+ *
+ * Finds room for a cracker and a chemical plant beside a refinery, with the
+ * pipes between them, industrial cable and three generators (0.117); what
+ * stands of it already is built on, and the least is dug.
+ *
+ * Returns: whether there is room for all of it
+ */
+gboolean
+craft_brain_lay_out(
+	const guint8 *cells,
+	gint          size,
+	gint          out[CRAFT_BRAIN_WORKS][2]
+){
+	Layout l;
+
+	memset(&l, 0, sizeof(l));
+	l.cells = cells;
+	l.size = size;
+	l.cost = G_MAXUINT;
+	l.begun = memchr(cells, CRAFT_BRAIN_CELL_CRACKER, (gsize)(size * size)) != NULL;
+	lay(&l, 0, 0);
+	if (l.cost == G_MAXUINT)
+		return FALSE;
+	memcpy(out, l.best, sizeof(l.best));
+	return TRUE;
+}
+
+/* looks at the ground about the refinery at @at, and plans it there */
+static gboolean
+plans_works(
+	CraftBrain *b,
+	const gint *at
+){
+	enum { SIZE = 17 };
+	CraftClient *c = b->control->client;
+	guint8 cells[SIZE * SIZE];
+	gint out[CRAFT_BRAIN_WORKS][2];
+	gint x;
+	gint z;
+	guint i;
+
+	for (z = 0; z < SIZE; z++)
+		for (x = 0; x < SIZE; x++)
+		{
+			const gint wx = at[0] + x - SIZE / 2;
+			const gint wz = at[2] + z - SIZE / 2;
+			const guint16 id = lrg_voxel_world_get_voxel(c->world, wx, at[1], wz);
+			const gchar *name = lrg_voxel_block_registry_get_name(c->registry, id);
+			const gboolean firm = blocked(c, wx, at[1] - 1, wz) && !blocked(c, wx, at[1] + 1, wz);
+			guint8 cell = CRAFT_BRAIN_CELL_SHUT;
+
+			if (name == NULL)
+				;
+			else if (strcmp(name, "cracker") == 0)
+				cell = CRAFT_BRAIN_CELL_CRACKER;
+			else if (strcmp(name, "chemical_plant") == 0)
+				cell = CRAFT_BRAIN_CELL_PLANT;
+			else if (strcmp(name, "pipe") == 0)
+				cell = CRAFT_BRAIN_CELL_PIPE;
+			else if (strcmp(name, "industrial_cable") == 0)
+				cell = CRAFT_BRAIN_CELL_CABLE;
+			else if (strcmp(name, "cable") == 0)
+				cell = CRAFT_BRAIN_CELL_WIRE;
+			else if (strcmp(name, "combustion_generator") == 0)
+				cell = CRAFT_BRAIN_CELL_ENGINE;
+			else if (strcmp(name, "pumpjack") == 0 || strcmp(name, "tank") == 0)
+				cell = CRAFT_BRAIN_CELL_FLUID;
+			else if (firm && (id == LRG_VOXEL_AIR || (of_the_land(c, id) && !blocked(c, wx, at[1], wz))))
+				cell = CRAFT_BRAIN_CELL_OPEN;
+			else if (firm && of_the_land(c, id))
+				cell = CRAFT_BRAIN_CELL_EARTH;
+			/* (over a drop: a stone goes under it first) */
+			else if (id == LRG_VOXEL_AIR && !blocked(c, wx, at[1] + 1, wz))
+				cell = CRAFT_BRAIN_CELL_HOLLOW;
+			for (i = 0; i < MIN(b->works_n_bad, G_N_ELEMENTS(b->works_bad)); i++)
+				if (b->works_bad[i][0] == wx && b->works_bad[i][1] == wz && cell != CRAFT_BRAIN_CELL_CRACKER && cell != CRAFT_BRAIN_CELL_PLANT)
+					cell = CRAFT_BRAIN_CELL_SHUT;
+			cells[z * SIZE + x] = cell;
+		}
+	if (!craft_brain_lay_out(cells, SIZE, out))
+	{
+		/* (what it saw, for whoever reads the journal: . free, , earth, # shut,
+		 * _ over a drop, then
+		 * pipe, thin wire, cable, what has crude in it, generator) */
+		for (z = 0; z < SIZE; z++)
+		{
+			gchar row[SIZE + 1];
+
+			for (x = 0; x < SIZE; x++)
+				row[x] = ".,#pwcfgCP_"[cells[z * SIZE + x]];
+			row[SIZE / 2] = (z == SIZE / 2) ? 'R' : row[SIZE / 2];
+			row[SIZE] = '\0';
+			note(b, "ground %s", row);
+		}
+		return FALSE;
+	}
+	for (i = 0; i < CRAFT_BRAIN_WORKS; i++)
+	{
+		b->works[i][0] = at[0] + out[i][0] - SIZE / 2;
+		b->works[i][1] = at[1];
+		b->works[i][2] = at[2] + out[i][1] - SIZE / 2;
+	}
+	b->works_set = TRUE;
+	return TRUE;
+}
+
+/*
+ * plant_window:
+ *
+ * The chemical plant is open (0.117): sulfur in, rubber out, and plastic out,
+ * which it makes when the ethylene is there before the sulfur, and with which
+ * in its way it makes no rubber.
+ *
+ * Returns: whether there was something to do in it
+ */
+static gboolean
+plant_window(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	const guint16 sulfur = craft_item_registry_lookup(c->items, "sulfur");
+	const guint16 rubber = craft_item_registry_lookup(c->items, "rubber");
+	/* (no sulfur in it when it is plastic that is wanted) */
+	const gboolean enough = !b->works_rubber || craft_control_count(b->control, "rubber") >= RUBBER_WANTED;
+	gboolean in = FALSE;
+	guint i;
+
+	if (take_out(b, rubber))
+	{
+		b->works_goes = 0;
+		return TRUE;
+	}
+	if (take_out(b, craft_item_registry_lookup(c->items, "plastic")))
+	{
+		b->works_goes = 0;
+		return TRUE;
+	}
+	for (i = 0; i < c->container_size; i++)
+		in |= !craft_item_stack_is_empty(&c->container[i]) && c->container[i].item == sulfur;
+	/* (what is left of it is wanted for batteries) */
+	if (enough && in && take_out(b, sulfur))
+		return TRUE;
+	if (!enough && !in && craft_control_count(b->control, "sulfur") > 0 && !resting(b, "sulfur in"))
+	{
+		JsonObject *o = with_string("item", "sulfur");
+
+		rest(b, "sulfur in", 10 * G_USEC_PER_SEC);
+		json_object_set_boolean_member(o, "shift", TRUE);
+		json_object_set_boolean_member(o, "own", TRUE);
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+		return TRUE;
+	}
+	b->work_taken = 0;
+	b->planting = FALSE;
+	return FALSE;
+}
+
+/*
+ * cracks_oil:
+ *
+ * One act towards rubber (0.117): a cracker on a pipe from its refinery, a
+ * chemical plant on a pipe from that, power for both, and sulfur in the plant.
+ * It walked over the hills for an hour for three pieces of rubber, with
+ * everything else a robot takes in its bag.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+cracks_oil(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *out
+){
+	static const gchar *const parts[] = { "cracker", "chemical_plant", "pipe", "industrial_cable", "combustion_generator", "sulfur", "coal", "cobblestone", NULL };
+	CraftClient *c = b->control->client;
+	JsonObject *o;
+	static const guint ends[] = { 4, 6, 9, CRAFT_BRAIN_WORKS };
+	gint counts[] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+	gint at[3];
+	gdouble x = 0.0;
+	gdouble z = 0.0;
+	guint i;
+	guint k;
+	gboolean near;
+
+	if (c->grid_on || resting(b, "cracks") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	b->works_rubber = strcmp(out, "rubber") == 0;
+	near = craft_control_nearest(b->control, "refinery", 24, TRUE, at);
+	if (!near && !own_at(b, "refinery", &x, &z))
+	{
+		if (!knows_well(b))
+			return FALSE;
+		x = b->well[0] + 0.5;
+		z = b->well[2] + 0.5;
+	}
+	/* 1. where it all goes; what stands is not made again */
+	if (near && (!b->works_set || hypot(b->works[0][0] - at[0], b->works[0][2] - at[2]) > 1.5) && !plans_works(b, at))
+	{
+		note(b, "no room for a cracker beside the refinery");
+		b->works_n_bad = 0;
+		rest(b, "cracks", 10 * RESTS);
+		return FALSE;
+	}
+	/* part by part (the bag does not hold all of it): the cracker and the way to
+	 * it, the plant, power for the one and for the other */
+	if (near)
+		b->works_stage = G_N_ELEMENTS(ends);
+	for (i = CRAFT_BRAIN_WORKS; near && i-- > 0;)
+	{
+		/* (a shorter pipe: two of them in one place) */
+		if (lrg_voxel_world_get_voxel(c->world, b->works[i][0], b->works[i][1], b->works[i][2]) == lrg_voxel_block_registry_lookup(c->registry, works[i].block))
+			continue;
+		for (k = 0; i >= ends[k]; k++)
+			;
+		b->works_stage = k;
+	}
+	for (i = 0; i < CRAFT_BRAIN_WORKS; i++)
+	{
+		if (b->works_stage >= G_N_ELEMENTS(ends) || i >= ends[b->works_stage] || (b->works_stage > 0 && i < ends[b->works_stage - 1]))
+			continue;
+		if (near && ((i > 0 && memcmp(b->works[i], b->works[i - 1], sizeof(b->works[i])) == 0) ||
+		             lrg_voxel_world_get_voxel(c->world, b->works[i][0], b->works[i][1], b->works[i][2]) == lrg_voxel_block_registry_lookup(c->registry, works[i].block)))
+			continue;
+		for (k = 0; parts[k] != NULL; k++)
+			if (strcmp(parts[k], works[i].block) == 0)
+				counts[k]++;
+	}
+	/* (and ground for all of it first: with the machines before them the last
+	 * cells over a drop could not be seen any more) */
+	for (i = 0; near && i < CRAFT_BRAIN_WORKS; i++)
+		counts[7] += lrg_voxel_world_get_voxel(c->world, b->works[i][0], b->works[i][1], b->works[i][2]) != lrg_voxel_block_registry_lookup(c->registry, works[i].block) &&
+		             (i == 0 || memcmp(b->works[i], b->works[i - 1], sizeof(b->works[i])) != 0) && !blocked(c, b->works[i][0], b->works[i][1] - 1, b->works[i][2]);
+	/* (what burns and what goes into the plant, when all of it stands; after that
+	 * it lies in there) */
+	if (b->works_stage >= G_N_ELEMENTS(ends) && !b->works_fed)
+	{
+		counts[5] = b->works_rubber ? 2 : 0;
+		counts[6] = 8;
+	}
+	b->building = near;
+	if (packs(b, rule, parts, counts))
+	{
+		b->building = FALSE;
+		return TRUE;
+	}
+	b->building = FALSE;
+	b->works_fed = b->works_stage >= G_N_ELEMENTS(ends);
+	/* 2. there with it */
+	if (!near)
+	{
+		if (hypot(x - c->pos[0], z - c->pos[2]) < OWN_FAR && !resting(b, "to the well") && walks_to(b, rule, x, z, 6.0))
+			return TRUE;
+		rest(b, "cracks", 3 * RESTS);
+		return FALSE;
+	}
+	/* 3. piece by piece, each against the one before it */
+	for (k = 0; k < 2 * CRAFT_BRAIN_WORKS; k++)
+	{
+		const gboolean ground = k < CRAFT_BRAIN_WORKS;
+		guint16 id;
+
+		i = k % CRAFT_BRAIN_WORKS;
+		id = lrg_voxel_world_get_voxel(c->world, b->works[i][0], b->works[i][1], b->works[i][2]);
+		if ((ground && blocked(c, b->works[i][0], b->works[i][1] - 1, b->works[i][2])) || id == lrg_voxel_block_registry_lookup(c->registry, works[i].block))
+			continue;
+		if (resting(b, "place works"))
+		{
+			/* (a cow in the way; or no side to be seen: then not in that cell) */
+			if (++b->works_tries % 5u == 0u)
+			{
+				b->works_bad[b->works_n_bad % G_N_ELEMENTS(b->works_bad)][0] = b->works[i][0];
+				b->works_bad[b->works_n_bad % G_N_ELEMENTS(b->works_bad)][1] = b->works[i][2];
+				b->works_n_bad++;
+				b->works_set = FALSE;
+				g_hash_table_remove(b->rests, "place works");
+			}
+			waits(b, rule);
+			return TRUE;
+		}
+		/* (over a drop: ground for it first, against what is under the one before) */
+		if (ground)
+		{
+			o = with_string("with", "cobblestone");
+			json_object_set_double_member(o, "x", b->works[i][0]);
+			json_object_set_double_member(o, "y", b->works[i][1] - 1);
+			json_object_set_double_member(o, "z", b->works[i][2]);
+			act(b, rule, "place works", "place", o);
+			return TRUE;
+		}
+		if (id == LRG_VOXEL_AIR || !blocked(c, b->works[i][0], b->works[i][1], b->works[i][2]))
+			o = with_string("with", works[i].block);
+		else
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "seconds", 30.0);
+		}
+		json_object_set_double_member(o, "x", b->works[i][0]);
+		json_object_set_double_member(o, "y", b->works[i][1]);
+		json_object_set_double_member(o, "z", b->works[i][2]);
+		act(b, rule, "place works", json_object_has_member(o, "with") ? "place" : "dig", o);
+		return TRUE;
+	}
+	b->works_tries = 0;
+	/* 4. coal in each of its generators, and in those of the refinery and the pump */
+	for (i = 0; i < CRAFT_BRAIN_WORKS; i++)
+	{
+		g_autofree gchar *lit = g_strdup_printf("lit %u", i);
+
+		if (strcmp(works[i].block, "combustion_generator") != 0 || resting(b, lit))
+			continue;
+		g_hash_table_remove(b->rests, "stoke");
+		rest(b, lit, 4 * 60 * G_USEC_PER_SEC);
+		/* (a whole stack went into the first, and the last stood cold) */
+		b->halves = (craft_control_count(b->control, "coal") >= 4) ? 1 : 0;
+		if (stoke(b, rule, b->works[i]))
+			return TRUE;
+		b->halves = 0;
+	}
+	if (++b->works_goes > 90)
+	{
+		b->works_goes = 0;
+		note(b, "no rubber comes out of the chemical plant");
+		rest(b, "cracks", 10 * RESTS);
+		return FALSE;
+	}
+	if (!resting(b, "feeds"))
+	{
+		rest(b, "feeds", 60 * G_USEC_PER_SEC);
+		if (wire_up(b, rule, (b->works_goes % 2u == 0u) ? "pumpjack" : "refinery"))
+			return TRUE;
+	}
+	/* 5. a look into the plant now and then */
+	if (!resting(b, "plant look"))
+	{
+		rest(b, "plant look", 20 * G_USEC_PER_SEC);
+		b->planting = TRUE;
+		o = json_object_new();
+		json_object_set_double_member(o, "x", b->works[5][0]);
+		json_object_set_double_member(o, "y", b->works[5][1]);
+		json_object_set_double_member(o, "z", b->works[5][2]);
+		act(b, rule, NULL, "use", o);
+		return TRUE;
+	}
+	waits_by(b, rule, b->works[5]);
+	return TRUE;
 }
 
 /*
@@ -5914,6 +6539,14 @@ roam(
 
 	guint sky = lrg_voxel_world_get_light(c->world, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 1.0), (gint)floor(c->pos[2])) >> 4;
 
+	/* (what it made lies at its feet, and room is being made: not off without it,
+	 * 0.117) */
+	if (rule == CRAFT_BRAIN_RULE_ROAM && b->crammed > 0 && b->crammed < 8 && resting(b, "make room"))
+	{
+		waits(b, rule);
+		return;
+	}
+
 	/* at night nobody goes up to look round: there is work down here (0.101: out
 	 * it came, among the zombies, while the judge was still reading) */
 	if (c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->grid_on && c->food > STARVING && c->world_time % 24000u >= 13000u && c->world_time % 24000u < 23000u &&
@@ -7038,6 +7671,16 @@ follow(
 			drill(b, rule, there, x, z);
 			return;
 		}
+		/* (or as making the cracker, or the rubber itself: all of it is one work) */
+		if ((strstr(b->read, "Crack heavy oil") != NULL || strstr(b->read, "Make rubber") != NULL) && cracks_oil(b, rule, "rubber"))
+			return;
+		/* (no second cracker set down anywhere: it is of no use there) */
+		if ((strstr(b->read, "Crack heavy oil") != NULL || strstr(b->read, "Make rubber") != NULL) && !c->grid_on && resting(b, "cracks"))
+		{
+			rest(b, "step", RESTS / 3);
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+			return;
+		}
 		if (pipe_up(b, rule, strstr(b->read, "Run a refinery") != NULL ? "refinery" : strcmp(t, "tank") == 0 ? "tank" : NULL))
 			return;
 		/* (set down or used, as it was read: it has to be alight.  Read as "use"
@@ -7619,6 +8262,41 @@ craft_brain_frame(
 	b->led = there;
 	b->far_to_go = there && s.step != CRAFT_BRAIN_STEP_NONE && hypot(x - c->pos[0], z - c->pos[2]) > 60.0;
 	/* coal into the generator whose window is open */
+	if (b->halves == 2 && s.window)
+	{
+		const GArray *slots = craft_input_slots();
+		const CraftScreenSlot *top = NULL;
+		guint i;
+
+		b->halves = 0;
+		for (i = 0; slots != NULL && i < slots->len; i++)
+		{
+			const CraftScreenSlot *q = &g_array_index(slots, CraftScreenSlot, i);
+
+			if (top == NULL || q->y < top->y)
+				top = q;
+		}
+		if (top != NULL)
+		{
+			JsonObject *o = json_object_new();
+
+			json_object_set_double_member(o, "x", top->x + top->size / 2);
+			json_object_set_double_member(o, "y", top->y + top->size / 2);
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+			return;
+		}
+	}
+	if (b->stoking && s.window && b->halves == 1)
+	{
+		JsonObject *o = with_string("item", "coal");
+
+		b->stoking = FALSE;
+		b->halves = 2;
+		json_object_set_boolean_member(o, "own", TRUE);
+		json_object_set_string_member(o, "button", "right");
+		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "click", o);
+		return;
+	}
 	if (b->stoking && s.window)
 	{
 		JsonObject *o = with_string("item", "coal");
@@ -7657,6 +8335,9 @@ craft_brain_frame(
 		b->taken = 0;
 		b->fed_node = -1;
 	}
+	/* and the chemical plant (0.117) */
+	if (b->planting && s.window && g_strcmp0(c->container_kind, "plant") == 0 && plant_window(b))
+		return;
 	/* and a machine */
 	if ((b->work_phase == WORK_LOAD || b->work_phase == WORK_COLLECT) && s.window && g_strcmp0(c->container_kind, "processor") == 0 && work_window(b))
 		return;
@@ -7745,14 +8426,27 @@ craft_brain_frame(
 			b->heard = b->control->said_n;
 		if (full && !s.window && !s.dead && s.foe < 0.0 && (b->no_room > 0 || !resting(b, "drop")))
 		{
-			const CraftItemDef *out = surplus(c, b->target);
+			const CraftItemDef *out = not_wanted(b, surplus(c, b->target));
 
 			if (out == NULL && !c->grid_on)
-				out = ballast(c, b->target);
+				out = not_wanted(b, ballast(c, b->target));
 			if (out == NULL && !c->grid_on)
-				out = oddment(c, b->target, b->read);
+				out = not_wanted(b, oddment(c, b->target, b->read));
 			if (out == NULL && !c->grid_on)
-				out = leftover(c, b->target, b->read);
+				out = not_wanted(b, leftover(c, b->target, b->read));
+			/* (everything is good for something, and nothing can be made any more:
+			 * out with what is good for the least, 0.117) */
+			if (out == NULL && !c->grid_on && b->crammed >= 1)
+			{
+				static const gchar *const least[] = {
+					"moss_block", "red_mushroom", "brown_mushroom", "electronic_scrap", "glow_crystal", "leather", "dirt", "wool", "paper",
+					"incandescent_lamp", "red_sand", "raw_tin", NULL
+				};
+
+				for (i = 0; least[i] != NULL && out == NULL; i++)
+					if (craft_control_count(b->control, least[i]) > 0 && g_strcmp0(b->target, least[i]) != 0 && g_strcmp0(b->lacks, least[i]) != 0 && g_strcmp0(b->getting, least[i]) != 0)
+						out = craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, least[i]));
+			}
 			rest(b, "drop", 8 * G_USEC_PER_SEC);
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
@@ -7768,14 +8462,14 @@ craft_brain_frame(
 		else if (!full && !s.window && !s.dead && s.foe < 0.0 && !c->grid_on && !resting(b, "drop") &&
 		         pockets_free(c) < ((b->threw >= 4 && hypot(b->threw_at[0] - c->pos[0], b->threw_at[1] - c->pos[2]) < 8.0) ? 1u : 5u))
 		{
-			const CraftItemDef *out = rubble(c, b->target);
+			const CraftItemDef *out = not_wanted(b, rubble(c, b->target));
 
 			if (out == NULL)
-				out = ballast(c, b->target);
+				out = not_wanted(b, ballast(c, b->target));
 			if (out == NULL && pockets_free(c) < 3u)
-				out = oddment(c, b->target, b->read);
+				out = not_wanted(b, oddment(c, b->target, b->read));
 			if (out == NULL && pockets_free(c) < 3u)
-				out = leftover(c, b->target, b->read);
+				out = not_wanted(b, leftover(c, b->target, b->read));
 			if (out != NULL)
 			{
 				rest(b, "drop", G_USEC_PER_SEC);
@@ -8264,6 +8958,7 @@ craft_brain_free(
 	g_free(b->doing);
 	g_free(b->kiln_item);
 	g_free(b->fire_item);
+	g_free(b->getting);
 	g_free(b->tap);
 	g_array_unref(b->trail);
 	g_array_unref(b->grounds);

@@ -139,6 +139,79 @@ test_leftovers(void)
 	g_assert_null(craft_brain_leftover(two, ones, 2, NULL, NULL));
 }
 
+/* room for a cracker and a chemical plant beside a refinery (0.117) */
+static void
+test_works(void)
+{
+	enum { SIZE = 17, MID = SIZE / 2 };
+	guint8 cells[SIZE * SIZE];
+	gint at[CRAFT_BRAIN_WORKS][2];
+	gint again[CRAFT_BRAIN_WORKS][2];
+	guint i;
+	guint k;
+
+	/* on open ground: a chain of nine, no two pieces in one cell */
+	memset(cells, CRAFT_BRAIN_CELL_OPEN, sizeof(cells));
+	cells[MID * SIZE + MID] = CRAFT_BRAIN_CELL_SHUT;
+	/* (its crude comes in from one side, its generator stands at another) */
+	cells[MID * SIZE + MID - 1] = CRAFT_BRAIN_CELL_PIPE;
+	cells[(MID - 1) * SIZE + MID] = CRAFT_BRAIN_CELL_WIRE;
+	cells[(MID - 2) * SIZE + MID] = CRAFT_BRAIN_CELL_ENGINE;
+	g_assert_true(craft_brain_lay_out(cells, SIZE, at));
+	g_assert_cmpint(ABS(at[0][0] - MID) + ABS(at[0][1] - MID), ==, 1);
+	for (i = 0; i < CRAFT_BRAIN_WORKS; i++)
+	{
+		g_assert_cmpint(cells[at[i][1] * SIZE + at[i][0]], ==, CRAFT_BRAIN_CELL_OPEN);
+		/* (the second and third pipe lie where the first does when one is enough) */
+		for (k = 0; k < i; k++)
+			g_assert_true(i <= 2 || at[i][0] != at[k][0] || at[i][1] != at[k][1]);
+	}
+	/* the pipes on both sides of the cracker do not touch, nor does the second
+	 * touch the refinery */
+	g_assert_cmpint(ABS(at[2][0] - at[4][0]) + ABS(at[2][1] - at[4][1]), >, 1);
+	g_assert_cmpint(ABS(at[4][0] - MID) + ABS(at[4][1] - MID), >, 1);
+	/* nor the two cables, nor either of them the refinery's wire */
+	g_assert_cmpint(ABS(at[6][0] - at[9][0]) + ABS(at[6][1] - at[9][1]), >, 1);
+	g_assert_cmpint(ABS(at[6][0] - MID) + ABS(at[6][1] - (MID - 1)), >, 1);
+
+	/* half of it stands: the same plan again */
+	cells[at[0][1] * SIZE + at[0][0]] = CRAFT_BRAIN_CELL_PIPE;
+	cells[at[3][1] * SIZE + at[3][0]] = CRAFT_BRAIN_CELL_CRACKER;
+	cells[at[6][1] * SIZE + at[6][0]] = CRAFT_BRAIN_CELL_CABLE;
+	g_assert_true(craft_brain_lay_out(cells, SIZE, again));
+	g_assert_cmpint(again[0][0], ==, at[0][0]);
+	g_assert_cmpint(again[0][1], ==, at[0][1]);
+	g_assert_cmpint(again[3][0], ==, at[3][0]);
+	g_assert_cmpint(again[3][1], ==, at[3][1]);
+
+	/* wire at two sides and crude at the third, as it was in a real world: a
+	 * longer pipe, and the cracker clear of the wire */
+	memset(cells, CRAFT_BRAIN_CELL_OPEN, sizeof(cells));
+	cells[MID * SIZE + MID] = CRAFT_BRAIN_CELL_SHUT;
+	cells[(MID + 1) * SIZE + MID] = CRAFT_BRAIN_CELL_PIPE;
+	cells[(MID + 2) * SIZE + MID] = CRAFT_BRAIN_CELL_FLUID;
+	cells[(MID + 1) * SIZE + MID + 2] = CRAFT_BRAIN_CELL_WIRE;
+	cells[(MID + 2) * SIZE + MID + 1] = CRAFT_BRAIN_CELL_WIRE;
+	cells[(MID + 2) * SIZE + MID + 2] = CRAFT_BRAIN_CELL_ENGINE;
+	cells[MID * SIZE + MID - 1] = CRAFT_BRAIN_CELL_WIRE;
+	cells[(MID - 1) * SIZE + MID] = CRAFT_BRAIN_CELL_WIRE;
+	cells[(MID - 2) * SIZE + MID] = CRAFT_BRAIN_CELL_ENGINE;
+	g_assert_true(craft_brain_lay_out(cells, SIZE, at));
+	g_assert_cmpint(at[0][0], ==, MID + 1);
+	g_assert_cmpint(at[0][1], ==, MID);
+	g_assert_true(at[2][0] != at[0][0] || at[2][1] != at[0][1]);
+
+	/* walled in: no room, and it says so */
+	memset(cells, CRAFT_BRAIN_CELL_SHUT, sizeof(cells));
+	g_assert_false(craft_brain_lay_out(cells, SIZE, at));
+	/* over a drop it is built out, a stone under each piece */
+	memset(cells, CRAFT_BRAIN_CELL_HOLLOW, sizeof(cells));
+	g_assert_true(craft_brain_lay_out(cells, SIZE, at));
+	/* earth all about is dug away */
+	memset(cells, CRAFT_BRAIN_CELL_EARTH, sizeof(cells));
+	g_assert_true(craft_brain_lay_out(cells, SIZE, at));
+}
+
 /* two furnaces share what is worth sharing, and only with coal for both (0.112) */
 static void
 test_fires(void)
@@ -933,6 +1006,7 @@ main(
 	g_test_add_func("/client/control/samples", test_samples);
 	g_test_add_func("/client/control/mends", test_mends);
 	g_test_add_func("/client/control/leftovers", test_leftovers);
+	g_test_add_func("/client/control/works", test_works);
 	g_test_add_func("/client/control/fires", test_fires);
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);

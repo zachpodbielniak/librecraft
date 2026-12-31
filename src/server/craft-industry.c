@@ -735,7 +735,7 @@ tick_column(
 			return FALSE;
 		}
 	}
-	self->status = (yields == NULL) ? "waiting for crude" : NULL;
+	self->status = (yields == NULL) ? "crude, by pipe" : NULL;
 
 	/* 2. a batch: heat the crude, the fractions to their trays, the residue down */
 	if (yields != NULL && self->feed_mb >= t->column_batch && powered(self) && room_for(self, yields))
@@ -799,7 +799,7 @@ tick_cracker(
 	gpointer k;
 	gpointer v;
 
-	self->status = (yields == NULL) ? "waiting for heavy oil or diesel" : NULL;
+	self->status = (yields == NULL) ? "heavy oil or diesel, by pipe from a refinery or a column" : NULL;
 	if (yields != NULL && self->feed_mb >= t->crack_batch && powered(self) && room_for(self, yields))
 	{
 		self->running = RUN_HOLD;
@@ -832,7 +832,15 @@ tick_chemical(
 	const Recipe *r = ready_recipe(self);
 	guint j;
 
-	self->status = (r == NULL) ? "waiting for what a recipe needs" : NULL;
+	/* (0.117: "what a recipe needs" told nobody what that was) */
+	if (r != NULL)
+		self->status = NULL;
+	else if (!craft_item_stack_is_empty(craft_inventory_get(inv, 2)) && self->feed_mb > 0)
+		self->status = "what it made to be taken out";
+	else if (self->feed_mb == 0)
+		self->status = "ethylene, by pipe from a cracker; with sulfur in it makes rubber, else plastic";
+	else
+		self->status = "more ethylene";
 	if (r == NULL)
 	{
 		if (self->progress == 0)
@@ -998,7 +1006,7 @@ tick_disposal(
 ){
 	if (self->feed_mb == 0)
 	{
-		self->status = "waiting for flowback";
+		self->status = "flowback";
 		return FALSE;
 	}
 	self->status = NULL;
@@ -1185,6 +1193,8 @@ craft_plant_describe(
 
 	if (spec != NULL)
 	{
+		/* (0.117: cracker, column and chemical plant were all called "Plant") */
+		g_variant_dict_insert(props, "title", "s", spec->label);
 		if (self->flow.fault != CRAFT_POWER_FAULT_NONE && self->flow.fault != CRAFT_POWER_FAULT_OVERLOAD)
 			power = g_strdup_printf("Power: %s (needs %.0f-%.0f V AC)", craft_power_fault_to_string(self->flow.fault),
 			                        spec->min_voltage, spec->max_voltage);
@@ -1215,6 +1225,10 @@ craft_plant_describe(
 		bar(props, phase, self->phase == CRAFT_FRACK_DRILLING ? (gdouble)self->phase_ticks / DRILL_TICKS
 		                  : self->phase == CRAFT_FRACK_FRACKING ? (gdouble)self->phase_ticks / FRAC_TICKS : self->remaining);
 	}
+	/* it has all it needs but not the watts: the bar above says how many, and
+	 * nobody took it for the reason (0.117) */
+	if (self->status == NULL && self->wanted > 0.0 && !powered(self))
+		self->status = "enough power, nine tenths of what it takes";
 	if (self->status != NULL)
 	{
 		g_autofree gchar *line = g_strdup_printf("Waiting: %s", self->status);

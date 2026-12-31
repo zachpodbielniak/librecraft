@@ -113,6 +113,32 @@ test_decide(void)
 	g_assert_cmpstr(craft_brain_rule_to_string(CRAFT_BRAIN_RULE_ROAM), ==, "roam");
 }
 
+/* full pockets, and neither rubble nor flowers in them: what goes (0.116) */
+static void
+test_leftovers(void)
+{
+	static const gchar *const bag[] = { "iron_ingot", "prospector", NULL, "sand", "red_sand", "snow", "coal" };
+	static const gchar *const two[] = { "prospector", "coal", "prospector" };
+	static const gchar *const sands[] = { "sand", "red_sand", "sand" };
+	static const guint counts[] = { 4, 1, 0, 11, 13, 3, 17 };
+	static const guint ones[] = { 1, 5, 1 };
+	static const guint heaps[] = { 7, 13, 9 };
+	static const guint few[] = { 3, 2, 1 };
+
+	/* what no step takes, unless the step speaks of it or it is being got */
+	g_assert_cmpstr(craft_brain_leftover(bag, counts, 7, NULL, NULL), ==, "snow");
+	/* then the smaller heap of sand, all its stacks counted together */
+	g_assert_cmpstr(craft_brain_leftover(bag, counts, 7, "snow", NULL), ==, "sand");
+	g_assert_cmpstr(craft_brain_leftover(bag, counts, 7, NULL, "make a wall of snow"), ==, "sand");
+	g_assert_cmpstr(craft_brain_leftover(sands, heaps, 3, NULL, NULL), ==, "red_sand");
+	/* too little of either to do without the other; nor what is being got */
+	g_assert_null(craft_brain_leftover(sands, few, 3, NULL, NULL));
+	g_assert_null(craft_brain_leftover(sands, heaps, 3, "sand", NULL));
+	/* one prospector stays, the second goes */
+	g_assert_cmpstr(craft_brain_leftover(two, ones, 3, NULL, NULL), ==, "prospector");
+	g_assert_null(craft_brain_leftover(two, ones, 2, NULL, NULL));
+}
+
 /* two furnaces share what is worth sharing, and only with coal for both (0.112) */
 static void
 test_fires(void)
@@ -906,6 +932,7 @@ main(
 	g_test_add_func("/client/control/words", test_words);
 	g_test_add_func("/client/control/samples", test_samples);
 	g_test_add_func("/client/control/mends", test_mends);
+	g_test_add_func("/client/control/leftovers", test_leftovers);
 	g_test_add_func("/client/control/fires", test_fires);
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);

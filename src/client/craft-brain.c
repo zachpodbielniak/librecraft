@@ -70,6 +70,7 @@ struct _CraftBrain
 	gboolean         looting;
 	gint             study;       /* what it researches at the desk it has open: the node, -1 none (0.97) */
 	guint            put;         /* and how many of its samples it has put in */
+	guint            lamp_climbs; /* how often it went up to set a lamp down (0.116) */
 	guint            no_room;     /* something made did not fit and lies at its feet: so many things more are dropped for it */
 	guint64          heard;       /* the chat's lines read so far: "No room" is acted on */
 	gboolean         box_tried;   /* the act is about a box: this one */
@@ -171,6 +172,8 @@ struct _CraftBrain
 	gboolean         work_cold;   /* it burns something, and has nothing to burn */
 	gchar           *work_tool;   /* (owned) (nullable) the mould lent to it */
 	guint            kit;         /* tries to get what a mine wants */
+	gboolean         bench_shut;  /* its bench could not be packed up: the furnace stood before it (0.116) */
+	gboolean         unblocks;    /* the furnace before its bench goes first */
 	gboolean         bench_used;  /* something was made since it packed its bench up last (0.115) */
 	guint            fresh_goes;  /* goes at a pickaxe before the last is worn out (0.114) */
 	GHashTable      *wrong;       /* (owned) (element-type utf8): what the step was taken for and does not want */
@@ -716,6 +719,19 @@ next_fire(
 	b->kiln_item = g_steal_pointer(&b->fire_item);
 }
 
+/* whether a furnace touches the bench it cannot get at: in a niche or a tunnel
+ * of its own there is only one side to either (0.116) */
+static gboolean
+furnace_before_bench(
+	CraftBrain *b
+){
+	gint bench[3];
+	gint fire[3];
+
+	return craft_control_nearest(b->control, "crafting_table", 6, TRUE, bench) && craft_control_nearest(b->control, "furnace", 6, TRUE, fire) &&
+	       ABS(bench[0] - fire[0]) <= 1 && ABS(bench[1] - fire[1]) <= 1 && ABS(bench[2] - fire[2]) <= 1;
+}
+
 static void
 on_completed(
 	LrgCommandCall *call,
@@ -788,6 +804,12 @@ on_completed(
 	 * up in turns, for two minutes, 0.115) */
 	if (ok && b->key != NULL && ((strcmp(b->key, "take crafting_table") == 0 && b->bench_used) || strcmp(b->key, "take furnace") == 0 || strcmp(b->key, "take research_desk") == 0))
 		g_hash_table_remove(b->rests, b->key);
+	/* (its furnace stood before its bench: that one is out of the way now, and
+	 * the bench comes along after all.  It went off without it, 0.116) */
+	if (ok && g_strcmp0(b->key, "take furnace") == 0 && b->bench_shut)
+		g_hash_table_remove(b->rests, "take crafting_table");
+	if (g_strcmp0(b->key, "take crafting_table") == 0 || (ok && g_strcmp0(b->key, "take furnace") == 0))
+		b->bench_shut = !ok && strstr(why, "in the way is furnace") != NULL;
 	if (ok && g_strcmp0(b->key, "take crafting_table") == 0)
 		b->bench_used = FALSE;
 	else if (ok && b->doing != NULL && strstr(b->doing, ": craft ") != NULL && strstr(b->doing, "_table\"") == NULL && strstr(b->doing, "_planks\"") == NULL && strstr(b->doing, "\"stick\"") == NULL)
@@ -868,6 +890,14 @@ on_completed(
 		{
 			memcpy(b->shut, (strstr(b->doing, ": use ") != NULL) ? b->desk : b->kiln, sizeof(b->shut));
 			b->shut_on = TRUE;
+		}
+		/* (its own furnace stands before it, in a niche: that is taken up, and
+		 * then it is tried again, 0.116) */
+		else if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && strstr(why, "no way there") != NULL && !b->kiln_on && !resting(b, "unblock") &&
+		         furnace_before_bench(b))
+		{
+			rest(b, "unblock", RESTS);
+			b->unblocks = TRUE;
 		}
 		/* a table one cannot get at any more: another is quicker than a way to it */
 		else if (b->doing != NULL && strstr(b->doing, ": craft ") != NULL && (strstr(why, "no way there") != NULL || strstr(why, "stuck at") != NULL || strstr(why, "does not open") != NULL) &&
@@ -1263,6 +1293,92 @@ oddment(
 				return def;
 		}
 	return NULL;
+}
+
+/**
+ * craft_brain_leftover:
+ * @names: (array length=n_slots): what is in each pocket, %NULL in an empty one
+ * @counts: (array length=n_slots): how many of it
+ * @n_slots: how many pockets
+ * @wanted: (nullable): what is being got just now: that stays
+ * @read: (nullable): the guide's step in small letters: what it speaks of stays
+ *
+ * What goes when the pockets are full and there is no rubble, nothing double
+ * and nothing picked up in passing among it (0.116): things no step of the
+ * guide takes, a second prospector, and the smaller heap of two colours of sand,
+ * which melt to the same glass.  Two players carried thirty-six such stacks, and
+ * every pickaxe and furnace they made fell to the ground.
+ *
+ * Returns: (nullable) (transfer none): the name of it in @names; %NULL: nothing
+ */
+const gchar *
+craft_brain_leftover(
+	const gchar *const *names,
+	const guint        *counts,
+	guint               n_slots,
+	const gchar        *wanted,
+	const gchar        *read
+){
+	static const gchar *const kinds[] = { "snow", "clay", "rapeseed", "egg", "shale_oil_residue", NULL };
+	const gchar *sands[2] = { NULL, NULL };
+	const gchar *prospector = NULL;
+	guint heaps[2] = { 0, 0 };
+	guint i;
+
+	for (i = 0; i < n_slots; i++)
+	{
+		g_autofree gchar *label = NULL;
+		g_autofree gchar *low = NULL;
+		gint sand;
+
+		if (names[i] == NULL || g_strcmp0(names[i], wanted) == 0)
+			continue;
+		if (strcmp(names[i], "prospector") == 0)
+		{
+			if (prospector != NULL)
+				return prospector;
+			prospector = names[i];
+		}
+		sand = (strcmp(names[i], "sand") == 0) ? 0 : (strcmp(names[i], "red_sand") == 0) ? 1 : -1;
+		if (sand >= 0)
+		{
+			sands[sand] = names[i];
+			heaps[sand] += counts[i];
+		}
+		if (!g_strv_contains(kinds, names[i]))
+			continue;
+		label = craft_recipe_humanize(names[i]);
+		low = g_ascii_strdown(label, -1);
+		if (read == NULL || strstr(read, low) == NULL)
+			return names[i];
+	}
+	/* (eight of the other are glass enough for what lamps and prospectors take) */
+	if (sands[0] != NULL && sands[1] != NULL && MAX(heaps[0], heaps[1]) >= 8)
+		return (heaps[0] < heaps[1]) ? sands[0] : sands[1];
+	return NULL;
+}
+
+/* the same, of what is carried */
+static const CraftItemDef *
+leftover(
+	CraftClient *c,
+	const gchar *wanted,
+	const gchar *read
+){
+	const gchar *names[CRAFT_CLIENT_INV_SLOTS];
+	guint counts[CRAFT_CLIENT_INV_SLOTS];
+	const gchar *name;
+	guint i;
+
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		names[i] = (def != NULL) ? def->name : NULL;
+		counts[i] = c->inv[i].count;
+	}
+	name = craft_brain_leftover(names, counts, CRAFT_CLIENT_INV_SLOTS, wanted, read);
+	return (name != NULL) ? craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, name)) : NULL;
 }
 
 /* the best weapon carried (a gun only with rounds is the game's to say: melee) */
@@ -4641,7 +4757,9 @@ light_up(
 		{
 			JsonObject *o = with_string("block", lamp);
 
-			rest(b, "take lamp", RESTS);
+			/* (long enough not to do it over and over; it waited out a minute
+			 * and a half beside a lamp in a better place, 0.116) */
+			rest(b, "take lamp", RESTS / 4);
 			json_object_set_int_member(o, "count", 1);
 			json_object_set_double_member(o, "seconds", 20.0);
 			act(b, rule, NULL, "dig", o);
@@ -4652,6 +4770,19 @@ light_up(
 		return FALSE;
 	if (takes_engine(b, rule) || packs(b, rule, parts, counts))
 		return TRUE;
+	/* up with it first (0.116): the coal for it was dug for down a mine, the
+	 * level ground was the meadow twenty-eight blocks overhead, and it ended up
+	 * wiring a lamp in a crack in the rock */
+	if ((craft_brain_deep_down(c) || under_ground(c)) && !resting(b, "up with the lamp"))
+	{
+		if (++b->lamp_climbs <= 6)
+		{
+			climb(b, rule, NULL);
+			return TRUE;
+		}
+		rest(b, "up with the lamp", RESTS);
+	}
+	b->lamp_climbs = 0;
 	if (!level_site(b, c->pos[0], c->pos[2], cell))
 		return FALSE;
 	sets_at(b, rule, "light up", lamp, cell);
@@ -7584,6 +7715,23 @@ craft_brain_frame(
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "key", with_string("key", "sneak"));
 		return;
 	}
+	/* the furnace before its bench */
+	if (b->unblocks && !s.window && !s.dead && s.foe < 0.0)
+	{
+		const CraftItemDef *with = tool_for(c, "furnace");
+
+		b->unblocks = FALSE;
+		if (with != NULL && with->tool == CRAFT_TOOL_PICKAXE && craft_control_nearest(b->control, "furnace", 5, TRUE, cell))
+		{
+			JsonObject *o = with_string("block", "furnace");
+
+			json_object_set_int_member(o, "count", 1);
+			json_object_set_double_member(o, "seconds", 15.0);
+			json_object_set_string_member(o, "with", with->name);
+			act(b, CRAFT_BRAIN_RULE_STEP, NULL, "dig", o);
+			return;
+		}
+	}
 	/* full pockets: out with what it has too much of */
 	{
 		GPtrArray *said = b->control->said;
@@ -7603,6 +7751,8 @@ craft_brain_frame(
 				out = ballast(c, b->target);
 			if (out == NULL && !c->grid_on)
 				out = oddment(c, b->target, b->read);
+			if (out == NULL && !c->grid_on)
+				out = leftover(c, b->target, b->read);
 			rest(b, "drop", 8 * G_USEC_PER_SEC);
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
@@ -7624,6 +7774,8 @@ craft_brain_frame(
 				out = ballast(c, b->target);
 			if (out == NULL && pockets_free(c) < 3u)
 				out = oddment(c, b->target, b->read);
+			if (out == NULL && pockets_free(c) < 3u)
+				out = leftover(c, b->target, b->read);
 			if (out != NULL)
 			{
 				rest(b, "drop", G_USEC_PER_SEC);

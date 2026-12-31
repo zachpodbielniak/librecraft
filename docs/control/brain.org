@@ -109,6 +109,9 @@ $ librecraftctl brain lines=4
 | step | it passes sand within twelve blocks and has less than four of sand or glass (0.115) | takes four along: the first lamp takes glass |
 | roam | night, in a mine, nothing to dig (0.115) | puts its bed down there and sleeps, instead of standing till morning |
 | step | it packed its bench up and made nothing at it (0.115) | leaves it standing for a while when it is set down again, so that two rules do not take turns with it |
+| loot | the pockets are full, or fewer than three are free, and there is no rubble and nothing picked up in passing left (0.116) | throws away what no step of the guide takes (snow, clay, rapeseed, eggs, shale oil residue), a second prospector, and the smaller heap of sand and red sand when the other is eight or more. What the step names, or what it is getting just now, stays |
+| step | it has a lamp and a generator to set up and is under rock, having dug for the coal (0.116) | climbs out before it looks for level ground, instead of picking a place overhead and then building in a crack of the cave |
+| step | its furnace stands before its bench, so that it cannot get at the bench (0.116) | takes the furnace up first, then uses the bench or packs it up; it used to walk off and leave the bench |
 | loot | hardly a pocket is free (0.112) | throws all of a kind of rubble away in one go but for a stack, and all of what it has no use for |
 | step | it would climb out for the next thing between dusk and dawn, has pickaxe enough left for the way up as well (0.110) and is not hungry (0.109) | stays below and digs copper, tin, iron and coal for the steps to come, and goes up in the morning |
 | find-food | no animal in sight (0.109) | goes on nearly straight, eight degrees to a side at most, and not in a circle |

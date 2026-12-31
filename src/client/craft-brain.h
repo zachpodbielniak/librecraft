@@ -147,6 +147,15 @@ craft_brain_decide(
 	const CraftBrainSense *sense
 );
 
+const gchar *
+craft_brain_leftover(
+	const gchar *const *names,
+	const guint        *counts,
+	guint               n_slots,
+	const gchar        *wanted,
+	const gchar        *read
+);
+
 gdouble
 craft_brain_flees_at(
 	guint foes

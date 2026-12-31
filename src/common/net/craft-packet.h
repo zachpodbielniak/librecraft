@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (42)
+#define CRAFT_PROTOCOL_VERSION (43)
 
 /**
  * CRAFT_GRID_TIDY:
@@ -260,12 +260,13 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_QUESTS: server → client `(a(ssddb))`: the player's
  *   contracts: each one's title, its progress, and where it leads (x, z;
  *   the last says whether it has a place) (protocol 27)
- * @CRAFT_PACKET_GUIDE: server → client `(ssssuuubddb)`: the player's
+ * @CRAFT_PACKET_GUIDE: server → client `(ssssuuubddbs)`: the player's
  *   guide step (0.71): its chapter, its title, how to do it, the progress
  *   ("2/4", or empty), its number in the chapter, how many the chapter
  *   has, 0 (nothing to show), 1 (a step) or 2 (the guide is finished),
  *   whether the step before was just done, and where it leads (x, z; the
- *   last says whether it has a place) (protocol 29)
+ *   last says whether it has a place) (protocol 29), and the block that
+ *   stands there when it is the player's own, or empty (protocol 43)
  * @CRAFT_PACKET_PARTY: server → client `(ba(sdddddb)a(ussddd))`: the
  *   player's party (0.72), twice a second: whether they are in one; the
  *   others in it (name, x, y, z, health, yaw, whether they are online);

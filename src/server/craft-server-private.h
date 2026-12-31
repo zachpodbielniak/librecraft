@@ -330,6 +330,11 @@ struct _CraftSession
 	gdouble           guide_oil[2];       /* x and z of what their prospector found last (0.100) */
 	gboolean          guide_has_oil;
 	gdouble           guide_place[3];   /* the settlement a `reach` step leads to */
+	GHashTable       *guide_places;     /* (element-type utf8 CraftBlockPos) (owned) (nullable): where their own machines stand (0.115) */
+	const gchar      *guide_own;        /* (nullable) (static): the one the marker leads back to now, */
+	gdouble           guide_own_at[2];  /* its x and z */
+	guint             guide_own_looks;
+	const CraftGuideStep *guide_fetched; /* (unowned) (nullable): the step whose `back` they have been to, only compared */
 	/* cutscenes (0.89, craft-cutscenes.c) */
 	gboolean          watches;          /* their client plays them */
 	guint             watching;         /* ticks the one they were sent may still run, 0: none does */
@@ -513,6 +518,12 @@ void           craft_guide_event             (CraftServer       *self,
                                               CraftGuideGoal     goal,
                                               const gchar       *name,
                                               guint              count);
+void           craft_guide_own_place         (CraftServer       *self,
+                                              CraftSession      *s,
+                                              const gchar       *name,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void           craft_guide_oil_found         (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               x,

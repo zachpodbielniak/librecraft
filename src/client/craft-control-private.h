@@ -172,6 +172,9 @@ void        craft_control_walk_to      (CraftWalk     *w,
 void        craft_control_walk_clear   (CraftWalk     *w);
 gboolean    craft_control_walk_plan    (CraftControl  *self,
                                         CraftWalk     *w);
+CraftJobState craft_control_step_walk  (CraftControl  *self,
+                                        CraftJob      *job,
+                                        gdouble        dt);
 gboolean    craft_control_free_spot    (CraftClient   *c,
                                         guint          nth,
                                         gint          *cell);

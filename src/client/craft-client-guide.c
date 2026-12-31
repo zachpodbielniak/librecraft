@@ -200,6 +200,8 @@ craft_client_guide_hud(
 	gboolean where;
 	gdouble px;
 	gdouble pz;
+	const gchar *own;
+	g_autofree gchar *whose = NULL;
 	g_autoptr(GPtrArray) lines = NULL;
 	g_autoptr(GPtrArray) heads = NULL;
 	g_autofree gchar *told = NULL;
@@ -220,7 +222,7 @@ craft_client_guide_hud(
 	if (self->guide == NULL || self->dead || self->inventory_open || self->book_open || self->research_open || self->board_open ||
 	    !craft_config_get_boolean(self->config, "client.guide.show"))
 		return;
-	g_variant_get(self->guide, "(&s&s&s&suuubddb)", &chapter, &title, &text, &progress, &number, &of, &state, &done, &px, &pz, &where);
+	g_variant_get(self->guide, "(&s&s&s&suuubddb&s)", &chapter, &title, &text, &progress, &number, &of, &state, &done, &px, &pz, &where, &own);
 	if (state == 0 || (state == 2 && self->guide_cheer <= 0.0))
 		return;
 	if (state == 2)
@@ -240,7 +242,10 @@ craft_client_guide_hud(
 		gdouble dz = pz - self->pos[2];
 
 		/* (and how many there are yet: a step may lead somewhere and count, 0.97) */
-		way = g_strdup_printf("%s%s%.0f m %s", progress, *progress != '\0' ? "   " : "", sqrt(dx * dx + dz * dz),
+		/* (0.115) and that it is a machine of theirs it leads back to */
+		whose = (*own != '\0') ? g_strdup_printf("Your %s   ", own) : g_strdup("");
+		g_strdelimit(whose, "_", ' ');
+		way = g_strdup_printf("%s%s%s%.0f m %s", progress, *progress != '\0' ? "   " : "", whose, sqrt(dx * dx + dz * dz),
 		                      craft_client_bearing(self, dx, dz));
 	}
 	h = 2 * pad + fs + 3 * scale + (gint)heads->len * (big + 2 * scale) + (gint)lines->len * (fs + 2 * scale) +

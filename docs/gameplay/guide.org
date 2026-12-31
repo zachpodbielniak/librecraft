@@ -28,6 +28,10 @@ A new player sees one thing to do at a time, at the top right: what, how, and ho
 - Nothing has to be done in order. What you make, place, use, break, eat or kill counts for every step it belongs to, so a step you did early is passed over when its turn comes.
 - The text names your own keys, or your gamepad's buttons when you used the gamepad last.
 - A step that leads somewhere (a village) says how far and which way.
+- *The way back to your own machines* (0.115). The guide notes where you set your research desk and your refinery down, or used them last. When a step wants fuel from the refinery, the panel leads there: /Your refinery 724 m to your right/. When you carry everything a research step asks for, it leads to your desk. A machine that was taken away is forgotten once you are near enough to see that. One from before 0.115 is noted the first time you are near it again while a step wants it.
+
+[[file:../images/m108-own-refinery.png]]
+
 - Steps this world can't finish are left out: research where the tech tree is off, villages where there are none.
 - There is no reward: it is only there to show you the way.
 
@@ -100,6 +104,8 @@ chapters:
 
 A step may also say =near: [lava_pool]= (an open one in volcanic country, looked for up to two thousand blocks away), =near: [oil_seep]= (0.99, the same for a seep on dry land: the step /Find bitumen/ has it, for a seep is a single black block; it leads to none higher than 64 blocks over the sea, and on after a minute and a half there, in case somebody dug it up already) or =near: [gas_station, garage]=, beside its goal (0.97): the marker then leads to the nearest building of one of these kinds, the names of =data/worldgen/city2.yaml='s blueprints, up to some four hundred blocks away. It is looked for a little further out every second. Who has been there for a bit over a minute with the step still open is led on to the next one. It does not go with =reach= or =meet=, which have a marker of their own.
 
+=back: { refinery: gasoline_canister, count: 2 }= (0.115) leads to a machine of the player's own instead: the one of that kind they set down or used last, until they have carried so many of what is fetched there (1 without =count=). A step with a =research= goal needs no =back= for the desk: the marker leads there by itself as soon as all samples are carried. =back= does not go with =near=, =reach= or =meet=. Nothing is shown while the player has no such machine.
+
 - A name with =#= in front is a tag of =data/tags.yaml= (=#logs=, =#planks=).
 - ={inventory}=, ={use}=, ={attack}=, ={recipe_book}= and the other names of =client.controls.keys= become the player's key or button.
 - A step has one goal. A guide holds 256 steps at most.
@@ -111,6 +117,7 @@ A step may also say =near: [lava_pool]= (an open one in volcanic country, looked
 :END:
 - *Reading*: =src/common/game/craft-guide.c= turns a file and what it extends into an immutable, reference-counted =CraftGuide=, read once when the world starts.
 - *Following*: =src/server/craft-guide-server.c=. Code that does something calls =craft_guide_event()=; once a second =craft_guide_session_tick()= looks at the step shown for what no event tells (carried, worn, researched, reached, nights).
-- *Saved* in the player's file as =guide:= ([[file:../architecture/save-format.org][world format]] 36).
-- *GUIDE* (protocol 29) sends the step to show when it changes; the panel is =src/client/craft-client-guide.c=.
+- *Saved* in the player's file as =guide:= ([[file:../architecture/save-format.org][world format]] 36), with =places:=, where their own machines stand (59).
+- *Own machines*: =craft_guide_own_place()= is told of every block set down or used and keeps those some step leads back to; =look_for_own()= chooses between them once a second.
+- *GUIDE* (protocol 29; since 43 with the name of the player's own machine the marker leads to) sends the step to show when it changes; the panel is =src/client/craft-client-guide.c=.
 - *Tests*: =tests/test-guide.c=. It also checks every guide of the game: each name exists, and what the tech tree locks is researched by an earlier step.

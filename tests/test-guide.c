@@ -559,6 +559,10 @@ test_reader(void)
 		"extends: ../../etc/passwd\nchapters:\n" CHAPTER("a") "    steps:\n" STEP("x"),
 		"extends: missing\nchapters:\n" CHAPTER("a") "    steps:\n" STEP("x"),
 		"chapters: \"text\"\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, back: refinery, goal: { break: [dirt] } }\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, back: { count: 2 }, goal: { break: [dirt] } }\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, back: { refinery: gasoline_canister, count: 0 }, goal: { break: [dirt] } }\n",
+		"chapters:\n" CHAPTER("a") "    steps:\n      - { id: x, title: T, text: X, back: { refinery: gasoline_canister }, near: [oil_seep], goal: { break: [dirt] } }\n",
 		"{ unclosed\n",
 	};
 	g_autofree gchar *root = bot_tmp_dir();
@@ -694,6 +698,12 @@ setup(
 	           "      - { id: lamp, title: A lamp, text: X, goal: { run: [incandescent_lamp] } }\n"
 	           "      - { id: jack, title: Pump, text: X, goal: { run: [pumpjack] } }\n"
 	           "      - { id: end, title: The end, text: X, goal: { break: [bedrock] } }\n");
+	/* the way back to a machine of their own */
+	write_file(w->mods, "gmode/modes/guide-back.yaml", "extends: guide-test\nlabel: Guide back\ndescription: a guide\nguide: guide-back\ninventory: { system: classic }\n");
+	write_file(w->mods, "gmode/guides/guide-back.yaml",
+	           "chapters:\n"
+	           "  - id: industry\n    title: Industry\n    steps:\n"
+	           "      - { id: chemistry, title: Chemistry, text: X, back: { refinery: gasoline_canister, count: 2 }, goal: { research: [chemistry] } }\n");
 	/* a world of cities, with the old trading villages between them */
 	write_file(w->mods, "gmode/modes/guide-city.yaml",
 	           "extends: guide-test\nlabel: Guide city\ndescription: a guide\nworld: { generator: city3 }\nguide: guide-city\n");
@@ -708,7 +718,7 @@ setup(
 	paths[0] = w->mods;
 	paths[1] = NULL;
 	w->config = craft_config_new();
-	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : g_strcmp0(data, "aside") == 0 ? "guide-aside" : g_strcmp0(data, "run") == 0 ? "guide-run" : "guide-test", NULL);
+	craft_config_set_string(w->config, "server.world.mode", g_strcmp0(data, "city") == 0 ? "guide-city" : g_strcmp0(data, "aside") == 0 ? "guide-aside" : g_strcmp0(data, "run") == 0 ? "guide-run" : g_strcmp0(data, "back") == 0 ? "guide-back" : "guide-test", NULL);
 	craft_config_set_string(w->config, "server.world.seed", g_strcmp0(data, "city") == 0 ? "12" : "5", NULL);
 	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
@@ -1121,6 +1131,80 @@ rewrite(
 	g_assert_true(g_file_set_contents(path, out->str, -1, NULL));
 }
 
+/* back (0.115): the marker leads to a machine of their own for what is fetched
+ * there, then to the desk, stays through a new start, and goes with the machine */
+static void
+test_back(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = w->x - 1;
+	gint z = w->z + 2;
+	g_autofree gchar *path = g_build_filename(w->dir, "players", "Hero.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *line = NULL;
+
+	(void)data;
+	BOT_WAIT(b, AT("Chemistry"));
+	/* neither of the two stands anywhere, and somebody's refinery is not theirs */
+	put_block(w, x, 65, z, "refinery");
+	bot_pump(b, 1500);
+	g_assert_false(b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "");
+
+	/* one they work with is */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 65, z));
+	BOT_WAIT(b, b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "refinery");
+	g_assert_cmpfloat(fabs(b->guide_at[0] - (x + 0.5)), <, 0.01);
+	g_assert_cmpfloat(fabs(b->guide_at[1] - (z + 0.5)), <, 0.01);
+
+	/* their file keeps it: nothing else tells whose it is */
+	stop(w);
+	g_assert_true(g_file_get_contents(path, &text, NULL, NULL));
+	line = g_strdup_printf("\"refinery\": [%d, 65, %d]", x, z);
+	g_assert_nonnull(strstr(text, line));
+	start(w);
+	b = w->bot;
+	BOT_WAIT(b, AT("Chemistry") && b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "refinery");
+
+	/* one canister is not the two; with both, and no sulfur yet, it leads nowhere */
+	command(w, "/give Hero gasoline_canister 1");
+	bot_pump(b, 1500);
+	g_assert_cmpstr(b->guide_own, ==, "refinery");
+	command(w, "/give Hero gasoline_canister 1");
+	BOT_WAIT(b, !b->guide_place);
+	/* and with that to the desk they set down */
+	command(w, "/give Hero research_desk 1");
+	hold(w, "research_desk");
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_PLACE, "(iiiq)", w->x + 2, 65, z, ITEM("research_desk")));
+	BOT_WAIT(b, bot_block(b, w->x + 2, 65, z) == (gint)ITEM("research_desk"));
+	bot_pump(b, 1300);
+	g_assert_false(b->guide_place);
+	command(w, "/give Hero sulfur 4");
+	BOT_WAIT(b, b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "research_desk");
+	g_assert_cmpfloat(fabs(b->guide_at[0] - (w->x + 2.5)), <, 0.01);
+
+	/* nonsense in the file is left out; and a desk it does not name (from before
+	 * 0.115) is found, for it is theirs and stands about */
+	stop(w);
+	rewrite(w, "guide:\n  on: true\n  places:\n    \"refinery\": [99999999999999, 1, 2]\n    \"../x\": [1, 2, 3]\n"
+	           "    \"tank\": [1, 2]\n    \"well\": 7\n");
+	start(w);
+	b = w->bot;
+	BOT_WAIT(b, AT("Chemistry") && b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "research_desk");
+	g_assert_cmpfloat(fabs(b->guide_at[0] - (w->x + 2.5)), <, 0.01);
+
+	/* it is taken away: nothing leads there any more */
+	put_block(w, w->x + 2, 65, z, "stone");
+	BOT_WAIT(b, !b->guide_place);
+	g_assert_cmpstr(b->guide_own, ==, "");
+}
+
 static void
 test_player_files(
 	World         *w,
@@ -1319,6 +1403,7 @@ main(
 	g_test_add("/guide/commands", World, NULL, setup, test_commands, teardown);
 	g_test_add("/guide/aside", World, "aside", setup, test_aside, teardown);
 	g_test_add("/guide/run", World, "run", setup, test_run, teardown);
+	g_test_add("/guide/back", World, "back", setup, test_back, teardown);
 	g_test_add("/guide/hamlet", World, "city", setup, test_hamlet, teardown);
 	g_test_add("/guide/no-research", World, "no-research", setup, test_no_research, teardown);
 	g_test_add("/guide/player-files", World, NULL, setup, test_player_files, teardown);

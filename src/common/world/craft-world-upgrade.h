@@ -172,8 +172,10 @@ G_BEGIN_DECLS
  * 57. what lies on the ground (0.97): lying.yaml: nothing to convert
  * 58. what a refinery fills canisters with (0.113): `tap` of its block entity:
  *    nothing to convert
+ * 59. where a player's own machines stand (0.115): `places` of the `guide` in
+ *    their file: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (58)
+#define CRAFT_WORLD_FORMAT_VERSION (59)
 
 /**
  * CraftWorldUpgradeContext:

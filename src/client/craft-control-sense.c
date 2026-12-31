@@ -284,9 +284,10 @@ guide(
 	gdouble x;
 	gdouble z;
 	gboolean there;
+	const gchar *own;
 	g_autofree gchar *plain = NULL;
 
-	g_variant_get(c->guide, "(&s&s&s&suuubddb)", &chapter, &title, &text, &progress, &n, &of, &state, &cheer, &x, &z, &there);
+	g_variant_get(c->guide, "(&s&s&s&suuubddb&s)", &chapter, &title, &text, &progress, &n, &of, &state, &cheer, &x, &z, &there, &own);
 	plain = craft_client_guide_text(c, text);
 	json_object_set_string_member(o, "chapter", chapter);
 	json_object_set_string_member(o, "step", title);
@@ -299,6 +300,8 @@ guide(
 	{
 		json_object_set_double_member(o, "x", tenth(x));
 		json_object_set_double_member(o, "z", tenth(z));
+		if (*own != '\0')
+			json_object_set_string_member(o, "own", own);
 	}
 	return o;
 }

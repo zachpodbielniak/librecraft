@@ -43,6 +43,9 @@
 #define NEAR_SEARCHED (75)    /* looks spent there after which it leads on */
 #define NEAR_AGAIN  (90)      /* looks before a nearer one is looked for */
 #define PLACE_LOOKS (10)      /* looks (seconds) between two searches for a settlement */
+#define MAX_PLACES (32)       /* machines of their own a player's file may name (0.115) */
+#define PLACE_FAR  (G_GINT64_CONSTANT(100000000)) /* and no farther out than this */
+#define OWN_LOOKS  (5)        /* looks between two for one nobody has noted */
 #define DUSK       (13000)
 #define EVENING   (3000)     /* ticks before it from which a night to live through is what comes next */
 #define DAY_TICKS  (24000)
@@ -279,6 +282,8 @@ finish(
 	s->guide_near_for = 0;
 	s->guide_been_n = 0;
 	s->guide_has_oil = FALSE;
+	s->guide_own = NULL;
+	s->guide_fetched = NULL;
 }
 
 /**
@@ -523,6 +528,213 @@ craft_guide_oil_found(
 	s->guide_oil[1] = z + 0.5;
 	s->guide_has_oil = TRUE;
 	s->guide_dirty = TRUE;
+}
+
+/* back_to: whether some step leads back to a machine called @name: the desk
+ * whenever something is researched, and what a step's `back` names */
+static gboolean
+back_to(
+	CraftServer *self,
+	const gchar *name
+){
+	guint i;
+
+	if (self->guide == NULL || name == NULL)
+		return FALSE;
+	if (strcmp(name, "research_desk") == 0)
+		return TRUE;
+	for (i = 0; i < self->guide->steps->len; i++)
+		if (g_strcmp0(((const CraftGuideStep *)g_ptr_array_index(self->guide->steps, i))->back, name) == 0)
+			return TRUE;
+	return FALSE;
+}
+
+/* own_place: the same, for a name known to be one of those */
+static void
+own_place(
+	CraftSession *s,
+	const gchar  *name,
+	gint          x,
+	gint          y,
+	gint          z
+){
+	CraftBlockPos *at;
+
+	if (s->guide_places == NULL)
+		s->guide_places = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	if (g_hash_table_size(s->guide_places) >= MAX_PLACES && !g_hash_table_contains(s->guide_places, name))
+		return;
+	at = g_new0(CraftBlockPos, 1);
+	at->x = x;
+	at->y = y;
+	at->z = z;
+	g_hash_table_replace(s->guide_places, g_strdup(name), at);
+}
+
+/**
+ * craft_guide_own_place: (skip)
+ * @self: the server
+ * @s: a player who set a block down or used it (their region's thread)
+ * @name: (nullable): the block
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Notes where a machine of theirs stands, when some step of the guide leads
+ * back to one of that kind (0.115).  The last one set down or used counts.
+ */
+void
+craft_guide_own_place(
+	CraftServer  *self,
+	CraftSession *s,
+	const gchar  *name,
+	gint          x,
+	gint          y,
+	gint          z
+){
+	if (back_to(self, name))
+		own_place(s, name, x, y, z);
+}
+
+/* carries: how many of the items @ids they have on them */
+static guint
+carries(
+	CraftSession  *s,
+	const guint16 *ids,
+	guint          n_ids
+){
+	guint n = 0;
+	guint i;
+	guint k;
+
+	for (i = 0; s->inventory != NULL && i < craft_inventory_get_size(s->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+		for (k = 0; st != NULL && !craft_item_stack_is_empty(st) && k < n_ids; k++)
+			if (st->item == ids[k])
+			{
+				n += st->count;
+				break;
+			}
+	}
+	return n;
+}
+
+/* all_samples: whether they carry everything the desk wants for @step */
+static gboolean
+all_samples(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	g_autofree guint8 *done = craft_progression_done(self, s->name);
+	guint i;
+	guint k;
+
+	for (i = 0; step->names[i] != NULL; i++)
+	{
+		const CraftResearchNode *node = craft_research_table_lookup(self->research, step->names[i]);
+
+		if (node == NULL || done[node->index])
+			continue;
+		for (k = 0; k < node->n_samples; k++)
+		{
+			const CraftResearchSample *a = &node->samples[k];
+			guint has = (a->any != NULL && a->any->len > 0) ? carries(s, (const guint16 *)(gpointer)a->any->data, a->any->len)
+			                                                : carries(s, &a->item, 1);
+
+			if (has < a->count)
+				return FALSE;
+		}
+		return node->n_samples > 0;
+	}
+	return FALSE;
+}
+
+/*
+ * look_for_own:
+ *
+ * The marker back to a machine of theirs (0.115): the refinery, while the step
+ * wants what is fetched there and they have not had it; and the desk, once they
+ * carry all it asks for.  Nothing said where either stood, and who had been
+ * down for the sulfur for an hour did not find back to their own fuel.
+ */
+static void
+look_for_own(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftGuideStep *step
+){
+	const gchar *name = NULL;
+	const CraftBlockPos *at = NULL;
+	const gchar *was = s->guide_own;
+	gdouble from[2] = { s->guide_own_at[0], s->guide_own_at[1] };
+
+	if (step->back != NULL && s->guide_fetched != step)
+	{
+		guint16 item = craft_item_registry_lookup(self->items, step->back_for);
+
+		if (item != CRAFT_ITEM_NONE && carries(s, &item, 1) >= step->back_count)
+			s->guide_fetched = step;
+		else
+			name = step->back;
+	}
+	if (name == NULL && step->goal == CRAFT_GUIDE_GOAL_RESEARCH && all_samples(self, s, step))
+		name = "research_desk";
+	s->guide_own = NULL;
+	if (name != NULL && s->region != NULL)
+	{
+		at = (s->guide_places != NULL) ? g_hash_table_lookup(s->guide_places, name) : NULL;
+		if (at != NULL)
+		{
+			CraftChunkPos cp;
+			const gchar *there;
+
+			/* (it was taken away, as far as can be seen from here) */
+			craft_chunk_pos_from_block(at->x, at->y, at->z, &cp);
+			if (lrg_voxel_world_has_chunk(s->region->world, cp.x, cp.y, cp.z))
+			{
+				there = lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(s->region->world, at->x, at->y, at->z));
+				if (g_strcmp0(there, name) != 0)
+				{
+					g_hash_table_remove(s->guide_places, name);
+					at = NULL;
+				}
+			}
+		}
+		/* one from before this was noted, or their other one: when it is about */
+		else if (s->guide_own_looks++ % OWN_LOOKS == 0)
+		{
+			GHashTableIter iter;
+			gpointer v;
+
+			g_hash_table_iter_init(&iter, s->region->block_entities);
+			while (at == NULL && g_hash_table_iter_next(&iter, NULL, &v))
+			{
+				gint x;
+				gint y;
+				gint z;
+
+				if (g_strcmp0(craft_block_entity_get_owner(v), s->name) != 0)
+					continue;
+				craft_block_entity_get_position(v, &x, &y, &z);
+				if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(s->region->world, x, y, z)), name) != 0)
+					continue;
+				own_place(s, name, x, y, z);
+				at = (s->guide_places != NULL) ? g_hash_table_lookup(s->guide_places, name) : NULL;
+				break;
+			}
+		}
+	}
+	if (at != NULL)
+	{
+		s->guide_own = g_intern_string(name);
+		s->guide_own_at[0] = at->x + 0.5;
+		s->guide_own_at[1] = at->z + 0.5;
+	}
+	if (was != s->guide_own || (at != NULL && (from[0] != s->guide_own_at[0] || from[1] != s->guide_own_at[1])))
+		s->guide_dirty = TRUE;
 }
 
 /* look: how far @s is with @step now, for the goals no event tells of */
@@ -799,6 +1011,7 @@ craft_guide_session_tick(
 	if (step != s->guide_shown)
 	{
 		s->guide_shown = step;
+		s->guide_own = NULL;
 		s->guide_dirty = TRUE;
 	}
 	if (step == NULL)
@@ -828,6 +1041,9 @@ craft_guide_session_tick(
 	/* where a building of that kind is */
 	if (step->near != NULL)
 		look_for_building(self, s, step);
+	/* or a machine of their own */
+	else if (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH)
+		look_for_own(self, s, step);
 	/* where a settlement is: again every few looks, as they walk */
 	if (step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_place_age++ % PLACE_LOOKS == 0)
 	{
@@ -869,17 +1085,20 @@ craft_guide_send(
 	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
 	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET || step->near != NULL) &&
 	                 s->guide_has_place;
+	/* (what was looked up for the step before is not for this one) */
+	gboolean own = step != NULL && step == s->guide_shown && s->guide_own != NULL && (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH);
 	gboolean oil = step != NULL && step->goal == CRAFT_GUIDE_GOAL_RUN && s->guide_has_oil && g_strv_contains((const gchar *const *)step->names, "pumpjack");
 
 	s->guide_dirty = FALSE;
 	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)
 	                                             : g_strdup("");
-	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_GUIDE, "(ssssuuubddb)",
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_GUIDE, "(ssssuuubddbs)",
 	                                              step != NULL ? step->chapter_title : "", step != NULL ? step->title : "",
 	                                              step != NULL ? step->text : "", progress, step != NULL ? step->number : 0,
 	                                              step != NULL ? step->chapter_steps : 0, state, s->guide_cheer,
-	                                              oil ? s->guide_oil[0] : where ? s->guide_place[0] : 0.0,
-	                                              oil ? s->guide_oil[1] : where ? s->guide_place[2] : 0.0, where || oil));
+	                                              own ? s->guide_own_at[0] : oil ? s->guide_oil[0] : where ? s->guide_place[0] : 0.0,
+	                                              own ? s->guide_own_at[1] : oil ? s->guide_oil[1] : where ? s->guide_place[2] : 0.0,
+	                                              where || oil || own, own ? s->guide_own : ""));
 	s->guide_cheer = FALSE;
 	/* told that it is over, once */
 	if (state == 2)
@@ -1032,6 +1251,18 @@ craft_guide_save_lines(
 	/* every name was checked when the guide or this file was read */
 	if (s->guide_chapter != NULL)
 		g_string_append_printf(out, "  chapter: \"%s\"\n", s->guide_chapter);
+	/* where their own machines stand (0.115, world format 59) */
+	if (s->guide_places != NULL && g_hash_table_size(s->guide_places) > 0)
+	{
+		g_string_append(out, "  places:\n");
+		g_hash_table_iter_init(&iter, s->guide_places);
+		while (g_hash_table_iter_next(&iter, &id, &n))
+		{
+			const CraftBlockPos *at = n;
+
+			g_string_append_printf(out, "    \"%s\": [%d, %d, %d]\n", (const gchar *)id, at->x, at->y, at->z);
+		}
+	}
 	if (s->guide_have == NULL || g_hash_table_size(s->guide_have) == 0)
 		return;
 	g_string_append(out, "  steps:\n");
@@ -1061,6 +1292,7 @@ craft_guide_read(
 	YamlNode *n = yaml_mapping_has_member(m, "guide") ? yaml_mapping_get_member(m, "guide") : NULL;
 	YamlMapping *g = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
 	YamlMapping *steps;
+	YamlMapping *places;
 	guint i;
 
 	if (g == NULL)
@@ -1071,6 +1303,24 @@ craft_guide_read(
 	{
 		g_free(s->guide_chapter);
 		s->guide_chapter = g_strdup(yaml_mapping_get_string_member(g, "chapter"));
+	}
+	n = yaml_mapping_has_member(g, "places") ? yaml_mapping_get_member(g, "places") : NULL;
+	places = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
+	for (i = 0; places != NULL && i < yaml_mapping_get_size(places) && i < MAX_PLACES; i++)
+	{
+		const gchar *id = yaml_mapping_get_key(places, i);
+		YamlNode *v = yaml_mapping_get_member(places, id);
+		YamlSequence *q = (v != NULL && yaml_node_get_node_type(v) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(v) : NULL;
+		gint64 at[3];
+		guint k;
+
+		if (q == NULL || yaml_sequence_get_length(q) != 3 || !craft_guide_name_is_valid(id))
+			continue;
+		for (k = 0; k < 3; k++)
+			at[k] = yaml_sequence_get_int_element(q, k);
+		/* (Fix: CWE-190: an edited file's numbers are not cut down to a gint) */
+		if (ABS(at[0]) <= PLACE_FAR && ABS(at[1]) <= PLACE_FAR && ABS(at[2]) <= PLACE_FAR)
+			own_place(s, id, (gint)at[0], (gint)at[1], (gint)at[2]);
 	}
 	n = yaml_mapping_has_member(g, "steps") ? yaml_mapping_get_member(g, "steps") : NULL;
 	steps = (n != NULL && yaml_node_get_node_type(n) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(n) : NULL;
@@ -1096,5 +1346,6 @@ craft_guide_session_clear(
 	CraftSession *s
 ){
 	g_clear_pointer(&s->guide_have, g_hash_table_unref);
+	g_clear_pointer(&s->guide_places, g_hash_table_unref);
 	g_clear_pointer(&s->guide_chapter, g_free);
 }

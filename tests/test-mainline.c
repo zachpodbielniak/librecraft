@@ -942,7 +942,8 @@ test_advice(
 	}
 	command(w, "/fill %d %d %d %d %d %d cobblestone", st.x - 9, st.y, (gint)floor(pos[2]) - 1, st.x + 9, st.y, (gint)floor(pos[2]) + 1);
 	WAIT_FOR(w, 30, track(w, gap->key) == 1);
-	g_assert_true(bot_chat_contains(w->bot, "The line is clear"));
+	/* (the track is there before the word of it has come over) */
+	BOT_WAIT(w->bot, bot_chat_contains(w->bot, "The line is clear"));
 	g_rec_mutex_lock(&rail->lock);
 	after = craft_rail_line_advice(w->server, rail, pos);
 	g_rec_mutex_unlock(&rail->lock);

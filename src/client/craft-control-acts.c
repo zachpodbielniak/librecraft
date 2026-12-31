@@ -493,6 +493,9 @@ door_ahead(
 	return FALSE;
 }
 
+static gboolean on_the_brink (CraftClient *c,
+                              const gint  *cell);
+
 /*
  * edges:
  *
@@ -563,11 +566,22 @@ craft_control_walk(
 			edges(c, w->goal[0], w->goal[2], &w->knock, dt);
 			return CRAFT_JOB_GOES_ON;
 		}
+		/* in the air no way can be looked for: it comes down first, and does not
+		 * walk on meanwhile (0.115: a step off a ledge became a fall of thirty
+		 * blocks beside it) */
+		if (!c->on_ground && c->swim_fluid == 0 && w->stuck < 4.0)
+		{
+			w->stuck += dt;
+			return CRAFT_JOB_GOES_ON;
+		}
+		w->stuck = 0.0;
 		if (++w->replans > 24 || !craft_control_walk_plan(self, w))
 		{
-			/* in water, or in the air for a moment: straight on, and try again */
-			if (w->replans <= 24 && (c->swim_fluid != 0 || (!c->on_ground && w->replans < 20) || w->replans < 3))
+			/* in water, or just come to where it stands: straight on, and try again */
+			if (w->replans <= 24 && (c->swim_fluid != 0 || w->replans < 3))
 			{
+				gint feet[3] = { (gint)floor(c->pos[0]), (gint)floor(c->pos[1] + 0.05), (gint)floor(c->pos[2]) };
+
 				craft_control_look_at(c, w->goal);
 				c->pitch = 0.0;
 				/* (not over the edge: a river ran beside a shaft fifty blocks
@@ -577,6 +591,9 @@ craft_control_walk(
 					*why = g_strdup_printf("no way there from %.0f %.0f %.0f: there is a drop", c->pos[0], c->pos[1], c->pos[2]);
 					return CRAFT_JOB_FAILED;
 				}
+				/* (nor blindly beside one) */
+				if (c->swim_fluid == 0 && on_the_brink(c, feet))
+					craft_control_action(c, CRAFT_KEY_SNEAK, 0.25);
 				craft_control_action(c, CRAFT_KEY_FORWARD, 0.2);
 				if (c->swim_fluid != 0 || (w->replans % 3) == 0)
 					craft_control_action(c, CRAFT_KEY_JUMP, 0.2);
@@ -805,6 +822,23 @@ drops_off(
 	return TRUE;
 }
 
+/* on_the_brink: whether a drop is beside a cell, on any side: who comes down
+ * into that at a run slides on over the edge (0.115: forty blocks, to its death,
+ * out of the stair it had dug down a mountain side) */
+static gboolean
+on_the_brink(
+	CraftClient *c,
+	const gint  *cell
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(side); i++)
+		if (drops_off(c, cell[0] + side[i][0], cell[1], cell[2] + side[i][1]))
+			return TRUE;
+	return FALSE;
+}
+
 /**
  * craft_control_drop_ahead: (skip)
  * @c: the client
@@ -1020,6 +1054,13 @@ tunnel(
 			}
 			craft_control_look_at(c, at);
 		}
+		/* (the step is over and it comes down: straight down.  With the key held
+		 * it glided over the next edge, forty blocks to its death, 0.115) */
+		else if (c->vel[1] <= 0.0)
+		{
+			craft_input_release(c->keys[CRAFT_KEY_FORWARD]);
+			return CRAFT_JOB_GOES_ON;
+		}
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
 		return CRAFT_JOB_GOES_ON;
 	}
@@ -1066,6 +1107,8 @@ tunnel(
 		if (hypot(at[0] - c->pos[0], at[2] - c->pos[2]) > 0.3)
 		{
 			craft_control_look_at(c, at);
+			if (c->swim_fluid == 0 && on_the_brink(c, job->step_to))
+				craft_control_action(c, CRAFT_KEY_SNEAK, 0.15);
 			craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
 			if (job->step_to[1] > feet[1] || c->swim_fluid != 0)
 				craft_control_action(c, CRAFT_KEY_JUMP, 0.05);
@@ -1173,6 +1216,12 @@ tunnel(
 		job->step_to[2] = feet[2] + go[1];
 		job->stepping = 1.2;
 		craft_control_look_at(c, at);
+		/* (crouched it takes three times as long) */
+		if (c->swim_fluid == 0 && on_the_brink(c, job->step_to))
+		{
+			job->stepping = 2.5;
+			craft_control_action(c, CRAFT_KEY_SNEAK, 0.15);
+		}
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.1);
 		if (step > 0 || c->swim_fluid != 0)
 			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
@@ -1180,15 +1229,20 @@ tunnel(
 	return CRAFT_JOB_GOES_ON;
 }
 
-/*
- * step_walk:
+/**
+ * craft_control_step_walk: (skip)
+ * @self: the control surface
+ * @job: a walk
+ * @dt: seconds since the last frame
  *
  * phase 0 walks; where no way leads on and it may dig (0.97), 1 digs one
  * towards the goal for a few blocks, and then it is walked again: a canyon
  * with walls all round held one for days who only walked.
+ *
+ * Returns: whether it goes on, is there or cannot get there
  */
-static CraftJobState
-step_walk(
+CraftJobState
+craft_control_step_walk(
 	CraftControl *self,
 	CraftJob     *job,
 	gdouble       dt
@@ -3872,7 +3926,7 @@ on_walk(
 	}
 	else if (id == 0 && !cell_of(self, call, cell))
 		return;
-	job = craft_control_begin(self, "walk", call, step_walk, lrg_command_call_get_double(call, "seconds", 90.0));
+	job = craft_control_begin(self, "walk", call, craft_control_step_walk, lrg_command_call_get_double(call, "seconds", 90.0));
 	job->entity = id;
 	job->any = lrg_command_call_get_boolean(call, "dig", FALSE);
 	e = (id != 0) ? g_hash_table_lookup(self->client->entities, GUINT_TO_POINTER(id)) : NULL;

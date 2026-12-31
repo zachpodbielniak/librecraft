@@ -778,6 +778,40 @@ test_ways(void)
 	g_assert_true(craft_control_walk_plan(control, &walk));
 	g_assert_cmpint(g_array_index(walk.path, gint, walk.path->len - 3), >=, 22);
 	craft_control_walk_clear(&walk);
+
+	/* 3. on the way down from a step that is over, the key is let go: held, it
+	 * glided over the edge behind the ledge it was to land on (0.115) */
+	craft_input_set_controlled(TRUE);
+	client->health = 20.0;
+	client->on_ground = FALSE;
+	client->vel[1] = -2.0;
+	client->pos[1] = 30.6;
+	craft_control_begin(control, "walk", NULL, craft_control_step_walk, 1000.0);
+	craft_control_walk_to(&control->job->walk, 34.5, 0.0, 0.5, 2.0);
+	control->job->phase = 1;
+	control->job->number[0] = client->pos[0];
+	control->job->number[1] = client->pos[2];
+	craft_input_hold(client->keys[CRAFT_KEY_FORWARD], 5.0);
+	craft_input_begin(0.05);
+	g_assert_true(craft_input_key_down(client->keys[CRAFT_KEY_FORWARD]));
+	craft_control_frame(control, 0.05);
+	g_assert_nonnull(control->job);
+	g_assert_false(craft_input_key_down(client->keys[CRAFT_KEY_FORWARD]));
+	/* (while it goes up onto one it is pressed) */
+	client->vel[1] = 3.0;
+	craft_control_frame(control, 0.05);
+	craft_input_begin(0.05);
+	g_assert_true(craft_input_key_down(client->keys[CRAFT_KEY_FORWARD]));
+	/* nor does a walk without a way go on in the air */
+	craft_input_release_all();
+	client->vel[1] = -2.0;
+	control->job->phase = 0;
+	craft_control_frame(control, 0.05);
+	craft_input_begin(0.05);
+	g_assert_nonnull(control->job);
+	g_assert_false(craft_input_key_down(client->keys[CRAFT_KEY_FORWARD]));
+	craft_input_release_all();
+	craft_input_set_controlled(FALSE);
 	client->world = NULL;
 	craft_control_free(control);
 }

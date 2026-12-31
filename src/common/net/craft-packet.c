@@ -205,7 +205,7 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(uiiiq)",       /* RV_PLACE */
 	"(uiiib)",       /* RV_USE */
 	"(a(ssddb))",    /* QUESTS */
-	"(ssssuuubddb)", /* GUIDE */
+	"(ssssuuubddbs)", /* GUIDE */
 	"(ba(sdddddb)a(ussddd))", /* PARTY */
 	"(yybu)",      /* HORDE */
 	"(bxa(uyyssssx)a(ussssxuxxs)a(su))",  /* BOARD */

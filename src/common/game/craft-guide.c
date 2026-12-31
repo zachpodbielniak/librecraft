@@ -48,6 +48,8 @@ step_free(
 	g_free(s->text);
 	g_strfreev(s->names);
 	g_strfreev(s->near);
+	g_free(s->back);
+	g_free(s->back_for);
 	g_free(s);
 }
 
@@ -308,6 +310,28 @@ read_chapter(
 				return bad(error, guide, s->id, "`near` does not go with a goal to reach or meet");
 			g_ptr_array_add(near, NULL);
 			s->near = (gchar **)g_ptr_array_free(g_steal_pointer(&near), FALSE);
+		}
+		/* a machine of their own, and what is to be fetched from it (0.115) */
+		if (yaml_mapping_has_member(sm, "back"))
+		{
+			YamlNode *node = yaml_mapping_get_member(sm, "back");
+			YamlMapping *q = (yaml_node_get_node_type(node) == YAML_NODE_MAPPING) ? yaml_node_get_mapping(node) : NULL;
+			gint64 many = 1;
+
+			if (q == NULL || yaml_mapping_get_size(q) < 1)
+				return bad(error, guide, s->id, "`back` is one machine and what is fetched from it");
+			/* (the key that is not `count` is the machine) */
+			for (k = 0; k < yaml_mapping_get_size(q) && s->back == NULL; k++)
+				if (g_strcmp0(yaml_mapping_get_key(q, k), "count") != 0)
+					s->back = g_strdup(yaml_mapping_get_key(q, k));
+			s->back_for = (s->back != NULL) ? g_strdup(text_of(q, s->back)) : NULL;
+			if (yaml_mapping_has_member(q, "count"))
+				many = yaml_mapping_get_int_member(q, "count");
+			if (!craft_guide_name_is_valid(s->back) || !craft_guide_name_is_valid(s->back_for) || many < 1 || many > MAX_COUNT)
+				return bad(error, guide, s->id, "`back` is one machine and what is fetched from it");
+			if (s->near != NULL || s->goal == CRAFT_GUIDE_GOAL_REACH || s->goal == CRAFT_GUIDE_GOAL_MEET)
+				return bad(error, guide, s->id, "`back` does not go with `near`, nor with a goal to reach or meet");
+			s->back_count = (guint)many;
 		}
 	}
 	return TRUE;

@@ -1629,6 +1629,7 @@ handle_place(
 	}
 	craft_progression_stat(self, s->name, "placed", 1);
 	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_PLACE, lrg_voxel_block_registry_get_name(self->registry, id), 1);
+	craft_guide_own_place(self, s, lrg_voxel_block_registry_get_name(self->registry, id), x, y, z);
 	/* a base core, an outpost core or an expansion: the placer's zones (0.59) */
 	craft_hideout_block_changed(self, s, x, y, z, old, id);
 	/* a computer picked up with its id gets it (and its files) back (0.39) */
@@ -1707,6 +1708,8 @@ handle_use_block(
 	craft_guide_event(self, s, CRAFT_GUIDE_GOAL_USE,
 	                  lrg_voxel_block_registry_get_name(self->registry,
 	                                                    craft_parts_whole(self->parts, lrg_voxel_world_get_voxel(region->world, x, y, z))), 1);
+	/* (theirs, or one they may use: a party's) */
+	craft_guide_own_place(self, s, name, x, y, z);
 	/* what they open in a place they rent is theirs when the lease ends */
 	if (craft_region_block_entity_at(region, x, y, z) != NULL)
 		craft_rent_note_box(self, x, y, z);

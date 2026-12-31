@@ -74,6 +74,10 @@ typedef enum
  * @count: how many
  * @near: (nullable): kinds of building (a city's blueprints), or
  *   `lava_pool` or `oil_seep`, the marker leads to the nearest of (0.97)
+ * @back: (nullable): a machine of the player's own the marker leads back to
+ *   (0.115, `back: { refinery: gasoline_canister }`), ...
+ * @back_for: (nullable): ... until they carry so many of this
+ * @back_count: how many: 1 unless the file says
  * @aside: of a chapter beside the way (0.97, `aside: true`): who is further on
  *   already is not led back to it, and gets it at the end
  *
@@ -92,6 +96,9 @@ typedef struct
 	gchar          **names;
 	guint            count;
 	gchar          **near;
+	gchar           *back;
+	gchar           *back_for;
+	guint            back_count;
 	gboolean         aside;
 } CraftGuideStep;
 

@@ -1006,6 +1006,20 @@ tunnel(
 	 * from up there */
 	if (!c->on_ground && c->swim_fluid == 0 && job->number[3] <= 0.0)
 	{
+		gdouble at[3] = { job->step_to[0] + 0.5, c->pos[1] + EYE, job->step_to[2] + 0.5 };
+
+		/* (towards the middle of the block it steps onto, and no further.  A step
+		 * may go four down: it kept walking as it fell, over a ledge one block
+		 * wide and into the shaft behind it, to its death, 0.110) */
+		if (job->stepping > 0.0)
+		{
+			if (hypot(at[0] - c->pos[0], at[2] - c->pos[2]) <= 0.2)
+			{
+				craft_input_release(c->keys[CRAFT_KEY_FORWARD]);
+				return CRAFT_JOB_GOES_ON;
+			}
+			craft_control_look_at(c, at);
+		}
 		craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
 		return CRAFT_JOB_GOES_ON;
 	}

@@ -1065,7 +1065,7 @@ ballast(
 	CraftClient *c,
 	const gchar *wanted
 ){
-	static const gchar *const kinds[] = { "deepslate", "basalt", "marble", "granite", "gravel", "moss_block", "mud", "magma", "red_sand", "brown_terracotta",
+	static const gchar *const kinds[] = { "deepslate", "basalt", "marble", "granite", "gravel", "moss_block", "mud", "magma", "brown_terracotta",
 	                                      "orange_terracotta", "red_terracotta", "white_terracotta", "yellow_terracotta", "raw_bauxite", NULL };
 	guint i;
 
@@ -1669,7 +1669,7 @@ takes_along(
 	CraftBrain     *b,
 	CraftBrainRule  rule
 ){
-	static const gchar *const own[] = { "crafting_table", "furnace", "bed" };
+	static const gchar *const own[] = { "crafting_table", "furnace", "bed", "research_desk" };
 	CraftClient *c = b->control->client;
 	gint cell[3];
 	guint i;
@@ -1685,6 +1685,12 @@ takes_along(
 		g_autofree gchar *k = g_strdup_printf("take %s", own[i]);
 		JsonObject *o;
 
+		/* (0.110: four desks for five things it studied, and the wood of the last
+		 * was that of the pickaxe to climb out with.  Not one that is at work,
+		 * that has something in it, or that has its wire) */
+		if (i == 3 && (resting(b, "studying") || b->dark || b->leftover || b->emptying || b->fed_node >= 0 ||
+		               craft_control_nearest(b->control, "cable", 6, FALSE, cell)))
+			continue;
 		/* (a furnace needs a pickaxe, or nothing is left of it) */
 		if (block == NULL || resting(b, k) || (i == 1 && b->kiln_on) || craft_control_count(b->control, own[i]) > 0 || (i == 1 && (with == NULL || with->tool != CRAFT_TOOL_PICKAXE)) ||
 		    !craft_control_nearest(b->control, block, 5, TRUE, cell))
@@ -2216,6 +2222,45 @@ to_the_seep(
  * One act towards having @count more of @item: what is missing of its raw
  * materials is dug, then whatever step of its making is ready is done.
  */
+/*
+ * stands_in:
+ *
+ * One act towards something else that comes out of the furnace as the same
+ * thing (0.111): glass is melted of red sand as well, and in the badlands it
+ * threw that away and walked half an hour to a yellow beach.
+ */
+static gboolean
+stands_in(
+	CraftBrain            *b,
+	CraftBrainRule         rule,
+	const gchar           *item,
+	const CraftRecipePlan *plan,
+	const gchar           *raw,
+	guint                  count
+){
+	guint i;
+	guint k;
+
+	for (i = 0; i < plan->steps->len; i++)
+	{
+		const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, i);
+		GPtrArray *ways;
+
+		if (s->entry->kind != CRAFT_RECIPE_KIND_SMELT || !goes_in(b->control->client, s->entry->inputs, raw))
+			continue;
+		ways = craft_recipe_index_making(b->control->client->recipe_index, s->name);
+		for (k = 0; ways != NULL && k < ways->len; k++)
+		{
+			const CraftRecipeEntry *e = g_ptr_array_index(ways, k);
+			const gchar *other = (e->kind == CRAFT_RECIPE_KIND_SMELT && e->inputs->len == 1) ? ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name : NULL;
+
+			if (other != NULL && other[0] != '#' && strcmp(other, raw) != 0 && dig_for(b, rule, item, other, count))
+				return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 static gboolean
 obtain(
 	CraftBrain     *b,
@@ -2424,6 +2469,8 @@ obtain(
 		/* (wood it carries, of whatever tree, before another tree: with two logs of
 		 * birch in the bag it wanted oak for the bench, and starved, 0.99) */
 		if (!g_str_has_suffix(r->name, "_log") && dig_for(b, rule, item, r->name, r->need - r->have))
+			return TRUE;
+		if (stands_in(b, rule, item, plan, r->name, r->need - r->have))
 			return TRUE;
 		if (g_str_has_suffix(r->name, "_log"))
 		{
@@ -4454,6 +4501,15 @@ tends_kiln(
 	 * in a furnace forty blocks off, and it dug for as many again, 0.106) */
 	if (away > 24.0)
 	{
+		/* (down to it with wood for the pickaxe that brings it up again: it dug
+		 * forty blocks down with the last one, and scratched itself up by hand,
+		 * 0.110) */
+		if (c->pos[1] - b->kiln[1] > 16.0 && !craft_brain_deep_down(c) && !under_ground(c) && wood_carried(b) < 10 && !resting(b, "wood for the fire"))
+		{
+			if (dig_for(b, rule, "#logs", "#logs", 4))
+				return TRUE;
+			rest(b, "wood for the fire", 3 * RESTS);
+		}
 		if (++b->kiln_back > 3)
 		{
 			b->kiln_on = FALSE;
@@ -4630,6 +4686,13 @@ study(
 	if (craft_control_count(b->control, "research_desk") > 0)
 	{
 		sets_down(b, rule, "step", "research_desk");
+		return TRUE;
+	}
+	/* (down there the last wood is for a pickaxe: up to the trees first) */
+	if (!c->grid_on && wood_carried(b) < 10 && (craft_brain_deep_down(c) || under_ground(c)) && !resting(b, "surface") &&
+	    craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD)
+	{
+		climb(b, rule, "surface");
 		return TRUE;
 	}
 	return obtain(b, rule, "research_desk", 1);
@@ -6270,7 +6333,13 @@ follow(
 			return;
 		/* (set down or used, as it was read: it has to be alight.  Read as "use"
 		 * it clicked on a dark lamp and then laid panes of glass, 0.109) */
-		if (strstr(t, "_lamp") != NULL && (b->step == CRAFT_BRAIN_STEP_PLACE || b->step == CRAFT_BRAIN_STEP_USE) && light_up(b, rule, t))
+		if (strstr(t, "_lamp") != NULL &&
+		    (b->step == CRAFT_BRAIN_STEP_PLACE || b->step == CRAFT_BRAIN_STEP_USE ||
+		     /* (or as "craft": with two of them made it set them down where it
+		      * stood, 200 blocks from its generator, and looked for more, 0.110) */
+		     (b->step == CRAFT_BRAIN_STEP_CRAFT && strstr(b->read, "Light ") != NULL &&
+		      (craft_control_count(b->control, t) > 0 || craft_control_nearest(b->control, t, 24, TRUE, cell)))) &&
+		    light_up(b, rule, t))
 			return;
 	}
 	/* (a step that speaks of pumps wants what is in them) */

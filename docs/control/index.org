@@ -108,6 +108,7 @@ Where no way leads there, the walk ends as near as it gets and says so. A walk w
 - A way that =dig=, =walk= or =surface= digs goes round what somebody set up (0.105): whatever answers to use (desks, chests, machines, doors, beds), cables, pipes and lamps. Where there is no way round it, it says so and stops. Named itself, such a block is dug like any other.
 - =dig= with =block= and =vein= goes on, once it has its =count=, for as long as more of it lies open within two blocks of the last one, up to sixteen in all (0.104).
 - =dig= with a place and =straight= begins its stair where the player stands, instead of walking over to the place first (0.110): to what lies under a pond, from the shore.
+- A dug way may step off an edge up to three blocks down. In the air it steers to the middle of the block it steps onto (0.111); before that it kept walking as it fell, and over a ledge one block wide went into the shaft behind.
 - Work (=dig=, =craft=, =smelt=, =place=, =surface=) is put down when the player has lost more than two hearts since it began (0.97), other than to hunger: the answer says so, and what to do about it is up to the caller.
 - One controlled player a game. For many players at once there is =make loadtest=.
 

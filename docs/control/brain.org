@@ -87,6 +87,8 @@ $ librecraftctl brain lines=4
 | step | the pickaxe an ore takes has fewer than 30 blocks left in it, and the ore lies deep (0.108) | makes another before it goes down for it |
 | fetch | it stands where it died (0.108) | goes to each piece within eight blocks: they lie scattered, and only what is within two comes to it. It does not climb out for want of a pickaxe before that |
 | find-food | it is under the ground and the animal is over its head (0.108) | comes up first |
+| step | it would climb out for the next thing between dusk and dawn, has a usable pickaxe and is not hungry (0.109) | stays below and digs copper, tin, iron and coal for the steps to come, and goes up in the morning |
+| find-food | no animal in sight (0.109) | goes on nearly straight, eight degrees to a side at most, and not in a circle |
 | step | it is more than 24 blocks from the furnace it filled, up to 120 (0.107) | goes back to it, digging where it must, three times at most. A furnace that is gone is forgotten at once |
 | step | it carries iron over what the step takes, or leather, and has an iron pickaxe (0.106) | makes an iron sword, then a chestplate, a helmet and what the leather is enough for, and puts them on. Eight pieces of iron stay for the desk. Nothing it has not researched yet, and nothing out of the ingots that lie ready for the desk (0.107) |
 | any | climbs out with its pickaxe worn out (0.105) | makes one of stone, or of wood where it has no three cobblestones; the bench goes into a niche at the height of its eyes and comes along again. With no room for a bench it goes up by hand |
@@ -100,7 +102,7 @@ $ librecraftctl brain lines=4
 | Which of these things does it have to end with? | choice | the items and blocks its text names |
 | Is that thing named in the text at all? | yes or no | below one half, the choice is not used |
 
-Where the title itself names exactly one thing ("Run a refinery"), that is the thing, whatever is answered (0.108): the text of that step ends with a canister, and canisters were made for it.
+Where the title itself names exactly one thing ("Run a refinery"), that is the thing, whatever is answered (0.108): the text of that step ends with a canister, and canisters were made for it. Where the text only ever speaks of a kind of it ("Light an electric lamp", and "incandescent lamps" below), it is that kind (0.109); where it speaks of both, or of two kinds, the answer decides.
 
 The wording of all of them is in one place, at the top of =src/client/craft-brain.c= and in =think()=.
 

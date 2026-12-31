@@ -190,6 +190,18 @@ test_words(void)
 		g_assert_null(craft_brain_titled("Research coal", oil));
 		g_assert_null(craft_brain_titled(NULL, oil));
 	}
+	/* (0.109) a kind of what the title names, when its text speaks of that kind */
+	{
+		static const gchar *const lamps[] = { "lamp", "incandescent_lamp", "led_lamp", "glass", NULL };
+
+		g_assert_cmpstr(craft_brain_meant("Light a lamp", "Incandescent lamps take glass, copper and iron.", lamps), ==, "incandescent_lamp");
+		g_assert_cmpstr(craft_brain_meant("Light a lamp", "Put it against the wire.", lamps), ==, "lamp");
+		g_assert_cmpstr(craft_brain_meant("Light a lamp", NULL, lamps), ==, "lamp");
+		/* (two kinds, or the plain one as well: that is for the judge) */
+		g_assert_null(craft_brain_meant("Light a lamp", "An incandescent lamp or a led lamp.", lamps));
+		g_assert_null(craft_brain_meant("Light a lamp", "An incandescent lamp, not the lamp of crystal.", lamps));
+		g_assert_null(craft_brain_meant("Go home", "Incandescent lamps take glass.", lamps));
+	}
 }
 
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */

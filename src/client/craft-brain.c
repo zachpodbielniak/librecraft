@@ -130,6 +130,7 @@ struct _CraftBrain
 	gdouble          seep_away;   /* and how far that was when it last set out */
 	guint            broken_off;  /* acts in a row an enemy put an end to */
 	gboolean         climbing;    /* it is about to climb: what that takes is made of what it carries */
+	gboolean         works_on;    /* it looks for work below instead of climbing */
 	gdouble          pool[2];
 	guint            dressed;     /* pieces of armour tried on in a row */
 	gboolean         counted;      /* what it sets down now is in @uses already */
@@ -167,6 +168,7 @@ struct _CraftBrain
 	gint             hole;        /* how high it stood when it began to dig in, G_MININT: it has not */
 	gint64           night_since; /* when it went into hiding, 0: it is not */
 	guint            fetches;     /* legs walked towards what it lost, since it last died */
+	gdouble          stood[3];    /* where it had ground under it last, alive */
 	gdouble          died[2];     /* where it died last, when, and how often in a row about there */
 	gint64           died_at;
 	guint            deaths;
@@ -447,38 +449,39 @@ craft_brain_named_in(
 		{
 			g_autofree gchar *label = plain_words(names[i]);
 			gsize n = strlen(label) - 1;     /* " stone pickaxe", without the last blank */
-			const gchar *p = in;
+			const gchar *p;
 
 			if (n < 4)
 				continue;
 			/* ("logs" and "log" are the same word: a tag's plural goes) */
 			if (names[i][0] == '#' && label[n - 1] == 's')
 				n--;
-			for (p = strstr(in, label); ; )
 			{
 				g_autofree gchar *stem = g_strndup(label, n);
 
-				p = strstr((p == NULL || p < in) ? in : p, stem);
-				while (p != NULL && !(p[n] == ' ' || (p[n] == 's' && p[n + 1] == ' ') || (p[n] == 'e' && p[n + 1] == 's' && p[n + 2] == ' ')))
-					p = strstr(p + 1, stem);
-				break;
-			}
-			if (p == NULL)
-				continue;
-			if (pass == 0)
-			{
-				gsize k;
+				/* (everywhere it stands: "an incandescent lamp, not the lamp of
+				 * crystal" speaks of both, 0.109) */
+				for (p = strstr(in, stem); p != NULL; p = strstr(p + 1, stem))
+				{
+					gsize k;
 
-				for (k = 1; k < n; k++)
-					taken[p - in + k] = MAX(taken[p - in + k], (guint)n);
-			}
-			else if (taken[p - in + 1] == n)
-			{
-				guint pair[2];
+					if (!(p[n] == ' ' || (p[n] == 's' && p[n + 1] == ' ') || (p[n] == 'e' && p[n + 1] == 's' && p[n + 2] == ' ')))
+						continue;
+					if (pass == 0)
+					{
+						for (k = 1; k < n; k++)
+							taken[p - in + k] = MAX(taken[p - in + k], (guint)n);
+					}
+					else if (taken[p - in + 1] == n)
+					{
+						guint pair[2];
 
-				pair[0] = (guint)(p - in);
-				pair[1] = i;
-				g_array_append_vals(at, pair, 1);
+						pair[0] = (guint)(p - in);
+						pair[1] = i;
+						g_array_append_vals(at, pair, 1);
+						break;
+					}
+				}
 			}
 		}
 		if (pass == 1)
@@ -524,6 +527,59 @@ craft_brain_titled(
 		if (strcmp(names[i], g_ptr_array_index(said, 0)) == 0)
 			return names[i];
 	return NULL;
+}
+
+/**
+ * craft_brain_meant:
+ * @title: a step's title
+ * @text: (nullable): what the step says
+ * @names: (array zero-terminated=1): what the step may be about
+ *
+ * What a title names, by what its text calls it.  "Light a lamp" names the
+ * lamp of glow crystal, but its text speaks of incandescent ones: a player
+ * dug for crystal at the bottom of the world for ten minutes, set the wrong
+ * lamp down and was no further (0.108).
+ *
+ * Returns: (transfer none) (nullable): that of @names, or %NULL when the title
+ *   names none or several, or the text speaks of more than one kind of it
+ */
+const gchar *
+craft_brain_meant(
+	const gchar         *title,
+	const gchar         *text,
+	const gchar * const *names
+){
+	const gchar *plain = craft_brain_titled(title, names);
+	const gchar *kind = NULL;
+	g_autoptr(GPtrArray) said = NULL;
+	g_autofree gchar *end = NULL;
+	guint i;
+
+	if (plain == NULL || text == NULL)
+		return plain;
+	/* (the longest name over a word is the one that counts: "incandescent
+	 * lamps" alone does not say "lamp") */
+	said = craft_brain_named_in(text, names, G_MAXUINT);
+	end = g_strdup_printf("_%s", plain);
+	for (i = 0; i < said->len; i++)
+	{
+		const gchar *name = g_ptr_array_index(said, i);
+
+		if (!g_str_has_suffix(name, end))
+			continue;
+		if (kind != NULL)
+			return NULL;
+		kind = name;
+	}
+	if (kind == NULL)
+		return plain;
+	/* (both are spoken of: not for the words to say) */
+	if (g_ptr_array_find_with_equal_func(said, plain, g_str_equal, NULL))
+		return NULL;
+	for (i = 0; names[i] != NULL; i++)
+		if (strcmp(names[i], kind) == 0)
+			return names[i];
+	return plain;
 }
 
 /* ── the journal ─────────────────────────────────────────────────────── */
@@ -2427,6 +2483,7 @@ all_names(
 static const gchar *
 outright(
 	const gchar *title,
+	const gchar *text,
 	GPtrArray   *names
 ){
 	g_autoptr(GPtrArray) all = g_ptr_array_new();
@@ -2435,7 +2492,7 @@ outright(
 	for (i = 0; i < names->len; i++)
 		g_ptr_array_add(all, g_ptr_array_index(names, i));
 	g_ptr_array_add(all, NULL);
-	return craft_brain_titled(title, (const gchar * const *)all->pdata);
+	return craft_brain_meant(title, text, (const gchar * const *)all->pdata);
 }
 
 /* a step is understood: keep it, and use it if it is still the one shown */
@@ -2504,7 +2561,7 @@ on_judged(
 		CraftBrain *b = a->brain;
 		const gchar *kind = ok ? craft_judge_get_choice(judge, "kind") : NULL;
 		const gchar *target = ok ? craft_judge_get_choice(judge, "thing") : NULL;
-		const gchar *plain = outright(a->title, a->names);
+		const gchar *plain = outright(a->title, a->text, a->names);
 		CraftBrainStep step = CRAFT_BRAIN_STEP_NONE;
 		guint i;
 
@@ -2698,7 +2755,11 @@ think(
 		}
 		note(b, "the step cannot be asked about: %s", error != NULL ? error->message : "?");
 	}
-	understood(b, text, craft_brain_read_step(title, text), outright(title, said) != NULL ? outright(title, said) : said->len > 0 ? g_ptr_array_index(said, 0) : NULL, "words");
+	{
+		const gchar *plain = outright(title, text, said);
+
+		understood(b, text, craft_brain_read_step(title, text), (plain != NULL) ? plain : (said->len > 0) ? g_ptr_array_index(said, 0) : NULL, "words");
+	}
 	g_ptr_array_unref(said);
 }
 
@@ -4938,6 +4999,42 @@ goes_back(
 	return TRUE;
 }
 
+/*
+ * stays_below:
+ *
+ * Nobody goes up at night for the next thing on the list (0.109): it climbed
+ * for a minute, met a zombie at the top, dug itself in and climbed again, all
+ * night long.  With a pickaxe and something in its stomach it gathers down here
+ * what the steps to come will ask for, and goes up in the morning.
+ *
+ * Returns: whether it stays, and has something to do
+ */
+static gboolean
+stays_below(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	guint t = (guint)(c->world_time % 24000u);
+	JsonObject *o;
+	gboolean busy;
+
+	if (rule != CRAFT_BRAIN_RULE_STEP || b->works_on || c->mode != CRAFT_GAME_MODE_SURVIVAL || c->grid_on || t < 13000u || t >= 22500u ||
+	    craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD || !under_way(c) || pickaxe_left(c) < SPENT ||
+	    (c->food <= HUNGRY_BELOW && larder(c) == 0))
+		return FALSE;
+	/* (what it looks for may itself lead to a climb: not round in a circle) */
+	b->works_on = TRUE;
+	busy = stocks_up(b, rule, TRUE, TRUE);
+	b->works_on = FALSE;
+	if (busy)
+		return TRUE;
+	o = json_object_new();
+	json_object_set_double_member(o, "seconds", 5.0);
+	act(b, rule, NULL, "wait", o);
+	return TRUE;
+}
+
 /* up and out: the way it came, or a new one: with a pickaxe, if one can be
  * made of what is carried */
 static void
@@ -4949,6 +5046,8 @@ climb(
 	CraftClient *c = b->control->client;
 	gint cell[3];
 
+	if (stays_below(b, rule))
+		return;
 	if ((craft_brain_deep_down(c) || under_ground(c)) && goes_back(b, rule))
 		return;
 	/* (the planks for a table and the sticks will do as well: it dug itself out
@@ -5039,7 +5138,10 @@ roam(
 	o = json_object_new();
 	/* (turned more after a way that led nowhere) */
 	b->rolls = b->rolls * 1103515245u + 12345u;
-	b->roam += ((b->rolls >> 16) % 61u) - 30.0 + (resting(b, "roam") ? 110.0 : 0.0);
+	/* (after food straight on: it went round and round where all the game had
+	 * been eaten, for ten minutes, 0.109) */
+	b->roam += ((rule == CRAFT_BRAIN_RULE_FIND_FOOD) ? ((b->rolls >> 16) % 17u) - 8.0 : ((b->rolls >> 16) % 61u) - 30.0) +
+	           (resting(b, "roam") ? 110.0 : 0.0);
 	g_hash_table_remove(b->rests, "roam");
 	/* (over land rather than out to sea, as far as one can see it) */
 	{
@@ -6117,7 +6219,9 @@ follow(
 		}
 		if (pipe_up(b, rule, strstr(b->read, "Run a refinery") != NULL ? "refinery" : strcmp(t, "tank") == 0 ? "tank" : NULL))
 			return;
-		if (strstr(t, "_lamp") != NULL && b->step == CRAFT_BRAIN_STEP_PLACE && light_up(b, rule, t))
+		/* (set down or used, as it was read: it has to be alight.  Read as "use"
+		 * it clicked on a dark lamp and then laid panes of glass, 0.109) */
+		if (strstr(t, "_lamp") != NULL && (b->step == CRAFT_BRAIN_STEP_PLACE || b->step == CRAFT_BRAIN_STEP_USE) && light_up(b, rule, t))
 			return;
 	}
 	/* (a step that speaks of pumps wants what is in them) */
@@ -6506,6 +6610,8 @@ craft_brain_frame(
 		return;
 	}
 	remember(b);
+	if (!c->dead && c->on_ground)
+		memcpy(b->stood, c->pos, sizeof b->stood);
 	/* hurt, and not by hunger or thirst: who is at its side did it */
 	{
 		gdouble lost_ = b->health_seen - c->health;
@@ -6861,7 +6967,9 @@ craft_brain_frame(
 	switch (craft_brain_decide(&s))
 	{
 	case CRAFT_BRAIN_RULE_RESPAWN:
-		note(b, "it died: %s", c->died_of != NULL ? c->died_of : "nobody knows of what");
+		/* (and from where: a deadly fall left nothing to find its cause by) */
+		note(b, "it died: %s It last stood at %.0f %.0f %.0f, and lies at %.0f %.0f %.0f", c->died_of != NULL ? c->died_of : "Nobody knows of what.",
+		     floor(b->stood[0]), floor(b->stood[1]), floor(b->stood[2]), floor(c->pos[0]), floor(c->pos[1]), floor(c->pos[2]));
 		b->fetches = 0;
 		b->pit = G_MININT;
 		/* (0.98: the second before it had its things back; a day later in the same mine it

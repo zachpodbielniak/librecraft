@@ -170,6 +170,13 @@ craft_brain_titled(
 	const gchar * const *names
 );
 
+const gchar *
+craft_brain_meant(
+	const gchar         *title,
+	const gchar         *text,
+	const gchar * const *names
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_BRAIN_H */

@@ -396,13 +396,25 @@ test_looks(void)
 	}
 }
 
-/* whether @scene looks as @off does, to the pixel.  Each picture is a run of
+/* the next render() of @s draws it anew */
+static void
+forget(
+	const Scene *s
+){
+	g_autofree gchar *path = g_strdup_printf("%s/%s.png", g_getenv("CRAFT_PICTURE_DIR"), s->name);
+
+	g_assert_cmpint(g_unlink(path), ==, 0);
+}
+
+/* whether @scene looks as @plain does, to the pixel.  Each picture is a run of
  * its own of a world that lives: on a busy machine something small had moved
- * (21 pixels, once in many runs, 0.101).  What a level of quality changes is
- * there every time, so it gets a second go and no more */
+ * (21 pixels, once in many runs, 0.101; 158 in another, 0.109).  What a level
+ * of quality changes is there every time, so they get a second go and no more:
+ * both of them, drawn anew, for either may have been the odd one.  (Until 0.109
+ * the second go read the first one's file again.) */
 static void
 assert_same(
-	Image        off,
+	const Scene *plain,
 	const Scene *scene
 ){
 	guint n = 1;
@@ -410,10 +422,19 @@ assert_same(
 
 	for (i = 0; i < 2 && n != 0; i++)
 	{
-		Image img = render(scene);
+		Image off;
+		Image img;
 
+		if (i > 0)
+		{
+			forget(plain);
+			forget(scene);
+		}
+		off = render(plain);
+		img = render(scene);
 		n = differing(off, img);
 		UnloadImage(img);
+		UnloadImage(off);
 		if (n != 0)
 			g_test_message("%u pixels differ", n);
 	}
@@ -427,13 +448,14 @@ test_off(void)
 	static const Scene poor = { "no-float", "medium", "6000", NULL, NULL, TRUE, "-40", NULL };
 	static const Scene turned = { "turned-off", "high", "6000", NULL, "off", FALSE, "-40", NULL };
 	static const Scene high = { "high-steep", "high", "6000", NULL, NULL, FALSE, "-40", NULL };
-	Image off = render(&plain);
+	Image off;
 	Image img;
 
-	assert_same(off, &poor);
+	assert_same(&plain, &poor);
 	/* the marks of what shines are in the meshes by then, and mean nothing */
-	assert_same(off, &turned);
+	assert_same(&plain, &turned);
 	/* (and the comparison does see a picture that is another) */
+	off = render(&plain);
 	img = render(&high);
 	g_assert_cmpuint(differing(off, img), >, 10000);
 	UnloadImage(img);

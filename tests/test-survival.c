@@ -36,14 +36,17 @@ world_setup(
 	/* "monsters": survival where the dark brings its own (0.97) */
 	gboolean monsters = (g_strcmp0(mode, "monsters") == 0);
 
-	if (fast || monsters)
+	/* "animals": where game comes by itself, seen from further off (0.109) */
+	gboolean animals = (g_strcmp0(mode, "animals") == 0);
+
+	if (fast || monsters || animals)
 		mode = "survival";
 
 	w->dir = bot_tmp_dir();
 	w->config = craft_config_new();
 	craft_config_set_string(w->config, "server.world.generator", "flat", NULL);
 	craft_config_set_string(w->config, "server.world.seed", "7", NULL);
-	craft_config_set_int(w->config, "server.performance.view_distance", 2, NULL);
+	craft_config_set_int(w->config, "server.performance.view_distance", animals ? 6 : 2, NULL);
 	craft_config_set_int(w->config, "server.gameplay.spawn_protection", 0, NULL);
 	craft_config_set_int(w->config, "server.performance.vertical_view_distance", 1, NULL);
 	craft_config_set_int(w->config, "server.performance.chunk_sends_per_tick", 64, NULL);
@@ -52,7 +55,7 @@ world_setup(
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", mode, NULL);
 	/* no surprise visitors: tests summon what they need */
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", monsters, NULL);
-	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", animals, NULL);
 	/* the computer tests are about programs; powering a computer is test_power_grid's */
 	craft_config_set_boolean(w->config, "server.computers.need_power", FALSE, NULL);
 	if (fast)
@@ -2155,6 +2158,60 @@ test_dawn(
 	}
 	g_assert_cmpuint(others, ==, 1);
 	g_assert_true(g_hash_table_contains(b->entities, GUINT_TO_POINTER(summoned)));
+}
+
+/* how many wild animals the bot sees */
+static guint
+count_animals(
+	Bot *b
+){
+	return bot_count_kind(b, "cow") + bot_count_kind(b, "pig") + bot_count_kind(b, "sheep") + bot_count_kind(b, "chicken");
+}
+
+/*
+ * game comes to where a player is (0.109): a herd far off does not keep it
+ * away, however many it is, and neither does a roof of leaves.  Two sheep in a
+ * hole were all that a dry country might have, and nothing lived in a jungle:
+ * who had eaten what there was starved
+ */
+static void
+test_game_comes(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint before;
+	gint i;
+
+	(void)data;
+	command(w, "/gamemode creative Hero");
+	command(w, "/difficulty peaceful");
+	/* no game at night: what is here is what was summoned */
+	command(w, "/time set 14000");
+	BOT_WAIT(b, bot_block(b, w->x + 88, 64, w->z) > 0);
+	bot_pump(b, 500);
+	before = count_animals(b);
+	for (i = 0; i < 8; i++)
+	{
+		g_autofree gchar *summon = g_strdup_printf("/summon cow %d 65 %d", w->x + 84, w->z - 8 + 2 * i);
+
+		command(w, summon);
+	}
+	BOT_WAIT(b, count_animals(b) == before + 8);
+	/* under trees all round */
+	{
+		g_autofree gchar *roof = g_strdup_printf("/fill %d 71 %d %d 71 %d oak_leaves", w->x - 42, w->z - 42, w->x + 42, w->z + 42);
+
+		command(w, roof);
+	}
+	BOT_WAIT(b, bot_block(b, w->x + 30, 71, w->z + 30) > 0);
+	command(w, "/time set 1000");
+	for (i = 0; i < 300 && count_animals(b) < before + 10; i++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(count_animals(b), >=, before + 10);
+	/* and there is an end to it */
+	bot_pump(b, 4000);
+	g_assert_cmpuint(count_animals(b), <=, before + 8 + 6);
 }
 
 /*
@@ -5475,6 +5532,7 @@ main(
 	g_test_add("/survival/crafting", World, NULL, world_setup, test_crafting, world_teardown);
 	g_test_add("/survival/recipe-fill", World, NULL, world_setup, test_recipe_fill, world_teardown);
 	g_test_add("/survival/mobs", World, NULL, world_setup, test_mobs, world_teardown);
+	g_test_add("/survival/game-comes", World, "animals", world_setup, test_game_comes, world_teardown);
 	g_test_add("/survival/peaceful", World, NULL, world_setup, test_peaceful, world_teardown);
 	g_test_add("/survival/death", World, NULL, world_setup, test_death, world_teardown);
 	g_test_add("/survival/lost-waits", World, NULL, world_setup, test_lost_waits, world_teardown);

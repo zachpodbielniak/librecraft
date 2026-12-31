@@ -1732,11 +1732,25 @@ count_mobs(
 	return n;
 }
 
-/* the wild animals of a region.  (0.97: everybody peaceful was counted, so six
- * townspeople, traders or sheep of one's own kept all game away) */
+/* how far off an animal still is "here", and how many times as many as may be
+ * there a region holds in all */
+#define GAME_AROUND (64.0)
+#define GAME_IN_ALL (6u)
+
+/*
+ * count_game:
+ * @near: (nullable): where, or %NULL for all of them
+ *
+ * The wild animals of a region.  (0.97: everybody peaceful was counted, so six
+ * townspeople, traders or sheep of one's own kept all game away.)  Those near
+ * a player are counted for that player (0.109): two sheep in a hole two
+ * hundred blocks behind it were all the badlands might have, and it walked
+ * through empty country until it starved.
+ */
 static guint
 count_game(
-	CraftTickRegion *region
+	CraftTickRegion *region,
+	const gdouble   *near
 ){
 	guint n = 0;
 	guint i;
@@ -1744,11 +1758,63 @@ count_game(
 	for (i = 0; i < region->entities->len; i++)
 	{
 		CraftEntity *e = g_ptr_array_index(region->entities, i);
+		gdouble at[3];
 
-		if (CRAFT_IS_ANIMAL(e) && !craft_entity_is_removed(e) && !craft_animal_is_tame(CRAFT_ANIMAL(e)))
+		if (!CRAFT_IS_ANIMAL(e) || craft_entity_is_removed(e) || craft_animal_is_tame(CRAFT_ANIMAL(e)))
+			continue;
+		craft_entity_get_position(e, at);
+		if (near == NULL || hypot(at[0] - near[0], at[2] - near[2]) <= GAME_AROUND)
 			n++;
 	}
 	return n;
+}
+
+/* how many players share the game about a place */
+static guint
+players_near(
+	CraftTickRegion *region,
+	const gdouble   *near
+){
+	guint n = 0;
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		const CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (!s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR && hypot(s->pos[0] - near[0], s->pos[2] - near[2]) <= GAME_AROUND)
+			n++;
+	}
+	return MAX(n, 1);
+}
+
+/* a tree: neither ground to stand on nor a roof, for an animal (0.109: none
+ * ever lived in a jungle) */
+static gboolean
+is_tree(
+	CraftServer *self,
+	guint16      id
+){
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(self->registry, id) : NULL;
+
+	return name != NULL && (g_str_has_suffix(name, "_leaves") || g_str_has_suffix(name, "_log"));
+}
+
+/* whether only trees are over a cell */
+static gboolean
+under_trees(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	gint dy;
+
+	for (dy = 1; dy < 64; dy++)
+		if (solid_at(self, region, x, y + dy, z) && !is_tree(self, lrg_voxel_world_get_voxel(region->world, x, y + dy, z)))
+			return FALSE;
+	return TRUE;
 }
 
 /* the ground of dry and of cold country, where little lives (0.97: nothing did,
@@ -1770,7 +1836,8 @@ is_barren(
  * Once a second: monsters in the dark (at night under the open sky, or
  * anywhere without sky) away from lights, 24 to 40 blocks from a player;
  * animals on grass by day, and a few sheep and chickens in dry and cold
- * country.  Caps grow with the region's players.
+ * country.  The cap for monsters grows with the region's players, that for
+ * animals holds for the country about each player.
  */
 static void
 spawn_mobs(
@@ -1839,7 +1906,8 @@ spawn_mobs(
 			{
 				if (solid_at(self, region, x, y - 1, z) && !solid_at(self, region, x, y, z) &&
 				    !solid_at(self, region, x, y + 1, z) &&
-				    lrg_voxel_world_get_voxel(region->world, x, y, z) == LRG_VOXEL_AIR)
+				    lrg_voxel_world_get_voxel(region->world, x, y, z) == LRG_VOXEL_AIR &&
+				    (hostile || !is_tree(self, lrg_voxel_world_get_voxel(region->world, x, y - 1, z))))
 				{
 					found = TRUE;
 					break;
@@ -1914,8 +1982,8 @@ spawn_mobs(
 				gboolean barren = !craft_nature_is_grass(self, under);
 
 				if (!self->spawn_animals || night || (barren && !is_barren(self, under)) ||
-				    craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD || !open_to_sky(self, region, x, y, z) ||
-				    count_game(region) >= (barren ? 2 : 6) * players || region_rand(region) % (barren ? 15 : 5) != 0)
+				    craft_dimension_at(x, z) != CRAFT_DIMENSION_OVERWORLD || !under_trees(self, region, x, y, z) ||
+				    count_game(region, s->pos) >= (barren ? 2u : 6u) * players_near(region, s->pos) || count_game(region, NULL) >= 6 * GAME_IN_ALL * players || region_rand(region) % (barren ? 15 : 5) != 0)
 					continue;
 				{
 					/* 0.42: cows, pigs, sheep and chickens (the last two live anywhere) */

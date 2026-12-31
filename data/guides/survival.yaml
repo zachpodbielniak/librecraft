@@ -131,7 +131,7 @@ chapters:
         text: "Three copper ingots make eight AC wire. Lay it from the generator to where you want power: every wire that touches is one network."
         goal: { place: [cable], count: 3 }
       - id: lamp
-        title: Light a lamp
+        title: Light an electric lamp
         text: "Incandescent lamps take glass, copper and iron. Put one against the wire and coal in the generator. No light? Use a multimeter on the wire: it says what is wrong."
         goal: { run: [incandescent_lamp, led_lamp, floodlight] }
 

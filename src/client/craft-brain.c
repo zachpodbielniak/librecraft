@@ -29,6 +29,7 @@
 #define FAMISHED     (3.0)                   /* ... and does not wait for the morning */
 #define HUNGRY_BELOW (10.0)                  /* ... and leaves a mine for it */
 #define LARDER       (12)                    /* points of food carried: enough not to hunt what it passes */
+#define SMELT_SECONDS (10.0)                 /* a piece, in a furnace */
 #define RESTS        (90 * G_USEC_PER_SEC)   /* what failed is left alone this long */
 #define MOST_NAMES   (24u)                   /* things a step may be about, as asked */
 #define SAME_DEATH   (30 * 60 * (gint64)G_USEC_PER_SEC) /* dead again there, and nothing fetched since: what lies there may lie */
@@ -96,6 +97,13 @@ struct _CraftBrain
 	guint            kiln_tries;
 	guint            kiln_back;   /* ways back to it from far off (0.107) */
 	gchar           *kiln_item;
+	gint             fire[3];     /* a second one beside it, that has the other half (0.112) */
+	gboolean         fire_on;
+	gint64           fire_done;
+	gchar           *fire_item;
+	guint            fire_wants;  /* pieces it is to have */
+	gdouble          fire_piece;  /* seconds each takes */
+	guint            fire_goes;   /* goes at setting it up */
 	gint             shut[3];     /* its desk or furnace that no way led to: one is dug (0.106) */
 	gboolean         shut_on;
 	guint            shut_tries;
@@ -104,6 +112,7 @@ struct _CraftBrain
 	guint            cot_tries;
 	const gchar     *lacks;       /* (nullable) (static): what its power wants yet and is not carried */
 	guint            wire_side;   /* which side of it is being wired */
+	guint            wire_climbs; /* goes at getting up to it out of a cave (0.112) */
 	guint            bad_sides;   /* bits: where that did not go */
 	gboolean         stoking;     /* it opened a generator to put coal in */
 	gboolean         leftover;    /* a whole stack went into the desk, and only some of it is used */
@@ -308,6 +317,30 @@ craft_brain_mends(
 	gdouble  food
 ){
 	return food >= 18.0 && health > 0.0 && health <= (already ? MENDED : BLEEDING);
+}
+
+/**
+ * craft_brain_second_fire:
+ * @makes: pieces to be smelted
+ * @burns: seconds what is carried burns
+ * @piece: seconds one of them takes
+ * @another: whether a second furnace can be had beside the first
+ *
+ * How many of them a second furnace is to do (0.112): half, sixteen in both at
+ * the most, when that is worth it and there is enough to burn in each.
+ *
+ * Returns: its share, 0: the one furnace does it all
+ */
+guint
+craft_brain_second_fire(
+	guint    makes,
+	gdouble  burns,
+	gdouble  piece,
+	gboolean another
+){
+	guint both = MIN(makes, 16u);
+
+	return (another && makes >= 4 && burns >= 160.0 && burns >= both * piece) ? both / 2u : 0;
 }
 
 /**
@@ -657,6 +690,24 @@ rest(
 
 /* ── acting ──────────────────────────────────────────────────────────── */
 
+/* the furnace it looked after is empty, or gone: the one beside it, if that was
+ * lit too */
+static void
+next_fire(
+	CraftBrain *b
+){
+	b->kiln_on = b->fire_on;
+	b->fire_on = FALSE;
+	b->fire_wants = 0;
+	if (!b->kiln_on)
+		return;
+	memcpy(b->kiln, b->fire, sizeof(b->kiln));
+	b->kiln_done = b->fire_done;
+	b->kiln_tries = 0;
+	g_free(b->kiln_item);
+	b->kiln_item = g_steal_pointer(&b->fire_item);
+}
+
 static void
 on_completed(
 	LrgCommandCall *call,
@@ -723,9 +774,14 @@ on_completed(
 	if (ok && b->doing != NULL && strstr(b->doing, ": use ") != NULL && strstr(b->doing, "\"research_desk\"") != NULL)
 		b->shut_tries = 0;
 	if (b->key != NULL && strcmp(b->key, "fill the furnace") == 0)
-		b->kiln_on = ok && craft_control_nearest(b->control, "furnace", 6, TRUE, b->kiln);
+		b->kiln_on = ok;
 	else if (b->key != NULL && strcmp(b->key, "empty the furnace") == 0 && (ok || ++b->kiln_tries > 2))
-		b->kiln_on = FALSE;
+		next_fire(b);
+	else if (ok && b->key != NULL && strcmp(b->key, "second fire") == 0 && strstr(b->doing, ": smelt ") != NULL)
+	{
+		b->fire_on = TRUE;
+		b->fire_wants = 0;
+	}
 	/* (where its generator stands: with the lamp made eighty blocks from it a
 	 * second one was built, a quarter of an hour's work, 0.102) */
 	if (ok && b->doing != NULL && strstr(b->doing, ": place ") != NULL && strstr(b->doing, "\"combustion_generator\"") != NULL &&
@@ -1077,6 +1133,25 @@ ballast(
 			return def;
 	}
 	return NULL;
+}
+
+/* how @out is thrown away: rubble all but a stack, what is good for nothing to
+ * the last piece (0.112: one stack at a time that was seven minutes of ninety) */
+static JsonObject *
+out_with(
+	CraftClient        *c,
+	const CraftItemDef *out,
+	const gchar        *wanted
+){
+	JsonObject *o = with_string("with", out->name);
+
+	if (c->grid_on)
+		return o;
+	if (rubble(c, wanted) == out)
+		json_object_set_int_member(o, "keep", 64);
+	else if (ballast(c, wanted) == out)
+		json_object_set_int_member(o, "keep", 0);
+	return o;
 }
 
 /*
@@ -1497,7 +1572,6 @@ dig_for(
 }
 
 /* how long a thing takes in a furnace (data/smelting.yaml) */
-#define SMELT_SECONDS (10.0)
 
 /* whether @name is one of a recipe's inputs, or of a tag's among them */
 static gboolean
@@ -2222,6 +2296,109 @@ to_the_seep(
  * One act towards having @count more of @item: what is missing of its raw
  * materials is dug, then whatever step of its making is ready is done.
  */
+/* a furnace near @by that is not that one; FALSE: there is none */
+static gboolean
+other_furnace(
+	CraftBrain *b,
+	const gint *by,
+	gint       *cell
+){
+	CraftClient *c = b->control->client;
+	guint16 id = lrg_voxel_block_registry_lookup(c->registry, "furnace");
+	gint d[3];
+
+	for (d[1] = -2; id != LRG_VOXEL_AIR && d[1] <= 2; d[1]++)
+		for (d[2] = -5; d[2] <= 5; d[2]++)
+			for (d[0] = -5; d[0] <= 5; d[0]++)
+			{
+				if ((d[0] == 0 && d[1] == 0 && d[2] == 0) || lrg_voxel_world_get_voxel(c->world, by[0] + d[0], by[1] + d[1], by[2] + d[2]) != id)
+					continue;
+				cell[0] = by[0] + d[0];
+				cell[1] = by[1] + d[1];
+				cell[2] = by[2] + d[2];
+				return TRUE;
+			}
+	return FALSE;
+}
+
+/* whether a second furnace beside the one at @by costs next to nothing: it
+ * stands there, is carried, or is made of rubble at the bench there.  Under the
+ * open sky only: two fires foul the air of a cave twice as fast as one */
+static gboolean
+may_light_another(
+	CraftBrain *b,
+	const gint *by
+){
+	gint cell[3];
+
+	return !b->control->client->grid_on && !resting(b, "second fire") && !under_roof(b->control->client) && !under_ground(b->control->client) &&
+	       !craft_brain_deep_down(b->control->client) &&
+	       (other_furnace(b, by, cell) || craft_control_count(b->control, "furnace") > 0 ||
+	        (craft_control_count(b->control, "cobblestone") >= 8 &&
+	         (craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 16, TRUE, cell))));
+}
+
+/*
+ * lights_another:
+ *
+ * The other half of what is to be smelted goes into a second furnace (0.112):
+ * half an hour of an hour and a half was spent beside one, with the rubble for
+ * ten more in the bag.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+lights_another(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	JsonObject *o;
+	gint cell[3];
+
+	if (b->fire_wants == 0 || b->fire_on)
+		return FALSE;
+	if (resting(b, "second fire") || ++b->fire_goes > 6)
+	{
+		b->fire_wants = 0;
+		return FALSE;
+	}
+	if (other_furnace(b, b->kiln, cell))
+	{
+		memcpy(b->fire, cell, sizeof(b->fire));
+		g_free(b->fire_item);
+		b->fire_item = g_strdup(b->kiln_item);
+		b->fire_done = g_get_monotonic_time() + (gint64)((b->fire_piece * b->fire_wants + 6.0) * G_USEC_PER_SEC);
+		o = with_string("item", b->kiln_item);
+		json_object_set_int_member(o, "count", b->fire_wants);
+		json_object_set_string_member(o, "do", "leave");
+		json_object_set_int_member(o, "x", cell[0]);
+		json_object_set_int_member(o, "y", cell[1]);
+		json_object_set_int_member(o, "z", cell[2]);
+		act(b, rule, "second fire", "smelt", o);
+		return TRUE;
+	}
+	if (craft_control_count(b->control, "furnace") > 0)
+	{
+		sets_down(b, rule, "second fire", "furnace");
+		return TRUE;
+	}
+	if (craft_control_count(b->control, "cobblestone") >= 8 && craft_control_count(b->control, "crafting_table") > 0 &&
+	    !craft_control_nearest(b->control, "crafting_table", 16, TRUE, cell))
+	{
+		sets_down(b, rule, "second fire", "crafting_table");
+		return TRUE;
+	}
+	if (craft_control_count(b->control, "cobblestone") >= 8 && craft_control_nearest(b->control, "crafting_table", 16, TRUE, cell))
+	{
+		o = with_string("item", "furnace");
+		json_object_set_int_member(o, "count", 1);
+		act(b, rule, "second fire", "craft", o);
+		return TRUE;
+	}
+	b->fire_wants = 0;
+	return FALSE;
+}
+
 /*
  * stands_in:
  *
@@ -2385,6 +2562,9 @@ obtain(
 		if (s->entry->kind == CRAFT_RECIPE_KIND_SMELT)
 		{
 			gint furnace[3];
+			/* (steel takes three times as long as iron: it came for it too early, four
+			 * times in a row, 0.112) */
+			gdouble piece = (s->entry->seconds > 0.0) ? s->entry->seconds : SMELT_SECONDS;
 
 			/* (not with every side shut: a fire uses up the air of so small a hole,
 			 * and it lost thirteen of twenty beside its own furnace, 0.101) */
@@ -2415,7 +2595,7 @@ obtain(
 			}
 			/* (0.97) something to burn first: it stood at the furnace with eight
 			 * pieces of ore and nothing to light, time and again */
-			if (burns_for(b->control, s->entry->inputs) < CLAMP(s->makes, 1u, 8u) * SMELT_SECONDS && !resting(b, "firing"))
+			if (burns_for(b->control, s->entry->inputs) < CLAMP(s->makes, 1u, 8u) * piece && !resting(b, "firing"))
 			{
 				guint k2;
 
@@ -2443,12 +2623,29 @@ obtain(
 			 * hour and a half were spent looking into the fire, 0.105) */
 			if (rule == CRAFT_BRAIN_RULE_STEP && s->makes >= 4 && !c->grid_on && !resting(b, "fill the furnace"))
 			{
+				guint second = craft_brain_second_fire(s->makes, burns_for(b->control, s->entry->inputs), piece, may_light_another(b, furnace));
+				guint first = (second > 0) ? MIN(s->makes, 16u) - second : CLAMP(s->makes, 1u, 8u);
+
 				json_object_set_string_member(o, "do", "leave");
+				if (second > 0)
+				{
+					json_object_set_int_member(o, "count", first);
+					json_object_set_boolean_member(o, "half", TRUE);
+				}
+				/* (this very one: with two side by side the nearest may be the other) */
+				memcpy(b->kiln, furnace, sizeof(b->kiln));
+				json_object_set_int_member(o, "x", furnace[0]);
+				json_object_set_int_member(o, "y", furnace[1]);
+				json_object_set_int_member(o, "z", furnace[2]);
+				b->fire_on = FALSE;
+				b->fire_goes = 0;
+				b->fire_wants = second;
+				b->fire_piece = piece;
 				g_free(b->kiln_item);
 				b->kiln_item = g_strdup(s->name);
 				b->kiln_tries = 0;
 				b->kiln_back = 0;
-				b->kiln_done = g_get_monotonic_time() + (gint64)((SMELT_SECONDS * CLAMP(s->makes, 1u, 8u) + 4.0) * G_USEC_PER_SEC);
+				b->kiln_done = g_get_monotonic_time() + (gint64)((piece * first + 4.0) * G_USEC_PER_SEC);
 				act(b, rule, "fill the furnace", "smelt", o);
 				return TRUE;
 			}
@@ -3567,6 +3764,23 @@ wire_up(
 
 	if (resting(b, "wire up") || !craft_control_nearest(b->control, what, 32, TRUE, at))
 		return FALSE;
+	/* it stands over the cave this is: up there first (0.112).  Half an hour it
+	 * put a generator beside a refinery twelve blocks over its head */
+	if (at[1] - c->pos[1] > 5.0 && (craft_brain_deep_down(c) || under_ground(c)) && !resting(b, "up to the machine"))
+	{
+		if (++b->wire_climbs > 6)
+		{
+			b->wire_climbs = 0;
+			rest(b, "up to the machine", RESTS);
+		}
+		else
+		{
+			climb(b, rule, NULL);
+			return TRUE;
+		}
+	}
+	else if (at[1] - c->pos[1] <= 5.0)
+		b->wire_climbs = 0;
 	/* a wire leads somewhere from it already: it is the generator that is out */
 	for (i = 0; i < 4; i++)
 	{
@@ -3613,6 +3827,8 @@ wire_up(
 		for (y = at[1] + 1; y < at[1] + 12 && open; y++)
 			open = !blocked(c, at[0] + side[i][0] * 2, y, at[2] + side[i][1] * 2);
 		score += open ? 1 : 0;
+		/* (and on firm ground: hung onto its wire it is hard to put there, 0.112) */
+		score += blocked(c, at[0] + side[i][0] * 2, at[1] - 1, at[2] + side[i][1] * 2) ? 1 : 0;
 
 		if (b->bad_sides & (1u << i))
 			continue;
@@ -3942,6 +4158,37 @@ sets_at(
 }
 
 /*
+ * waits_by:
+ *
+ * Nothing is to be done about a machine for the moment: beside it, or back to
+ * it first (0.112).  It had dug forty blocks off for the night, its refinery
+ * was not near any more, and it waited there for that, day after day.
+ */
+static void
+waits_by(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gint     *at
+){
+	CraftClient *c = b->control->client;
+	gdouble off = hypot(at[0] + 0.5 - c->pos[0], at[2] + 0.5 - c->pos[2]);
+
+	if (off > 16.0 || fabs(at[1] - c->pos[1]) > 8.0)
+	{
+		/* (a pond overhead is no rock, and the way there digs into it: climbing
+		 * goes round water) */
+		if (at[1] - c->pos[1] > 5.0 && (craft_brain_deep_down(c) || under_ground(c) || resting(b, "to the well")) && !resting(b, "surface"))
+		{
+			climb(b, rule, "surface");
+			return;
+		}
+		if (!resting(b, "to the well") && walks_to(b, rule, at[0] + 0.5, at[2] + 0.5, 3.0))
+			return;
+	}
+	waits(b, rule);
+}
+
+/*
  * drill:
  *
  * One act towards a pumpjack that pumps (0.100): everything for it in the bag
@@ -3969,7 +4216,7 @@ drill(
 	    craft_control_nearest(b->control, "pumpjack", 32, TRUE, cell))
 	{
 		if (!wire_up(b, rule, "pumpjack"))
-			waits(b, rule);
+			waits_by(b, rule, b->well);
 		return;
 	}
 	/* 2. the generator that lit the lamp is as good as another */
@@ -4072,7 +4319,7 @@ pipe_up(
 		if (lrg_voxel_world_get_voxel(c->world, b->well[0] + beside[i][0] * 2, b->well[1], b->well[2] + beside[i][1] * 2) == it)
 		{
 			if (!wire_up(b, rule, what))
-				waits(b, rule);
+				waits_by(b, rule, b->well);
 			return TRUE;
 		}
 	if (packs(b, rule, refines ? plant : tank, counts))
@@ -4487,15 +4734,16 @@ tends_kiln(
 	/* (called far away by something else: what is in it is let go) */
 	if (away > 120.0 || craft_dimension_at(c->pos[0], c->pos[2]) != craft_dimension_at(b->kiln[0], b->kiln[2]))
 	{
+		b->fire_on = FALSE;
 		b->kiln_on = FALSE;
 		return FALSE;
 	}
 	/* (it is gone: dug up with what was in it, or blown up.  Three times it
 	 * waited and asked for it, 0.106) */
-	if (away < 24.0 && !craft_control_nearest(b->control, "furnace", 32, FALSE, cell))
+	if (away < 24.0 && lrg_voxel_world_get_voxel(c->world, b->kiln[0], b->kiln[1], b->kiln[2]) != lrg_voxel_block_registry_lookup(c->registry, "furnace"))
 	{
-		b->kiln_on = FALSE;
-		return FALSE;
+		next_fire(b);
+		return b->kiln_on && tends_kiln(b, rule);
 	}
 	/* (supper or an enemy took it out of reach: back to it.  Eight ingots stayed
 	 * in a furnace forty blocks off, and it dug for as many again, 0.106) */
@@ -4512,6 +4760,7 @@ tends_kiln(
 		}
 		if (++b->kiln_back > 3)
 		{
+			b->fire_on = FALSE;
 			b->kiln_on = FALSE;
 			return FALSE;
 		}
@@ -4525,6 +4774,8 @@ tends_kiln(
 		act(b, rule, NULL, "walk", o);
 		return TRUE;
 	}
+	if (lights_another(b, rule))
+		return TRUE;
 	if (left > 0.0)
 	{
 		for (i = 0; i < G_N_ELEMENTS(near_by) && left > 12.0; i++)
@@ -4557,6 +4808,9 @@ tends_kiln(
 	}
 	o = with_string("item", b->kiln_item);
 	json_object_set_string_member(o, "do", "fetch");
+	json_object_set_int_member(o, "x", b->kiln[0]);
+	json_object_set_int_member(o, "y", b->kiln[1]);
+	json_object_set_int_member(o, "z", b->kiln[2]);
 	act(b, rule, "empty the furnace", "smelt", o);
 	return TRUE;
 }
@@ -4976,6 +5230,8 @@ forget_place(
 	b->pool_known = FALSE;
 	b->has_cot = FALSE;
 	b->kiln_on = FALSE;
+	b->fire_on = FALSE;
+	b->fire_wants = 0;
 	b->fed_node = -1;
 	forget_trail(b);
 	b->homeward = FALSE;
@@ -7002,7 +7258,7 @@ craft_brain_frame(
 			b->no_room = (b->no_room > 0 && out != NULL) ? b->no_room - 1 : 0;
 			if (out != NULL)
 			{
-				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
+				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", out_with(c, out, b->target));
 				return;
 			}
 		}
@@ -7029,7 +7285,7 @@ craft_brain_frame(
 					b->threw_at[1] = c->pos[2];
 				}
 				b->threw++;
-				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", with_string("with", out->name));
+				act(b, CRAFT_BRAIN_RULE_LOOT, "drop", "drop", out_with(c, out, b->target));
 				return;
 			}
 		}
@@ -7510,6 +7766,7 @@ craft_brain_free(
 	g_free(b->target);
 	g_free(b->doing);
 	g_free(b->kiln_item);
+	g_free(b->fire_item);
 	g_array_unref(b->trail);
 	g_array_unref(b->grounds);
 	g_hash_table_unref(b->wrong);

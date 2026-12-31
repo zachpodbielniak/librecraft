@@ -289,6 +289,70 @@ test_slot(
 	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 8);
 }
 
+static void
+click(
+	World            *w,
+	guint             slot,
+	CraftClickButton  button
+){
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", slot, (guint)button));
+	bot_pump(w->bot, 150);
+}
+
+/* out of the open inventory to the ground (0.112): from a slot and from the
+ * cursor, one and all, nothing lost or doubled, and only what is one's own */
+static void
+test_throw(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint slot;
+
+	(void)data;
+	hold(w, "torch", 9);
+	slot = b->selected;
+	click(w, slot, CRAFT_CLICK_THROW);
+	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 8);
+	/* half of it on the cursor: one of that, then the rest */
+	click(w, slot, CRAFT_CLICK_RIGHT);
+	g_assert_cmpuint(b->cursor.count, ==, 4);
+	click(w, 100u, CRAFT_CLICK_THROW);
+	g_assert_cmpuint(b->cursor.count, ==, 3);
+	click(w, 100u, CRAFT_CLICK_THROW_ALL);
+	g_assert_cmpuint(b->cursor.count, ==, 0);
+	click(w, slot, CRAFT_CLICK_THROW_ALL);
+	g_assert_cmpuint(b->inv[slot].count, ==, 0);
+	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 0);
+	/* there is nothing more to throw, nor in slots there are none of */
+	click(w, slot, CRAFT_CLICK_THROW_ALL);
+	click(w, 100u, CRAFT_CLICK_THROW);
+	click(w, 45u, CRAFT_CLICK_THROW_ALL);
+	click(w, 99u, CRAFT_CLICK_THROW_ALL);
+	click(w, 200u, CRAFT_CLICK_THROW_ALL);
+	click(w, G_MAXUINT, CRAFT_CLICK_THROW_ALL);
+	/* what is worn or in the off hand is not thrown by a slip */
+	hold(w, "torch", 2);
+	swap(w);
+	click(w, 46u + OFF, CRAFT_CLICK_THROW_ALL);
+	g_assert_cmpuint(b->armour[OFF].count, ==, 2);
+	/* and all nine lie there: gone to and picked up they are nine again */
+	commandf(w, "/tp Hero %d 65 %d", w->x + 30, w->z);
+	bot_pump(b, 300);
+	commandf(w, "/tp Hero %d 65 %d", w->x, w->z);
+	{
+		gint d;
+
+		for (d = 0; d < 9 && bot_count(b, ITEM("torch")) < 9; d++)
+		{
+			commandf(w, "/tp Hero %d 65 %d", w->x - 1 + d % 3, w->z - 2 - d / 3 * 2);
+			bot_pump(b, 400);
+		}
+	}
+	g_test_message("picked up again: %u", bot_count(b, ITEM("torch")));
+	g_assert_cmpuint(bot_count(b, ITEM("torch")), ==, 9);
+}
+
 /* a stack in the off hand is there after a restart, and falls when its holder dies */
 static void
 test_kept_and_dropped(
@@ -447,6 +511,7 @@ main(
 	g_test_add("/hands/place", World, NULL, world_setup, test_place, world_teardown);
 	g_test_add("/hands/not-used", World, NULL, world_setup, test_not_used, world_teardown);
 	g_test_add("/hands/slot", World, NULL, world_setup, test_slot, world_teardown);
+	g_test_add("/hands/throw", World, NULL, world_setup, test_throw, world_teardown);
 	g_test_add("/hands/kept-and-dropped", World, NULL, world_setup, test_kept_and_dropped, world_teardown);
 	g_test_add("/hands/seen", World, NULL, world_setup, test_seen, world_teardown);
 	g_test_add("/hands/grid", World, "grid", world_setup, test_grid, world_teardown);

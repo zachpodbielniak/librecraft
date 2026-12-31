@@ -2648,6 +2648,52 @@ craft_control_room_for(
 	return FALSE;
 }
 
+/* a flower or a mushroom: nothing one walks round, and in the way of the
+ * crosshair all the same */
+static gboolean
+is_bloom(
+	CraftClient *c,
+	guint16      id
+){
+	static const gchar *const tags[] = { "flowers", "mushrooms" };
+	const gchar *name = (id != LRG_VOXEL_AIR) ? lrg_voxel_block_registry_get_name(c->registry, id) : NULL;
+	guint i;
+	guint k;
+
+	for (i = 0; name != NULL && c->recipe_index != NULL && i < G_N_ELEMENTS(tags); i++)
+	{
+		const GPtrArray *m = craft_recipe_index_tag_members(c->recipe_index, tags[i]);
+
+		for (k = 0; m != NULL && k < m->len; k++)
+			if (g_strcmp0(g_ptr_array_index((GPtrArray *)m, k), name) == 0)
+				return TRUE;
+	}
+	return FALSE;
+}
+
+/* where to look on the neighbour @n of a cell, @s away from it, for the side
+ * that faces the cell: a wire is a thin thing in the middle of its own, and
+ * looking for the wall of a full block one looks past it (0.112) */
+static void
+facing_side(
+	CraftClient *c,
+	const gint  *n,
+	const gint  *s,
+	gdouble     *at
+){
+	guint boxes_n = 0;
+	const LrgVoxelBox *boxes = lrg_voxel_block_registry_get_collision_boxes(c->registry, lrg_voxel_world_get_voxel(c->world, n[0], n[1], n[2]), &boxes_n);
+	guint i;
+
+	for (i = 0; i < 3; i++)
+	{
+		gdouble lo = (boxes != NULL && boxes_n > 0) ? boxes[0].min[i] : 0.0;
+		gdouble hi = (boxes != NULL && boxes_n > 0) ? boxes[0].max[i] : 1.0;
+
+		at[i] = n[i] + ((s[i] > 0) ? lo + 0.01 : (s[i] < 0) ? hi - 0.01 : (lo + hi) / 2.0);
+	}
+}
+
 /* puts what is held into a cell: finds a side of a neighbour to click */
 static CraftJobState
 step_place(
@@ -2672,6 +2718,14 @@ step_place(
 	case 0:
 		if (in_arm(c, job->cell))
 		{
+			guint16 there = lrg_voxel_world_get_voxel(c->world, job->cell[0], job->cell[1], job->cell[2]);
+
+			/* (it said that no side could be seen, 0.112) */
+			if (!job->any && lrg_voxel_block_registry_is_collidable(c->registry, there))
+			{
+				job->why = g_strdup_printf("%s stands there already", lrg_voxel_block_registry_get_name(c->registry, there));
+				return CRAFT_JOB_FAILED;
+			}
 			job->phase = 1;
 			job->tries = 0;
 			job->timer = 0.0;
@@ -2716,8 +2770,10 @@ step_place(
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
-		/* and grass before it is mown */
-		if (job->timer > 0.0 && c->has_target && job->number[0] < 8.0 && craft_blocks_is_replaceable(c->registry, c->target.id) &&
+		/* and grass before it is mown, with what blooms in it (0.112: a mushroom
+		 * beside it kept a generator from its place for half an hour) */
+		if (job->timer > 0.0 && c->has_target && job->number[0] < 8.0 &&
+		    (craft_blocks_is_replaceable(c->registry, c->target.id) || is_bloom(c, c->target.id)) &&
 		    !lrg_voxel_block_registry_is_collidable(c->registry, c->target.id))
 		{
 			job->number[0] += 1.0;
@@ -2731,13 +2787,10 @@ step_place(
 			const gint *s = sides[job->tries++];
 			gint n[3] = { job->cell[0] + s[0], job->cell[1] + s[1], job->cell[2] + s[2] };
 			gdouble at[3];
-			guint i;
 
 			if (!lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, n[0], n[1], n[2])))
 				continue;
-			/* the side of that neighbour that looks into the cell */
-			for (i = 0; i < 3; i++)
-				at[i] = n[i] + 0.5 - s[i] * 0.49;
+			facing_side(c, n, s, at);
 			craft_control_look_at(c, at);
 			job->timer = 1.0;
 			return CRAFT_JOB_GOES_ON;
@@ -3853,6 +3906,14 @@ with_item(
 	job->what = g_strdup(with);
 }
 
+static gboolean
+shown(
+	guint16  item,
+	guint    from,
+	gfloat  *x,
+	gfloat  *y
+);
+
 /* throws away what is in the hand: one, or with ctrl all of it */
 static CraftJobState
 step_drop(
@@ -3885,6 +3946,102 @@ step_drop(
 	return (job->timer > 0.8) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
 }
 
+/*
+ * step_clear:
+ *
+ * One stack after another out of the open inventory, with the drop key over
+ * its slot (0.112), until no more than @keeps of it are left.
+ */
+static CraftJobState
+step_clear(
+	CraftControl *self,
+	CraftJob     *job,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gfloat x = 0.0f;
+	gfloat y = 0.0f;
+
+	job->timer += dt;
+	switch (job->phase)
+	{
+	case 0:
+		if (craft_control_count(self, job->what) <= job->keeps)
+			return CRAFT_JOB_DONE;
+		if (!c->inventory_open)
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+		job->phase = 1;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 1:
+		if (job->timer < ((job->done == 0) ? 0.25 : 0.12))
+			return CRAFT_JOB_GOES_ON;
+		/* (not heard, or no more of it: one try for every slot there is, and some) */
+		if (craft_control_count(self, job->what) <= job->keeps || ++job->done > CRAFT_CLIENT_INV_SLOTS + 8 || !shown(job->block, 0, &x, &y))
+		{
+			if (craft_control_count(self, job->what) > job->keeps)
+				job->why = g_strdup("the inventory does not let go of it");
+			craft_control_action(c, CRAFT_KEY_INVENTORY, 0.0);
+			job->phase = 3;
+			job->timer = 0.0;
+			return CRAFT_JOB_GOES_ON;
+		}
+		craft_input_point(x, y);
+		craft_input_hold(KEY_LEFT_CONTROL, 0.3);
+		job->phase = 2;
+		return CRAFT_JOB_GOES_ON;
+	case 2:
+		/* (the mouse is there since the last frame) */
+		craft_control_action(c, CRAFT_KEY_DROP, 0.0);
+		job->phase = 1;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	default:
+		if (job->timer < 0.25)
+			return CRAFT_JOB_GOES_ON;
+		return (job->why == NULL) ? CRAFT_JOB_DONE : CRAFT_JOB_FAILED;
+	}
+}
+
+/*
+ * faces_the_open:
+ *
+ * Turns to where there is most room, of eight ways: thrown at the rock face a
+ * stack comes back to the feet, and is picked up with the next step (0.112).
+ */
+static void
+faces_the_open(
+	CraftClient *c
+){
+	gdouble eye[3];
+	gdouble dir[3];
+	gdouble at[3];
+	gdouble best = -1.0;
+	guint way = 0;
+	guint i;
+
+	craft_client_eye(c, eye, dir);
+	for (i = 0; i < 8; i++)
+	{
+		gdouble a = i * G_PI / 4.0;
+		gdouble far_ = 0.5;
+
+		while (far_ < 6.0 &&
+		       !lrg_voxel_block_registry_is_collidable(c->registry, lrg_voxel_world_get_voxel(c->world, (gint)floor(eye[0] + cos(a) * far_), (gint)floor(eye[1]),
+		                                                                                       (gint)floor(eye[2] + sin(a) * far_))))
+			far_ += 0.5;
+		if (far_ > best)
+		{
+			best = far_;
+			way = i;
+		}
+	}
+	at[0] = eye[0] + cos(way * G_PI / 4.0) * 4.0;
+	at[1] = eye[1] + 0.6;
+	at[2] = eye[2] + sin(way * G_PI / 4.0) * 4.0;
+	craft_control_look_at(c, at);
+}
+
 static void
 on_drop(
 	LrgCommand     *command,
@@ -3892,9 +4049,35 @@ on_drop(
 	gpointer        user_data
 ){
 	CraftControl *self = user_data;
+	const gchar *with = lrg_command_call_get_string(call, "with");
 	CraftJob *job;
 
 	WORLD_OR_LEAVE;
+	if (lrg_command_call_has_param(call, "keep") &&
+	    (with == NULL || *with == '\0' || lrg_command_call_get_boolean(call, "one", FALSE)))
+	{
+		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_INVALID_PARAMS, "keep goes with an item in with, and not with one");
+		return;
+	}
+	if (lrg_command_call_has_param(call, "keep"))
+	{
+		if (self->client->grid_on)
+		{
+			lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_REFUSED, "keep is for the plain inventory: this mode's is a grid");
+			return;
+		}
+		if (craft_control_count(self, with) == 0)
+		{
+			lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "the player carries no %s", with);
+			return;
+		}
+		job = craft_control_begin(self, "drop", call, step_clear, 40.0);
+		job->what = g_strdup(with);
+		job->block = craft_item_registry_lookup(self->client->items, with);
+		job->keeps = (gint)CLAMP(lrg_command_call_get_int(call, "keep", 0), 0, 4096);
+		faces_the_open(self->client);
+		return;
+	}
 	job = craft_control_begin(self, "drop", call, step_drop, 20.0);
 	job->any = lrg_command_call_get_boolean(call, "one", FALSE);
 	with_item(job, call);
@@ -4387,7 +4570,15 @@ fuel_carried(
 	return CRAFT_ITEM_NONE;
 }
 
-/* the mouse onto a slot of the open window, for a shift click */
+/* the mouse onto a slot of the open window */
+static void
+points_at_only(
+	const CraftScreenSlot *slot
+){
+	craft_input_point(slot->x + slot->size / 2.0f, slot->y + slot->size / 2.0f);
+}
+
+/* and for a shift click */
 static void
 points_at(
 	const CraftScreenSlot *slot
@@ -4433,7 +4624,7 @@ step_smelt(
 		if (g_strcmp0(c->container_kind, "furnace") == 0)
 		{
 			job->phase = 1;
-			job->limit = job->took + 30.0 + 12.0 * job->count;
+			job->limit = job->took + 30.0 + 1.2 * job->piece * job->count;
 			job->number[0] = craft_control_count(self, job->what);
 		}
 		else if (job->timer > 2.0)
@@ -4479,8 +4670,13 @@ step_smelt(
 		if (shown(job->block, 3, &x, &y))
 		{
 			craft_input_point(x, y);
-			craft_input_hold(KEY_LEFT_SHIFT, 5.0);
-			job->phase = 2;
+			if (job->halves)
+				job->phase = 16;
+			else
+			{
+				craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+				job->phase = 2;
+			}
 		}
 		else
 			job->phase = 4;
@@ -4505,6 +4701,40 @@ step_smelt(
 			return CRAFT_JOB_GOES_ON;
 		craft_input_release(KEY_LEFT_SHIFT);
 		job->phase = (job->phase == 3) ? 4 : (job->phase == 12) ? 1 : (job->phase == 15) ? 13 : 7;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	/* half of a stack, for a second fire is to have the rest (0.112): the right
+	 * button takes it up, the left one lays it into the furnace */
+	case 16:
+	case 20:
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_RIGHT, 0.0);
+		job->phase++;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 17:
+	case 21:
+		if (job->timer < 0.35)
+			return CRAFT_JOB_GOES_ON;
+		{
+			const GArray *slots = craft_input_slots();
+
+			if (slots != NULL && slots->len > 2)
+				points_at_only(&g_array_index(slots, CraftScreenSlot, (job->phase == 17) ? 0 : 1));
+		}
+		job->phase++;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 18:
+	case 22:
+		craft_input_hold(CRAFT_INPUT_MOUSE_BASE + MOUSE_BUTTON_LEFT, 0.0);
+		job->phase++;
+		job->timer = 0.0;
+		return CRAFT_JOB_GOES_ON;
+	case 19:
+	case 23:
+		if (job->timer < 0.35)
+			return CRAFT_JOB_GOES_ON;
+		job->phase = (job->phase == 19) ? 4 : 7;
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
 	case 13:
@@ -4536,8 +4766,13 @@ step_smelt(
 		else if (fuel != CRAFT_ITEM_NONE && shown(fuel, 3, &x, &y))
 		{
 			craft_input_point(x, y);
-			craft_input_hold(KEY_LEFT_SHIFT, 5.0);
-			job->phase = 5;
+			if (job->halves)
+				job->phase = 20;
+			else
+			{
+				craft_input_hold(KEY_LEFT_SHIFT, 5.0);
+				job->phase = 5;
+			}
 		}
 		else
 		{
@@ -4599,6 +4834,7 @@ on_smelt(
 	const gchar *item = lrg_command_call_get_string(call, "item");
 	GPtrArray *ways;
 	guint gives = 1;
+	gdouble piece = 10.0;
 	guint16 from = CRAFT_ITEM_NONE;
 	const gchar *way;
 	CraftJob *job;
@@ -4617,6 +4853,7 @@ on_smelt(
 		if (e->kind != CRAFT_RECIPE_KIND_SMELT || part == NULL)
 			continue;
 		/* (one piece of hematite is two ingots) */
+		piece = (e->seconds > 0.0) ? e->seconds : 10.0;
 		gives = (e->outputs->len > 0) ? MAX(((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->count, 1u) : 1;
 		for (k = 0; k < CRAFT_CLIENT_INV_SLOTS; k++)
 		{
@@ -4644,7 +4881,19 @@ on_smelt(
 		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "nothing carried smelts into %s (see recipe)", item);
 		return;
 	}
-	if (!craft_control_nearest(self, "furnace", 32, TRUE, cell))
+	/* (this one: where there are two, each is emptied of its own, 0.112) */
+	if (lrg_command_call_has_param(call, "x") && lrg_command_call_has_param(call, "y") && lrg_command_call_has_param(call, "z"))
+	{
+		cell[0] = (gint)floor(lrg_command_call_get_double(call, "x", 0.0));
+		cell[1] = (gint)floor(lrg_command_call_get_double(call, "y", 0.0));
+		cell[2] = (gint)floor(lrg_command_call_get_double(call, "z", 0.0));
+		if (g_strcmp0(lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, cell[0], cell[1], cell[2])), "furnace") != 0)
+		{
+			lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no furnace stands at %d %d %d", cell[0], cell[1], cell[2]);
+			return;
+		}
+	}
+	else if (!craft_control_nearest(self, "furnace", 32, TRUE, cell))
 	{
 		lrg_command_call_return_new_error(call, LRG_COMMAND_ERROR_NOT_FOUND, "no furnace within 32 blocks");
 		return;
@@ -4663,10 +4912,12 @@ on_smelt(
 	craft_control_walk_to(&job->walk, cell[0] + 0.5, cell[1], cell[2] + 0.5, 1.4);
 	job->then = step_smelt;
 	job->then_what = g_strdup(item);
+	job->piece = piece;
 	job->block_then = from;
 	job->count = i;
 	job->leaves = g_strcmp0(way, "leave") == 0;
 	job->empties = g_strcmp0(way, "fetch") == 0;
+	job->halves = job->leaves && !c->grid_on && lrg_command_call_get_boolean(call, "half", FALSE);
 }
 
 static void
@@ -4998,10 +5249,15 @@ craft_control_add_acts(
 	c = craft_control_tool(self, "smelt", "Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out, with what is left of the ore and the fuel.", late, on_smelt);
 	lrg_command_add_param_full(c, "item", string, must, "what it becomes");
 	lrg_command_add_param_full(c, "count", LRG_COMMAND_PARAM_INT, may, "at least this many (1)");
-	lrg_command_add_param_full(c, "do", string, may, "leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each)");
+	lrg_command_add_param_full(c, "do", string, may, "leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each, steel thirty)");
+	lrg_command_add_param_full(c, "half", LRG_COMMAND_PARAM_BOOLEAN, may, "with leave: only half of the stack of ore and of the coal, for a second furnace has the rest");
+	lrg_command_add_param_full(c, "x", number, may, "with y and z: in the furnace there, not in the nearest");
+	lrg_command_add_param_full(c, "y", number, may, "its height");
+	lrg_command_add_param_full(c, "z", number, may, "its z");
 	c = craft_control_tool(self, "drop", "Throws away what is held (the whole stack), to make room.", late, on_drop);
 	WITH(c);
 	lrg_command_add_param_full(c, "one", LRG_COMMAND_PARAM_BOOLEAN, may, "only one of it");
+	lrg_command_add_param_full(c, "keep", LRG_COMMAND_PARAM_INT, may, "with an item in with: stack after stack of it, until no more than this many are left");
 	c = craft_control_tool(self, "stow", "Puts a stack into a part of the grid inventory (zombie and haul modes): the secure container, the backpack, the rig, the pockets.", late, on_stow);
 	lrg_command_add_param_full(c, "item", string, must, "what");
 	lrg_command_add_param_full(c, "into", string, may, "Secure container (as without), Backpack, Rig or Pockets");

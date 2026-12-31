@@ -70,6 +70,8 @@ A recipe may name =#tag= instead of an item: any one member of the tag in =data/
 
 Clicks follow the usual model: left picks up or puts down a stack (or swaps), right picks up half or puts down one, shift-click moves a stack between the hotbar and the main inventory. In creative a click on the palette puts a full stack on the cursor, and putting the cursor down outside the window deletes it.
 
+*Throwing things away* works with the inventory open too (0.112): the drop key (Q) over a slot of your own throws one of it to the ground, Ctrl+Q the whole stack; a click beside the window throws what is on the cursor, a right click one of it. It is thrown where you look, and you do not pick it up again until you have stepped away from it once. Out of a chest it goes through your bag first, and what you wear is not thrown by a slip. The grid inventory has its own way: put it down outside the grids. In creative the click beside the window still deletes.
+
 * Farming and growing (0.15)
 :PROPERTIES:
 :CUSTOM_ID: farming
@@ -213,7 +215,7 @@ The game opens on a title menu: worlds (create with a name, seed, type, mode and
 :PROPERTIES:
 :CUSTOM_ID: controls
 :END:
-Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, K the tech tree (0.44), B the recipe book and J the tracker's sidebar (0.45), Q drop one (Ctrl+Q the stack), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), P [[file:photo-mode.org][photo mode]] (0.88), F11 fullscreen, Escape the game menu (back to the game, settings, save and quit to the title; see [[file:menus.org][menus]]).
+Every binding is in =client.controls.keys=. Defaults: WASD move, Space jump, Left Shift sneak, Left Ctrl sprint, left click attack or break (held in survival: a crack overlay shows progress), right click use (crafting table, TNT with flint and steel, eat food) or place, middle click pick block (creative), 1-9 and the wheel select a hotbar slot, E inventory, K the tech tree (0.44), B the recipe book and J the tracker's sidebar (0.45), Q drop one (Ctrl+Q the stack; in the open inventory the slot under the mouse, 0.112), R respawn when dead, T chat, =/= command, F3 debug overlay, F2 screenshot (=~/Pictures/librecraft=), P [[file:photo-mode.org][photo mode]] (0.88), F11 fullscreen, Escape the game menu (back to the game, settings, save and quit to the title; see [[file:menus.org][menus]]).
 
 * Commands
 :PROPERTIES:

@@ -127,6 +127,14 @@ typedef struct
 	gboolean       game;
 } CraftBrainSense;
 
+guint
+craft_brain_second_fire(
+	guint    makes,
+	gdouble  burns,
+	gdouble  piece,
+	gboolean another
+);
+
 gboolean
 craft_brain_mends(
 	gboolean already,

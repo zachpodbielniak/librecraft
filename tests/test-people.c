@@ -98,6 +98,8 @@ setup(
 	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
+	/* (this seed begins in a storm, and what hurts the player here is to be people) */
+	craft_config_set_boolean(w->config, "server.weather.lightning", FALSE, NULL);
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", "survival", NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);
 	craft_config_set_string_list(w->config, "server.mods.paths", paths, NULL);
@@ -234,6 +236,18 @@ test_guard(
 	g_assert_cmpfloat(b->health, ==, 20.0);
 	/* a scav, the player out of the fight (creative: people leave them be) */
 	command(w, "/gamemode creative");
+	/* (walled in: once in a hundred one of them ran, wounded, and the other after
+	 * it, out of sight) */
+	{
+		gint x = (gint)floor(b->spawn[0]);
+		gint y = (gint)floor(b->spawn[1]);
+		gint z = (gint)floor(b->spawn[2]);
+
+		commandf(w, "/fill %d %d %d %d %d %d stone", x - 8, y, z - 8, x + 20, y + 3, z - 8);
+		commandf(w, "/fill %d %d %d %d %d %d stone", x - 8, y, z + 8, x + 20, y + 3, z + 8);
+		commandf(w, "/fill %d %d %d %d %d %d stone", x - 8, y, z - 8, x - 8, y + 3, z + 8);
+		commandf(w, "/fill %d %d %d %d %d %d stone", x + 20, y, z - 8, x + 20, y + 3, z + 8);
+	}
 	commandf(w, "/summon scav %.1f %.1f %.1f", b->spawn[0] + 15.0, b->spawn[1], b->spawn[2]);
 	BOT_WAIT(b, bot_count_kind(b, "human") == 2);
 	WAIT_LONG(b, bot_count_kind(b, "body") >= 1, 60);
@@ -249,14 +263,20 @@ stacks_on_body(
 	Bot *b = w->bot;
 	guint n = 0;
 	guint i;
+	guint go;
 
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
-	bot_pump(b, 100);
-	memset(b->container, 0, sizeof(b->container));
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", entity_of(b, "body"), FALSE));
-	bot_pump(b, 500);
-	for (i = 0; i < G_N_ELEMENTS(b->container); i++)
-		n += b->container[i].count > 0;
+	/* (a machine with much to do opens it later than half a second: once more
+	 * then, there is always something on it here) */
+	for (go = 0; go < 10 && n == 0; go++)
+	{
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0u));
+		bot_pump(b, 100);
+		memset(b->container, 0, sizeof(b->container));
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", entity_of(b, "body"), FALSE));
+		bot_pump(b, 500);
+		for (i = 0; i < G_N_ELEMENTS(b->container); i++)
+			n += b->container[i].count > 0;
+	}
 	return n;
 }
 

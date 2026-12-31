@@ -26,7 +26,9 @@ G_DEFINE_FINAL_TYPE(CraftInventory, craft_inventory, G_TYPE_OBJECT)
 G_DEFINE_ENUM_TYPE(CraftClickButton, craft_click_button,
 	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_LEFT, "left"),
 	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_RIGHT, "right"),
-	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_SHIFT, "shift"))
+	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_SHIFT, "shift"),
+	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_THROW, "throw"),
+	G_DEFINE_ENUM_VALUE(CRAFT_CLICK_THROW_ALL, "throw-all"))
 
 enum
 {
@@ -382,6 +384,11 @@ craft_inventory_click(
 				craft_item_stack_clear(cursor);
 		}
 		break;
+
+	/* (the ground is the server's business) */
+	case CRAFT_CLICK_THROW:
+	case CRAFT_CLICK_THROW_ALL:
+		return;
 
 	case CRAFT_CLICK_LEFT:
 	default:

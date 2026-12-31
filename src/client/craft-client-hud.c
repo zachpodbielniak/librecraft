@@ -1515,6 +1515,10 @@ craft_client_draw_inventory(
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover, CRAFT_CLICK_RIGHT));
 			craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
 		}
+		/* (0.112) the drop key throws it out from here too: one, with Ctrl the stack */
+		else if (hover < 36 && !self->grid_on && !self->palette_typing && !craft_item_stack_is_empty(st) && craft_client_key_pressed(self, CRAFT_KEY_DROP))
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover,
+			                                                IsKeyDown(KEY_LEFT_CONTROL) ? (guint)CRAFT_CLICK_THROW_ALL : (guint)CRAFT_CLICK_THROW));
 		if (!craft_item_stack_is_empty(st) && craft_item_stack_is_empty(&self->cursor))
 			craft_client_tooltip(self, st, NULL);
 	}
@@ -1523,6 +1527,18 @@ craft_client_draw_inventory(
 	         !(self->grid_on && mouse.x < l.x0 - 30 * scale))
 	{
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100, 0, 0));
+	}
+	/* elsewhere a click beside the window throws it to the ground (0.112): all of
+	 * it, with the right button one.  Well clear of what the player wears; and not
+	 * from the windows that have a picture or a screen beside them */
+	else if (!creative && !self->grid_on && !craft_item_stack_is_empty(&self->cursor) &&
+	         g_strcmp0(self->container_kind, "rack") != 0 && !is_robot_window(self) &&
+	         (mouse.x < l.x0 - 2 * step - 30 * scale || mouse.x > l.x0 + 9 * step + 12 * scale || mouse.y < l.y0 - (tops + 1) * step - 12 * scale ||
+	          mouse.y > l.y0 + 5 * step + 12 * scale) &&
+	         (craft_ui_pressed(MOUSE_BUTTON_LEFT) || craft_ui_pressed(MOUSE_BUTTON_RIGHT)))
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 100u,
+		                                                craft_ui_pressed(MOUSE_BUTTON_LEFT) ? (guint)CRAFT_CLICK_THROW_ALL : (guint)CRAFT_CLICK_THROW));
 	}
 	/* the stack on the cursor follows the mouse (the grid panel draws its own, by its size) */
 	if (!self->grid_on)

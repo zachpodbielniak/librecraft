@@ -105,7 +105,7 @@ Drives what the player sits in, a vehicle or a train: to a place (x and z), or s
 
 * drop
 #+begin_example
-drop [with] [one]
+drop [with] [one] [keep]
 #+end_example
 Throws away what is held (the whole stack), to make room.
 
@@ -113,6 +113,7 @@ Throws away what is held (the whole stack), to make room.
 |----------+------+---------|
 | =with= | string | the item to do it with, taken into the hand first |
 | =one= | boolean | only one of it |
+| =keep= | int | with an item in with: stack after stack of it, until no more than this many are left |
 
 * fight
 #+begin_example
@@ -270,7 +271,7 @@ Whether the world is drawn. on=false: only windows, words and the pictures asked
 
 * smelt
 #+begin_example
-smelt item [count] [do]
+smelt item [count] [do] [half] [x] [y] [z]
 #+end_example
 Smelts what is carried into an item in the nearest furnace, with fuel that is carried, and takes it out, with what is left of the ore and the fuel.
 
@@ -278,7 +279,11 @@ Smelts what is carried into an item in the nearest furnace, with fuel that is ca
 |----------+------+---------|
 | =item= | string | what it becomes |
 | =count= | int | at least this many (1) |
-| =do= | string | leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each) |
+| =do= | string | leave: fill and light it, and go; fetch: take out what is in it by now (ten seconds each, steel thirty) |
+| =half= | boolean | with leave: only half of the stack of ore and of the coal, for a second furnace has the rest |
+| =x= | number | with y and z: in the furnace there, not in the nearest |
+| =y= | number | its height |
+| =z= | number | its z |
 
 * state
 #+begin_example

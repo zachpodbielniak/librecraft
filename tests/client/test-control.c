@@ -113,6 +113,26 @@ test_decide(void)
 	g_assert_cmpstr(craft_brain_rule_to_string(CRAFT_BRAIN_RULE_ROAM), ==, "roam");
 }
 
+/* two furnaces share what is worth sharing, and only with coal for both (0.112) */
+static void
+test_fires(void)
+{
+	/* one furnace does it all */
+	g_assert_cmpuint(craft_brain_second_fire(20, 800.0, 10.0, FALSE), ==, 0);
+	/* two: half each, sixteen at a time; the first has the odd one */
+	g_assert_cmpuint(craft_brain_second_fire(8, 800.0, 10.0, TRUE), ==, 4);
+	g_assert_cmpuint(craft_brain_second_fire(7, 800.0, 10.0, TRUE), ==, 3);
+	g_assert_cmpuint(craft_brain_second_fire(40, 800.0, 10.0, TRUE), ==, 8);
+	/* not for three pieces, nor with one piece of coal, nor with too little */
+	g_assert_cmpuint(craft_brain_second_fire(3, 800.0, 10.0, TRUE), ==, 0);
+	g_assert_cmpuint(craft_brain_second_fire(8, 80.0, 10.0, TRUE), ==, 0);
+	g_assert_cmpuint(craft_brain_second_fire(40, 159.0, 10.0, TRUE), ==, 0);
+	g_assert_cmpuint(craft_brain_second_fire(0, 0.0, 10.0, TRUE), ==, 0);
+	/* steel takes thirty seconds a piece: three coal for eight of it, not two */
+	g_assert_cmpuint(craft_brain_second_fire(8, 160.0, 30.0, TRUE), ==, 0);
+	g_assert_cmpuint(craft_brain_second_fire(8, 240.0, 30.0, TRUE), ==, 4);
+}
+
 /* next to dead it heals before anything else, and not only for a moment */
 static void
 test_mends(void)
@@ -851,6 +871,7 @@ main(
 	g_test_add_func("/client/control/words", test_words);
 	g_test_add_func("/client/control/samples", test_samples);
 	g_test_add_func("/client/control/mends", test_mends);
+	g_test_add_func("/client/control/fires", test_fires);
 	g_test_add_func("/client/control/judge", test_judge);
 	g_test_add_func("/client/control/input", test_input);
 	g_test_add_func("/client/control/tools", test_tools);

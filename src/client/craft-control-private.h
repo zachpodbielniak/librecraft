@@ -79,6 +79,8 @@ struct _CraftJob
 	gboolean        any;      /* any block of @what will do */
 	gboolean        leaves;   /* a furnace is filled and left to it (0.105) */
 	gboolean        empties;  /* or emptied, whatever is done of it */
+	gboolean        halves;   /* and gets half a stack of each (0.112) */
+	gint            keeps;    /* throws all of it away but so many (0.112) */
 	gboolean        vein;     /* and what hangs together with the last one, beyond the count (0.104) */
 	gchar          *what;     /* (owned) (nullable) */
 	guint           count;
@@ -95,6 +97,7 @@ struct _CraftJob
 	gdouble         hunger;    /* the health lost to an empty stomach since it began */
 	guint           sides;     /* how many of its four sides were gone to for a view of it */
 	gdouble         number[4];
+	gdouble         piece;     /* a furnace: seconds one of what it makes takes (0.112) */
 	gint            step_to[3]; /* a tunnel's step under way: onto this cell */
 	gdouble         stepping;  /* seconds left for it, 0: none is under way */
 	gboolean        sinks;     /* the block under its feet is going (0.103), */

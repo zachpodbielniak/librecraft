@@ -87,7 +87,8 @@ G_BEGIN_DECLS
  *   crafting table is open)
  * @CRAFT_PACKET_SELECT_SLOT: client → server `(u)`: the selected hotbar slot
  * @CRAFT_PACKET_INV_CLICK: client → server `(uu)`: slot (0-35 inventory,
- *   36-44 grid, 45 output) and #CraftClickButton
+ *   36-44 grid, 45 output) and #CraftClickButton; to throw (0.112), one of 0-35
+ *   or 100, the cursor
  * @CRAFT_PACKET_CLOSE_WINDOW: client → server `(u)`: the inventory screen
  *   closed (grid and cursor go back to the inventory)
  * @CRAFT_PACKET_CREATIVE_SET: client → server `(uqq)`: creative only: put

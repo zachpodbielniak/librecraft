@@ -2700,6 +2700,42 @@ handle_drop(
 	craft_player_throw(self, region, s, pos, &st, vel);
 }
 
+/*
+ * throw_from:
+ *
+ * The drop key over a slot of the open inventory, or a click outside its
+ * window with something on the cursor (0.112).  Only what is the player's own:
+ * out of a chest it goes through the bag, where claims and rent are asked.
+ */
+static void
+throw_from(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint            slot,
+	gboolean         all
+){
+	CraftItemStack st = (slot == SLOT_CURSOR) ? s->cursor : *craft_inventory_get(s->inventory, slot);
+	CraftItemStack left = st;
+	gdouble yaw = s->yaw * G_PI / 180.0;
+	gdouble pos[3] = { s->pos[0], s->pos[1] + CRAFT_PLAYER_EYE_HEIGHT - 0.3, s->pos[2] };
+	gdouble vel[3] = { -sin(yaw) * 6.0, 2.0, -cos(yaw) * 6.0 };
+
+	if (craft_item_stack_is_empty(&st))
+		return;
+	if (!all)
+		st.count = 1;
+	left.count = (guint16)(left.count - st.count);
+	if (slot == SLOT_CURSOR && left.count == 0)
+		craft_item_stack_clear(&s->cursor);
+	else if (slot == SLOT_CURSOR)
+		s->cursor = left;
+	else
+		craft_inventory_set(s->inventory, slot, (left.count == 0) ? NULL : &left);
+	s->ground_moved = TRUE;
+	craft_player_throw(self, region, s, pos, &st, vel);
+}
+
 /* the armour slot a stack is worn in, or -1 */
 static gint
 armour_slot_of(
@@ -2811,11 +2847,18 @@ handle_click(
 	guint             slot,
 	CraftClickButton  button
 ){
-	if (s->dead || button > CRAFT_CLICK_SHIFT)
+	if (s->dead || button > CRAFT_CLICK_THROW_ALL)
 		return;
 	/* (0.55) a grid player's slots move by GRID_TAKE and GRID_PUT only */
 	if (s->grid_on && slot < CRAFT_INVENTORY_PLAYER_SIZE)
 		return;
+	if (button == CRAFT_CLICK_THROW || button == CRAFT_CLICK_THROW_ALL)
+	{
+		if (!s->grid_on && (slot < CRAFT_INVENTORY_PLAYER_SIZE || slot == SLOT_CURSOR))
+			throw_from(self, region, s, slot, button == CRAFT_CLICK_THROW_ALL);
+		s->inv_dirty = TRUE;
+		return;
+	}
 	if (slot >= SLOT_CONTAINER)
 	{
 		container_click(self, region, s, slot - SLOT_CONTAINER, button);

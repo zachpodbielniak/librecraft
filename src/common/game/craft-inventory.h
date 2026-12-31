@@ -34,6 +34,8 @@ G_BEGIN_DECLS
  * @CRAFT_CLICK_LEFT: pick up, put down, merge or swap whole stacks
  * @CRAFT_CLICK_RIGHT: pick up half, or put down one
  * @CRAFT_CLICK_SHIFT: move the stack to the other part of the inventory
+ * @CRAFT_CLICK_THROW: throw one of it to the ground (0.112)
+ * @CRAFT_CLICK_THROW_ALL: throw all of it to the ground
  *
  * How a slot was clicked in an inventory screen.
  */
@@ -41,7 +43,9 @@ typedef enum
 {
 	CRAFT_CLICK_LEFT,
 	CRAFT_CLICK_RIGHT,
-	CRAFT_CLICK_SHIFT
+	CRAFT_CLICK_SHIFT,
+	CRAFT_CLICK_THROW,
+	CRAFT_CLICK_THROW_ALL
 } CraftClickButton;
 
 GType

@@ -118,6 +118,10 @@ Changes needed in libregnum or tallow are made in those repositories on feature 
 ## Workflow
 
 - Conventional Commits (`feat(server): ...`, `fix(net): ...`). Commit only when asked.
+- **Every version gets a git tag, and the tag is pushed with it.** A version is a change of `VERSION_MAJOR/MINOR/MICRO` in `config.mk` that reaches `master`. Once its commit is on `master` and its checks have passed:
+  1. `git tag -a vX.Y.Z -m "librecraft X.Y.Z" -m "<the commit's subject>" <commit>`: annotated, always `v` and three numbers, on the commit that sets the version.
+  2. `git push origin master`, then `git push origin refs/tags/vX.Y.Z`; `git ls-remote --tags origin` shows it.
+  A tag that is pushed is never moved, deleted or forced: a mistake is the next version. No version is finished without its tag; when one is missing, add it.
 - Feature and bugfix work happens in git worktrees under `./trees/`.
 - Documentation (org-mode, `docs/`) changes in the same change as the code.
 - Generated assets (PixelLab, Meshy) cost credits: quote the cost and get confirmation before generating; record provenance in `assets/manifest.yaml`.

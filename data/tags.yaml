@@ -6,7 +6,8 @@ tags:
   logs: [oak_log, spruce_log, birch_log, acacia_log, jungle_log]
   # 0.41: an arrow's fletching (feathers from chickens; paper will do)
   fletching: [feather, paper]
-  stone_like: [cobblestone, granite, marble, basalt]
+  # (deepslate since 0.114: far down there is nothing else to make a pickaxe of)
+  stone_like: [cobblestone, granite, marble, basalt, deepslate]
   flowers: [poppy, dandelion, bluebell]
   mushrooms: [red_mushroom, brown_mushroom]
   # blocks lightning can set alight and fire burns away (0.29)

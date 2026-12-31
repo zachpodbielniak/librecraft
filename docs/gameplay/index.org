@@ -66,7 +66,7 @@ Shaped patterns may sit anywhere in the grid and may be mirrored; a pattern that
 :PROPERTIES:
 :CUSTOM_ID: tags
 :END:
-A recipe may name =#tag= instead of an item: any one member of the tag in =data/tags.yaml= (=planks=, =logs=, =stone_like=, =flowers=, =mushrooms=). The loader expands such a recipe into one recipe per member (per combination when it names several tags), so every cell of one key letter takes the same member: four oak planks or four birch planks make a crafting table, a mix of two woods does not.
+A recipe may name =#tag= instead of an item: any one member of the tag in =data/tags.yaml= (=planks=, =logs=, =stone_like=, =flowers=, =mushrooms=). =stone_like= is what stone tools are made of: cobblestone, granite, marble, basalt and, since 0.114, deepslate. The loader expands such a recipe into one recipe per member (per combination when it names several tags), so every cell of one key letter takes the same member: four oak planks or four birch planks make a crafting table, a mix of two woods does not.
 
 Clicks follow the usual model: left picks up or puts down a stack (or swaps), right picks up half or puts down one, shift-click moves a stack between the hotbar and the main inventory. In creative a click on the palette puts a full stack on the cursor, and putting the cursor down outside the window deletes it.
 

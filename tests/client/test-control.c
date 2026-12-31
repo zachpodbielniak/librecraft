@@ -140,7 +140,8 @@ test_mends(void)
 	g_assert_true(craft_brain_mends(FALSE, 2.0, 20.0));
 	g_assert_true(craft_brain_mends(FALSE, 6.0, 18.0));
 	/* (that is no reason to stop yet, but one to go on healing) */
-	g_assert_false(craft_brain_mends(FALSE, 9.0, 20.0));
+	g_assert_true(craft_brain_mends(FALSE, 9.0, 20.0));
+	g_assert_false(craft_brain_mends(FALSE, 9.5, 20.0));
 	g_assert_true(craft_brain_mends(TRUE, 9.0, 20.0));
 	g_assert_false(craft_brain_mends(TRUE, 16.0, 20.0));
 	/* (hungry nothing heals: it would sit there for good) */

@@ -87,7 +87,7 @@ $ librecraftctl brain lines=4
 | step | the pickaxe an ore takes has fewer than 30 blocks left in it, and the ore lies deep (0.108) | makes another before it goes down for it |
 | fetch | it stands where it died (0.108) | goes to each piece within eight blocks: they lie scattered, and only what is within two comes to it. It does not climb out for want of a pickaxe before that |
 | fetch | water is over what it lost, or the way there cannot be dug (0.110) | goes thirty blocks off to one side and digs a stair straight to it from there, each of the four sides once, and then lets it lie |
-| night | six of health or less and at least eighteen of food, by day as well (0.110) | walls itself in like for the night and waits until it has fifteen: with a full stomach it heals by itself |
+| night | nine of health or less (0.114; six before) and at least eighteen of food, by day as well (0.110) | walls itself in like for the night and waits until it has fifteen: with a full stomach it heals by itself |
 | step | the guide's marker leads to an oil seep and it is under the ground (0.110) | climbs out before it sets out |
 | step | it leaves a place where its research desk stands (0.111) | takes the desk along like bench and furnace, unless that is at work, has samples in it or has a cable near |
 | step | it needs a desk, is under the ground and has less wood than two pickaxes take (0.111) | climbs out to the trees first: the last wood down there is for a pickaxe |
@@ -102,6 +102,9 @@ $ librecraftctl brain lines=4
 | step | one of the samples a desk wants cannot be had for the moment (0.113) | looks for the next one instead of roaming |
 | step | its research desk is far below or above it (0.113) | walks to its height, not only to the place on the map |
 | step | trees stand over the desk or machine it wires up (0.113) | digs a place for the generator as in the open: leaves are no roof |
+| step | its last pickaxe is nearly worn out (0.114) | sets the bench down, makes the next one and packs the bench up, without anything in between; of any stone there is, not only of cobblestone, and it keeps three of that |
+| step | it digs for a sample its desk lacks (0.114) | stays in the mine, and does not come up every five minutes to look into the desk |
+| loot | nothing fits any more (0.114) | canisters of heavy oil, lubricant and kerosene go before anything useful; a second pickaxe stays |
 | loot | hardly a pocket is free (0.112) | throws all of a kind of rubble away in one go but for a stack, and all of what it has no use for |
 | step | it would climb out for the next thing between dusk and dawn, has pickaxe enough left for the way up as well (0.110) and is not hungry (0.109) | stays below and digs copper, tin, iron and coal for the steps to come, and goes up in the morning |
 | find-food | no animal in sight (0.109) | goes on nearly straight, eight degrees to a side at most, and not in a circle |

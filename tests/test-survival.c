@@ -4385,10 +4385,9 @@ test_robot_farming(
 	BOT_WAIT(b, bot_state(b, rx, 65, rz) == 3);
 	type_line(b, "=robot.harvestDown() and ('CORN ' .. robot.getItemCount(2))");
 	BOT_WAIT(b, bot_block(b, rx, 65, rz) == 0);
-	for (i = 0; i < 200 && !screen_has(b, "CORN "); i++)
+	/* (the answer: "CORN " alone is in the line that was typed as well) */
+	for (i = 0; i < 400 && !(screen_has(b, "CORN 4") || screen_has(b, "CORN 5") || screen_has(b, "CORN 6")); i++)
 		bot_pump(b, 25);
-	if (!screen_has(b, "CORN "))
-		g_test_message("robot screen: %s", screen_of(b));
 	/* 2 left after planting one, plus 2-4 harvested */
 	g_assert_true(screen_has(b, "CORN 4") || screen_has(b, "CORN 5") || screen_has(b, "CORN 6"));
 }

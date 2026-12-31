@@ -39,7 +39,7 @@
 #define ENGINE_WAY   (200.0)                 /* as far as it goes back for a generator */
 #define HURT         (10.0)                  /* this badly hurt, it eats up to where one heals */
 #define FLEES_AT     (8.0)                   /* this badly hurt, it leaves a fight (0.106) */
-#define BLEEDING     (6.0)                   /* this badly hurt it does nothing but heal, */
+#define BLEEDING     (9.0)                   /* this badly hurt it does nothing but heal, */
 #define MENDED       (15.0)                  /* ... up to here */
 #define FETCH_LEGS   (14)                    /* legs towards what it lost, and then it may lie there */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
@@ -169,6 +169,7 @@ struct _CraftBrain
 	gboolean         work_cold;   /* it burns something, and has nothing to burn */
 	gchar           *work_tool;   /* (owned) (nullable) the mould lent to it */
 	guint            kit;         /* tries to get what a mine wants */
+	guint            fresh_goes;  /* goes at a pickaxe before the last is worn out (0.114) */
 	GHashTable      *wrong;       /* (owned) (element-type utf8): what the step was taken for and does not want */
 	gchar           *wrong_for;   /* (owned) (nullable): that step */
 	guint            uses;        /* how often what the step names was used, and it still waits */
@@ -778,6 +779,10 @@ on_completed(
 	}
 	if (ok && b->key != NULL && g_str_has_prefix(b->key, "dig "))
 		b->slow = 0;
+	/* (set down again a moment later it stayed behind, at the bottom of a mine,
+	 * and the pickaxe wore out halfway up, 0.114) */
+	if (ok && b->key != NULL && (strcmp(b->key, "take crafting_table") == 0 || strcmp(b->key, "take furnace") == 0 || strcmp(b->key, "take research_desk") == 0))
+		g_hash_table_remove(b->rests, b->key);
 	if (ok && b->doing != NULL && strstr(b->doing, ": use ") != NULL && strstr(b->doing, "\"research_desk\"") != NULL)
 		b->shut_tries = 0;
 	if (b->key != NULL && strcmp(b->key, "fill the furnace") == 0)
@@ -1055,6 +1060,20 @@ rubble(
 	return NULL;
 }
 
+/* stone for tools, of the kind there is most of: a pickaxe takes three of one */
+static gint
+stone_carried(
+	CraftBrain *b
+){
+	const GPtrArray *m = craft_recipe_index_tag_members(b->control->client->recipe_index, "stone_like");
+	gint most = 0;
+	guint i;
+
+	for (i = 0; m != NULL && i < m->len; i++)
+		most = MAX(most, craft_control_count(b->control, g_ptr_array_index((GPtrArray *)m, i)));
+	return most;
+}
+
 /* how many pockets are empty (the slots after them are a grid player's, and
  * never filled here) */
 static guint
@@ -1102,9 +1121,14 @@ surplus(
 			return def;
 		/* the second pistol (of what wears out: a second ember heart was thrown
 		 * away as one, and every rocket takes one) */
-		for (k = 0; def->max_stack == 1 && def->durability > 0 && k < i; k++)
+		/* (nor a pickaxe: two are what a deep mine takes, 0.114) */
+		for (k = 0; def->max_stack == 1 && def->durability > 0 && (c->grid_on || def->tool != CRAFT_TOOL_PICKAXE) && k < i; k++)
 			if (c->inv[k].item == c->inv[i].item)
 				return def;
+		/* (fuel out of the refinery that was in the way of the one it wanted, and
+		 * heavy to nobody: four stacks of it were carried down a mine, 0.114) */
+		if (!c->grid_on && (strcmp(def->name, "heavy_oil_canister") == 0 || strcmp(def->name, "lubricant_canister") == 0 || strcmp(def->name, "kerosene_canister") == 0))
+			return def;
 		/* (what there is most of) */
 		if (is_drink(def))
 		{
@@ -1130,12 +1154,22 @@ ballast(
 ){
 	static const gchar *const kinds[] = { "deepslate", "basalt", "marble", "granite", "gravel", "moss_block", "mud", "magma", "brown_terracotta",
 	                                      "orange_terracotta", "red_terracotta", "white_terracotta", "yellow_terracotta", "raw_bauxite", NULL };
+	const GPtrArray *stone = craft_recipe_index_tag_members(c->recipe_index, "stone_like");
+	guint16 cobble = craft_item_registry_lookup(c->items, "cobblestone");
+	guint cobbles = 0;
 	guint i;
+	guint k;
 
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		cobbles += (!craft_item_stack_is_empty(&c->inv[i]) && c->inv[i].item == cobble) ? c->inv[i].count : 0;
 	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
 	{
 		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
 
+		/* (not the stone for the next pickaxe, where there is no other, 0.114) */
+		for (k = 0; def != NULL && cobbles < 3 && stone != NULL && k < stone->len; k++)
+			if (g_strcmp0(def->name, g_ptr_array_index((GPtrArray *)stone, k)) == 0)
+				def = NULL;
 		if (def != NULL && g_strv_contains(kinds, def->name) && g_strcmp0(def->name, wanted) != 0)
 			return def;
 	}
@@ -1983,11 +2017,16 @@ mine_towards(
 
 				if (least != NULL && g_strcmp0(least->name, item) != 0 && !resting(b, made) && !resting(b, "fresh pickaxe"))
 				{
-					rest(b, "fresh pickaxe", 5 * G_USEC_PER_SEC);
-					if (obtain(b, rule, least->name, (guint)craft_control_count(b->control, least->name) + 1))
+					/* (without a pause between the bench and what is made at it: it put
+					 * the bench down and packed it up again, and went on without, 0.114) */
+					if (++b->fresh_goes <= 12 && obtain(b, rule, least->name, (guint)craft_control_count(b->control, least->name) + 1))
 						return TRUE;
+					b->fresh_goes = 0;
+					rest(b, "fresh pickaxe", RESTS / 3);
 				}
 			}
+			else
+				b->fresh_goes = 0;
 			/* a stair begins on open, natural ground: not in somebody's kitchen */
 			below = craft_brain_deep_down(c) || under_ground(c) || craft_brain_shut_in(c);
 			if (!below && !on_the_land(c))
@@ -3597,7 +3636,7 @@ static gboolean
 spare_pickaxe(
 	CraftBrain *b
 ){
-	return craft_control_count(b->control, "cobblestone") >= 3 &&
+	return stone_carried(b) >= 3 &&
 	       (wood_carried(b) >= 6 || (craft_control_count(b->control, "stick") >= 2 && craft_control_count(b->control, "crafting_table") > 0));
 }
 
@@ -5022,7 +5061,10 @@ study(
 			return TRUE;
 	}
 	/* (what it holds is seen by opening it: before more is gathered for it) */
-	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", resting(b, "old desk") ? 4 : 48, TRUE, cell))
+	/* (not out of the mine for that, where what is missing is dug for: every five
+	 * minutes it came up from its shaft to look, 0.114) */
+	if (!resting(b, "look at the desk") && craft_control_nearest(b->control, "research_desk", resting(b, "old desk") ? 4 : 48, TRUE, cell) &&
+	    !((craft_brain_deep_down(c) || under_ground(c)) && fabs(cell[1] - c->pos[1]) > 10.0))
 	{
 		rest(b, "look at the desk", 5 * 60 * G_USEC_PER_SEC);
 		memcpy(b->desk, cell, sizeof(b->desk));
@@ -5570,7 +5612,7 @@ climb(
 		/* (one of wood where it has no stone yet: with its first pickaxe worn out
 		 * and a bag of planks it scratched itself up by hand, for seven minutes
 		 * and into the night, 0.105) */
-		gboolean stony = craft_control_count(b->control, "cobblestone") >= 3;
+		gboolean stony = stone_carried(b) >= 3;
 		gboolean table = craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, cell);
 
 		if (wood_carried(b) >= (table ? 0u : 4u) + (craft_control_count(b->control, "stick") >= 2 ? 0u : 2u) + (stony ? 0u : 3u))

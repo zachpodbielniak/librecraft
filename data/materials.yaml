@@ -469,3 +469,21 @@ materials:
   gplstone_port: { hardness: 1.5, resistance: 1 }
   gplstone_lamp: { hardness: 1.5, resistance: 1 }
   gplstone_lamp_open: { hardness: 1.5, resistance: 1, drops: [{ item: gplstone_lamp }] }
+  # (0.126: what is not its item drops it; the head and the body of one that is
+  # out drop it once, craft-piston.c)
+  gplstone_lever_wall: { hardness: 0.3, resistance: 1, drops: [{ item: gplstone_lever }] }
+  gplstone_lever_ceiling: { hardness: 0.3, resistance: 1, drops: [{ item: gplstone_lever }] }
+  gplstone_button_wall: { hardness: 0.3, resistance: 1, drops: [{ item: gplstone_button }] }
+  gplstone_button_ceiling: { hardness: 0.3, resistance: 1, drops: [{ item: gplstone_button }] }
+  gplstone_piston: { hardness: 1.5, tool: pickaxe, resistance: 2 }
+  gplstone_piston_up: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: [{ item: gplstone_piston }] }
+  gplstone_piston_down: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: [{ item: gplstone_piston }] }
+  gplstone_sticky_piston: { hardness: 1.5, tool: pickaxe, resistance: 2 }
+  gplstone_sticky_piston_up: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: [{ item: gplstone_sticky_piston }] }
+  gplstone_sticky_piston_down: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: [{ item: gplstone_sticky_piston }] }
+  gplstone_piston_out: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }
+  gplstone_piston_head: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }
+  gplstone_piston_out_up: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }
+  gplstone_piston_head_up: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }
+  gplstone_piston_out_down: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }
+  gplstone_piston_head_down: { hardness: 1.5, tool: pickaxe, resistance: 2, drops: none }

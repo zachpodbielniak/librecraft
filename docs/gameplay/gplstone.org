@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay
 #+authors: Zach Podbielniak
 #+created: 2027-01-01T14:05:12-0500
-#+updated: 2027-01-01T14:05:12-0500
-#+version: 0.124.0
+#+updated: 2027-01-01T16:33:39-0500
+#+version: 0.126.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > GPLstone
 
@@ -30,7 +30,8 @@ Two levers, an AND gate, a door and two lamps: only both levers together open it
 A signal is a number from 0 (off) to 15. Most things only ask whether it is more than 0.
 
 - *Dust* carries it in all six directions, also straight up a wall, and needs nothing to lie on. It loses one with each block, so it reaches fifteen. The brighter it is, the stronger.
-- *Whatever touches* the dust or the lever gets the signal. It does not go through solid blocks.
+- *Whatever touches* the dust or the lever gets the signal.
+- *Levers, buttons and plates work through the block they are fixed to* (0.126): what touches that block gets their signal too. So a button on the outside of a wall opens what is inside. Dust and everything else does not go through blocks.
 
 * What makes a signal
 :PROPERTIES:
@@ -45,6 +46,14 @@ A signal is a number from 0 (off) to 15. Most things only ask whether it is more
 | Block of GPLstone | always 15 |
 | Comparator | how full something is, see [[#comparator][below]] |
 | GPLstone port | what a [[#computers][computer]] sets |
+
+** On walls and ceilings
+:PROPERTIES:
+:CUSTOM_ID: hanging
+:END:
+[[file:../images/m119-hanging-and-pistons.png]]
+
+*Levers and buttons hang* (0.126): point at a wall or a ceiling and set one down there. They come off, as an item, when the block they hang on goes.
 
 * What changes one
 :PROPERTIES:
@@ -84,12 +93,37 @@ These three look one way. *The signal runs away from you* as you set one down: i
 | Doors: wooden, reinforced, airlock, garage | open with one, shut when it ends. They wait for whoever stands in them |
 | GPLstone lamp | shines, without electricity |
 | TNT | is lit |
+| Piston | pushes, see [[#pistons][below]] |
 | Points lever | sets the points to turn off; without a signal, straight on. With a train on them it waits |
 | Furnaces, workshop machines, inserters, sorters, conveyor drives, pumpjacks, refineries, chemical plants, pumps and valves, sprinklers, turrets, racks, coolers, life support | run with one and stand still without |
 | Electric lamps, switches, breakers, generators, batteries | the same: a switch is open without a signal |
 
 - *A machine obeys only what touches it.* As soon as dust, a lever or anything else of GPLstone stands against it, it stands still until there is a signal. Take that away and it runs by itself again.
 - *A door opened by hand* stays so until the signal changes. One held open by a signal cannot be shut by hand.
+
+* Pistons
+:PROPERTIES:
+:CUSTOM_ID: pistons
+:END:
+[[file:../images/m119-piston-wall.png]]
+
+A *piston* (0.126) comes out while it has a signal and pushes what stands before it a block further, up to *twelve* blocks in a row. A *sticky piston* takes the nearest one back with it.
+
+- *Which way:* its face looks at you as you set it down. Look steeply down and it points up, steeply up and it points down.
+- *A signal at its face* does nothing; from any other side it does.
+- *You and everything else* in the way goes along. With a wall behind you it stays in until you are gone. It does not shift vehicles.
+- *Flowers, dust, gates and torches* that have no body of their own break and drop. Sand falls once there is a hole under it.
+- *Break* its head or its body and you get one piston back.
+
+| Does not move | Because |
+|---------------+---------|
+| chests, furnaces, machines, computers, anything that holds or remembers something | what is in them would be lost or doubled |
+| doors, beds, fridges, wrecks | they are more than one block |
+| rails, wires and pipes across the land, portals, hideout cores, parts of ships, campers and train cars | the world keeps count of where they are |
+| bedrock, obsidian, what nobody can break | too hard |
+| what stands in somebody else's [[#claims][claim or hideout]], or would be pushed into one | not yours |
+
+When something does not move, the piston stays in and tries again as soon as anything beside it changes.
 
 * Things to build
 :PROPERTIES:
@@ -99,6 +133,8 @@ These three look one way. *The signal runs away from you* as you set one down: i
 - *A door for feet:* a plate on each side of it.
 - *A light in the hall:* a motion sensor and a lamp.
 - *A call for the robots:* a comparator at the coal chest into a port, and a program that sends one when it falls under 4.
+- *A wall that opens:* two sticky pistons one over the other, a wall block before each, and a lever on the outside.
+- *A crossing that shuts:* pistons that point up under the road, and a motion sensor by the track.
 - *Points for a siding:* a button, a latch and the points lever.
 
 * Computers
@@ -148,6 +184,8 @@ A signal does not enter somebody's [[file:claims.org][claim]], hideout or rented
 | Motion sensor | 3 glass over dust, iron ingot, dust over 3 cobblestone |
 | Lamp | glass with dust at its four sides |
 | Port | dust, circuit board, dust over 3 iron ingots |
+| Piston | 3 planks over cobblestone, iron ingot, cobblestone over cobblestone, dust, cobblestone |
+| Sticky piston | a piece of bitumen or rubber over a piston |
 
 * Mods
 :PROPERTIES:
@@ -162,15 +200,18 @@ A signal does not enter somebody's [[file:claims.org][claim]], hideout or rented
 :END:
 - *Where it is kept:* in the block states (=src/server/craft-gplstone.c= has the bits), which are saved with the chunks. What is to happen later, a button springing back, is a block tick and is saved too. There is nothing new in the save format.
 - *When:* once a tick, on the thread of the region. A change wakes what stands around it. Dust is worked out from the strongest piece down, and only within fifteen blocks of the change, since nothing further off can owe its signal to it.
-- *Loops* cannot hang a tick: gates and repeaters always answer in a later one. A region looks at about 40 000 pieces of dust a tick; what is left waits for the next. Clicks are sent only to who is within 48 blocks.
+- *Loops* cannot hang a tick: gates and repeaters always answer in a later one. A region looks at about 16 000 pieces of dust a tick; what is left waits for the next. Clicks are sent only to who is within 48 blocks.
 - *Looks:* every strength and setting is drawn as a block of its own (=gplstone_*_look*=), joined in =craft_blocks_load()=. Tiles and icons come from =tools/craft-draw-gplstone.py=.
+- *Pistons* (=src/server/craft-piston.c=): one that is out is two blocks, body and head. A move changes all its cells at once, so nothing falls into a gap and is lost. At most 32 move in a region in one tick.
+- *What hangs* is a block of its own (=gplstone_lever_wall=, ...), chosen by =craft_blocks_laid_as()=. The client says with =AGAINST= which side it aims at; the server looks whether there is a wall.
 - *Tests:* =tests/test-gplstone.c=.
 
 * Not yet
 :PROPERTIES:
 :CUSTOM_ID: limits
 :END:
-- No pistons: nothing moves blocks.
-- Levers and buttons stand on the floor and do not hang on walls.
+- Pistons move only what stands in their line: nothing sticks to its neighbours, there are no slime blocks.
+- Pistons cannot be set down inside campers and train cars so that they push there.
+- Sensors, gates and plates do not hang on walls.
 - No ore: dust is only crafted.
 - Trains and vehicles do not press plates; a motion sensor sees vehicles.

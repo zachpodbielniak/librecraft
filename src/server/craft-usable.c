@@ -16,7 +16,7 @@
 /* what answers without holding anything of its own */
 static const gchar *const answer[] = {
 	"door", "door_open", "garage_door", "garage_door_open", "reinforced_door", "reinforced_door_open", "airlock_door", "airlock_door_open", "crafting_table", "tnt", "bed", "loot_chest",
-	"job_board", "bank_terminal", "base_core", "monitor", "advanced_monitor", "points_lever", "gplstone_lever", "gplstone_button", "gplstone_repeater", "gplstone_gate", "gplstone_comparator", "return_capsule", "security_core", "base_log", "berry_bush",
+	"job_board", "bank_terminal", "base_core", "monitor", "advanced_monitor", "points_lever", "gplstone_lever", "gplstone_button", "gplstone_lever_wall", "gplstone_lever_ceiling", "gplstone_button_wall", "gplstone_button_ceiling", "gplstone_repeater", "gplstone_gate", "gplstone_comparator", "return_capsule", "security_core", "base_log", "berry_bush",
 	/* the Colossus's altar wants its effigy; a hidden stop's locks fuel, a weight, a card */
 	"colossus_altar", "emergency_generator", "pump_panel", "blast_lever", "card_reader", "shed_lock", "code_dial", "door_crank", "breaker_red",
 	"breaker_yellow", "breaker_green", "breaker_blue", "key_cabinet", "turntable_control", "vent_cover",

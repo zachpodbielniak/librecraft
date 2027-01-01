@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2027-01-01T15:54:43-0500
-#+version: 0.125.0
+#+updated: 2027-01-01T16:33:39-0500
+#+version: 0.126.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -136,4 +136,5 @@
 | M116 | a fair second life, and things where the guide says they are (0.123): a horde that killed everybody at a train drifts off instead of waiting for them to wake up; a jam is one gun's and is shown under the crosshair; warehouses have the steel the haul-or-nothing guide sends people there for; crops and saplings grow in a third of the time (wheat in about a day of the game), and the recipe tracker asks for wheat, not for a hay bale to unpack; the self-player farms, clears jams, keeps what its step needs raw, and fetches its body when the toolbox by the hidden car is empty | done (0.123.0) |
 | M117 | GPLstone (0.124): signals of 0 to 15 between blocks, made by levers, buttons, plates, motion sensors and comparators, carried by dust, changed by repeaters and gates; doors, lamps, machines, electricity, TNT, points and computers listen, and mods can; touches on a screen reach a Lua program with their place; the toolbox by a hidden car fills again; the haul-or-nothing guide names the stations one can afford | done (0.124.0) |
 | M118 | the self-player holds its own (0.125): it backs off from all who are near between two blows, stops to heal in the modes with a grid too, puts a new pumpjack where lightning took the old one and no longer arrives at it from the mine below; a refinery without crude says so | done (0.125.0) |
+| M119 | GPLstone pushes (0.126): pistons and sticky pistons in all six directions, twelve blocks at most, and never over the border of a claim or a hideout; levers and buttons on walls and ceilings, and their signal goes through the block they are fixed to | done (0.126.0) |
 | M82 | links between worlds, and compute to lease (0.90): satellite uplinks, deep space dishes and relay satellites as lines of the game's internet (=data/links.yaml=), slow and late, with the sun in the way of Mars now and then; =/compute let=, =share= and =lease=: paid ahead by the hour, settled for what was served, no debts; cages around racks for one's own servers through =/rent=; world format 50; =test-links=, =test-let= | done (0.90.0) |

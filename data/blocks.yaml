@@ -28,7 +28,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 92
+  tiles-y: 93
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -4248,3 +4248,236 @@ blocks:
     color: "#faecbe"
     emission: 15
     connects: [7]
+  # ── added in 0.126 (levers and buttons that hang, pistons) ────────────────
+  # (craft_blocks_laid_as() picks the one that fits; craft-piston.c)
+  - name: gplstone_lever_wall
+    tiles: {all: 708}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 4, 13, 12, 12, 16, 735]
+      - [7, 7, 8, 9, 9, 13]
+      - [7, 7, 6, 9, 15, 8]
+  - name: gplstone_lever_wall_look
+    tiles: {all: 709}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 4, 13, 12, 12, 16, 735]
+      - [7, 7, 8, 9, 9, 13]
+      - [7, 7, 6, 9, 15, 8]
+  - name: gplstone_lever_ceiling
+    tiles: {all: 708}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 13, 4, 12, 16, 12, 735]
+      - [7, 4, 7, 9, 13, 9]
+  - name: gplstone_lever_ceiling_look
+    tiles: {all: 709}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 13, 4, 12, 16, 12, 735]
+      - [7, 4, 7, 9, 13, 9]
+  - name: gplstone_button_wall
+    tiles: {all: 710}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 4, 14, 12, 12, 16, 735]
+      - [6, 6, 12, 10, 10, 14]
+  - name: gplstone_button_wall_look
+    tiles: {all: 711}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 4, 14, 12, 12, 16, 735]
+      - [6, 6, 12, 10, 10, 14]
+  - name: gplstone_button_ceiling
+    tiles: {all: 710}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 14, 4, 12, 16, 12, 735]
+      - [6, 12, 6, 10, 14, 10]
+  - name: gplstone_button_ceiling_look
+    tiles: {all: 711}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 14, 4, 12, 16, 12, 735]
+      - [6, 12, 6, 10, 14, 10]
+  - name: gplstone_piston
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 4, 16, 16, 16]
+      - [0, 0, 0, 16, 16, 4, 736]
+  - name: gplstone_piston_up
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 0, 0, 16, 12, 16]
+      - [0, 12, 0, 16, 16, 16, 736]
+  - name: gplstone_piston_down
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 4, 0, 16, 16, 16]
+      - [0, 0, 0, 16, 4, 16, 736]
+  - name: gplstone_sticky_piston
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 4, 16, 16, 16]
+      - [0, 0, 0, 16, 16, 4, 737]
+  - name: gplstone_sticky_piston_up
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 0, 0, 16, 12, 16]
+      - [0, 12, 0, 16, 16, 16, 737]
+  - name: gplstone_sticky_piston_down
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 4, 0, 16, 16, 16]
+      - [0, 0, 0, 16, 4, 16, 737]
+  - name: gplstone_piston_out
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 5, 16, 16, 16]
+      - [0, 0, 4, 16, 16, 5, 739]
+      - [6, 6, 0, 10, 10, 4, 740]
+  - name: gplstone_piston_out_up
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 0, 0, 16, 11, 16]
+      - [0, 11, 0, 16, 12, 16, 739]
+      - [6, 12, 6, 10, 16, 10, 740]
+  - name: gplstone_piston_out_down
+    tiles: {all: 738}
+    color: "#5c6168"
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [0, 5, 0, 16, 16, 16]
+      - [0, 4, 0, 16, 5, 16, 739]
+      - [6, 0, 6, 10, 4, 10, 740]
+  - name: gplstone_piston_head
+    tiles: {all: 736}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 16, 4]
+      - [6, 6, 4, 10, 10, 16, 740]
+  - name: gplstone_piston_head_look
+    tiles: {all: 737}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 16, 4]
+      - [6, 6, 4, 10, 10, 16, 740]
+  - name: gplstone_piston_head_up
+    tiles: {all: 736}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    boxes:
+      - [0, 12, 0, 16, 16, 16]
+      - [6, 0, 6, 10, 12, 10, 740]
+  - name: gplstone_piston_head_up_look
+    tiles: {all: 737}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    boxes:
+      - [0, 12, 0, 16, 16, 16]
+      - [6, 0, 6, 10, 12, 10, 740]
+  - name: gplstone_piston_head_down
+    tiles: {all: 736}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    boxes:
+      - [0, 0, 0, 16, 4, 16]
+      - [6, 4, 6, 10, 16, 10, 740]
+  - name: gplstone_piston_head_down_look
+    tiles: {all: 737}
+    color: "#ab8450"
+    light-opacity: 0
+    fluid-passable: false
+    boxes:
+      - [0, 0, 0, 16, 4, 16]
+      - [6, 4, 6, 10, 16, 10, 740]

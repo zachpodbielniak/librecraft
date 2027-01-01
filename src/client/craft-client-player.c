@@ -1638,6 +1638,7 @@ interact(
 			{
 				guint16 laid = craft_parts_laid(self->parts, held->block);
 				guint16 state = craft_blocks_placed_state(self->registry, laid, self->yaw);
+				guint against = CRAFT_BLOCKS_AGAINST_NOTHING;
 				gint hx = 0;
 				gint hz = 0;
 				guint16 head = craft_parts_head_of(self->parts, laid, state, &hx, &hz);
@@ -1652,6 +1653,11 @@ interact(
 					room = room && py + up <= self->max_y && !overlaps_player(self, px, py + up, pz) &&
 					       craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px, py + up, pz));
 
+				/* (0.126) on a wall or under a ceiling it is another block */
+				if (!into)
+					against = (t->x > px) ? 0u : (t->x < px) ? 1u : (t->y > py) ? 2u : (t->y < py) ? 3u : (t->z > pz) ? 4u : 5u;
+				if (laid == held->block)
+					laid = craft_blocks_laid_as(self->registry, laid, against, self->yaw, self->pitch, &state);
 				if (head != LRG_VOXEL_AIR)
 					room = !overlaps_player(self, px + hx, py, pz + hz) &&
 					       craft_blocks_is_replaceable(self->registry, lrg_voxel_world_get_voxel(self->world, px + hx, py, pz + hz));
@@ -1666,6 +1672,8 @@ interact(
 					                       (guint16)(state | ((upper == held->block) ? CRAFT_DOOR_STATE_UPPER : 0u)));
 					upper = craft_parts_upper(self->parts, upper);
 				}
+				if (craft_blocks_hangs(self->registry, held->block))
+					craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_AGAINST, "(y)", (guchar)against));
 				if (offhand)
 					craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_OFFHAND, "()"));
 				craft_client_hands_swing(self, offhand);
@@ -1676,7 +1684,7 @@ interact(
 	else if (self->has_target && craft_client_key_pressed(self, CRAFT_KEY_PICK_BLOCK) &&
 	         self->mode == CRAFT_GAME_MODE_CREATIVE)
 	{
-		guint16 item = craft_item_registry_for_block(self->items, craft_parts_whole(self->parts, self->target.id));
+		guint16 item = craft_item_registry_for_block(self->items, craft_blocks_item_block(self->registry, craft_parts_whole(self->parts, self->target.id)));
 
 		if (item != CRAFT_ITEM_NONE)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", self->selected, item, 64));

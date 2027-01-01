@@ -129,7 +129,7 @@ $ librecraftctl brain lines=4
 | flee | its head is under water and the air is going (0.123) | breaks off what it does, opens what is over it and swims up |
 | fight | a gunman it could not hit in 25 seconds (0.123) | lets them be for a minute, unless they hit it; and goes to drink first when it is nearly dying of thirst |
 | fight | with a blade or a club (0.125) | backs off from everybody near while the arm recovers, not from one into the next, and hits whoever comes first. Two zombies killed it every time before; now they cost it a few points |
-| heal | nine of health or less, nothing near, in a mode with a grid (0.125) | stays where it is until it has fifteen, as it does in its hole in the other worlds |
+| heal | nine of health or less, nothing near, in a mode with a grid (0.125) | stays where it is until it has fifteen, as it does in its hole in the other worlds. Not in sight of a gunman, nor where it has just been hit again: then it goes thirty blocks on first (0.126) |
 | step | its pumpjack is gone (0.125): lightning | makes another and sets it where the old one stood |
 | loot | what it carries is too much (0.125) | keeps six drinks, not three |
 | step | metal is missing, in a mode with a grid (0.122) | searches the boxes about before it mines any |

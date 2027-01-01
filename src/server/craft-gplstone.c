@@ -42,7 +42,7 @@
 /* a change reaches no further along dust than a signal does */
 #define REACH           (CRAFT_GPLSTONE_MAX)
 /* cells of dust looked at in one region tick; the rest wait for the next */
-#define DUST_BUDGET     (40000)
+#define DUST_BUDGET     (16000)
 /* and of one network at once: a solid cube of it is no wiring */
 #define DUST_MAX        (8192)
 /* a garage door is no higher (craft-nature.c) */
@@ -53,6 +53,10 @@
 #define SENSOR_TICKS    (10)
 #define COMPARE_TICKS   (10)
 #define GATE_TICKS      (2)
+#define PISTON_TICKS    (2)
+#define PISTON_WAITS    (10)
+/* how many move in one region tick */
+#define PISTONS_A_TICK  (32)
 #define SENSOR_RANGE    (6.0)
 
 #define STATE_ON        (0x01u)
@@ -77,6 +81,7 @@ typedef enum
 	PART_DOOR,
 	PART_TNT,
 	PART_POINTS,
+	PART_PISTON,
 	PART_SWAP         /* another block while it has a signal */
 } Part;
 
@@ -88,6 +93,19 @@ static const struct
 	{ "gplstone_dust", PART_DUST },
 	{ "gplstone_lever", PART_LEVER },
 	{ "gplstone_button", PART_BUTTON },
+	{ "gplstone_lever_wall", PART_LEVER },
+	{ "gplstone_lever_ceiling", PART_LEVER },
+	{ "gplstone_button_wall", PART_BUTTON },
+	{ "gplstone_button_ceiling", PART_BUTTON },
+	{ "gplstone_piston", PART_PISTON },
+	{ "gplstone_piston_up", PART_PISTON },
+	{ "gplstone_piston_down", PART_PISTON },
+	{ "gplstone_sticky_piston", PART_PISTON },
+	{ "gplstone_sticky_piston_up", PART_PISTON },
+	{ "gplstone_sticky_piston_down", PART_PISTON },
+	{ "gplstone_piston_out", PART_PISTON },
+	{ "gplstone_piston_out_up", PART_PISTON },
+	{ "gplstone_piston_out_down", PART_PISTON },
 	{ "gplstone_plate", PART_PLATE },
 	{ "gplstone_sensor", PART_SENSOR },
 	{ "gplstone_repeater", PART_REPEATER },
@@ -124,8 +142,17 @@ struct _CraftGplstone
 	guint8     *open;     /* by block id: an open door */
 	guint16    *swap;     /* by block id: what it becomes; 0 nothing */
 	guint8     *lit;      /* by block id: it is the one with a signal */
+	guint8     *fixed;    /* by block id: what it is fixed to: a FIXED_* */
 	guint       n;
 	GHashTable *obeys;    /* (element-type utf8) kinds of block entities switched on and off */
+};
+
+enum
+{
+	FIXED_NOT,
+	FIXED_BELOW,
+	FIXED_WALL,
+	FIXED_ABOVE
 };
 
 static const gint dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
@@ -347,6 +374,90 @@ out_level(
 	}
 }
 
+/* the direction index of (@dx, 0, @dz) */
+static guint
+side_index(
+	gint dx,
+	gint dz
+){
+	return (dx > 0) ? 0u : (dx < 0) ? 1u : (dz > 0) ? 4u : 5u;
+}
+
+/*
+ * fixed_to:
+ *
+ * A lever, a button and a plate are fixed to a block: the one below them, a
+ * wall, a ceiling (0.126).
+ *
+ * Returns: its direction, an index into dirs[], or 6 for what is not
+ */
+static guint
+fixed_to(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id = loaded(region, x, y, z) ? lrg_voxel_world_get_voxel(region->world, x, y, z) : LRG_VOXEL_AIR;
+	const gint *f;
+
+	if (id >= self->gplstone->n)
+		return 6;
+	switch (self->gplstone->fixed[id])
+	{
+	case FIXED_BELOW:
+		return 3;
+	case FIXED_ABOVE:
+		return 2;
+	case FIXED_WALL:
+		f = front_of[(state_at(region, x, y, z) >> CRAFT_BLOCK_STATE_FACING_SHIFT) & 3u];
+		return side_index(-f[0], -f[1]);
+	case FIXED_NOT:
+	default:
+		return 6;
+	}
+}
+
+/*
+ * through:
+ *
+ * What a plain block at (@x, @y, @z) passes on to who touches it at
+ * (@tx, @ty, @tz): the signal of the levers, buttons and plates fixed to it
+ * (0.126), so that a button outside works what is inside.
+ *
+ * Returns: the signal, or -1 when none is fixed to it
+ */
+static gint
+through(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gint             tx,
+	gint             tz
+){
+	gint best = -1;
+	guint k;
+
+	if (part_at(self, region, x, y, z) != PART_NONE || !loaded(region, x, y, z) ||
+	    !lrg_voxel_block_registry_is_collidable(self->registry, lrg_voxel_world_get_voxel(region->world, x, y, z)))
+		return -1;
+	for (k = 0; k < 6; k++)
+	{
+		const gint dx = x + dirs[k][0];
+		const gint dy = y + dirs[k][1];
+		const gint dz = z + dirs[k][2];
+
+		if (fixed_to(self, region, dx, dy, dz) != (k ^ 1u) || !craft_claims_link_allows(self, dx, dz, x, z) ||
+		    !craft_claims_link_allows(self, dx, dz, tx, tz))
+			continue;
+		best = MAX(best, out_level(self, region, dx, dy, dz, k ^ 1u));
+	}
+	return best;
+}
+
 /* what comes into (@x, @y, @z) from direction @dir: -1 when nothing is joined there */
 static gint
 in_level(
@@ -364,8 +475,8 @@ in_level(
 
 	/* Fix: CWE-284: not out of the open into somebody's claim */
 	if (level >= 0 && !craft_claims_link_allows(self, nx, nz, x, z))
-		return -1;
-	return level;
+		level = -1;
+	return MAX(level, through(self, region, nx, ny, nz, x, z));
 }
 
 /* the strongest signal at a block, and how many blocks are joined to it */
@@ -439,6 +550,7 @@ wake_around(
 /* a part's low byte, told to everyone, and what stands around it woken */
 static void
 set_state(
+	CraftServer     *self,
 	CraftTickRegion *region,
 	gint             x,
 	gint             y,
@@ -454,6 +566,13 @@ set_state(
 	lrg_voxel_world_set_state(region->world, x, y, z, want);
 	craft_region_broadcast_block_state(region, x, y, z, lrg_voxel_world_get_voxel(region->world, x, y, z), want);
 	wake_around(region, x, y, z, was, FALSE);
+	/* (and what touches the block it is fixed to) */
+	{
+		guint to = fixed_to(self, region, x, y, z);
+
+		if (to < 6)
+			wake_around(region, x + dirs[to][0], y + dirs[to][1], z + dirs[to][2], was, FALSE);
+	}
 }
 
 /* ── dust ────────────────────────────────────────────────────────────── */
@@ -602,15 +721,6 @@ run_dust(
 }
 
 /* ── what reckons ────────────────────────────────────────────────────── */
-
-/* the direction index of (@dx, 0, @dz) */
-static guint
-side_index(
-	gint dx,
-	gint dz
-){
-	return (dx > 0) ? 0u : (dx < 0) ? 1u : (dz > 0) ? 4u : 5u;
-}
 
 /* how full the block at (@x, @y, @z) is, -1 when that is nothing it has */
 static gdouble
@@ -784,6 +894,28 @@ tell_garage(
 	}
 }
 
+/* the signal at a piston: not what comes in at its face */
+static guint
+at_piston(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gboolean        *out
+){
+	gint dir[3];
+	gint best = 0;
+	guint k;
+
+	if (!craft_piston_front(self, region, x, y, z, dir, out))
+		return 0;
+	for (k = 0; k < 6; k++)
+		if (dirs[k][0] != dir[0] || dirs[k][1] != dir[1] || dirs[k][2] != dir[2])
+			best = MAX(best, in_level(self, region, x, y, z, k));
+	return (guint)best;
+}
+
 static void
 throw_points(
 	CraftServer     *self,
@@ -898,6 +1030,14 @@ look_at(
 	case PART_POINTS:
 		throw_points(self, region, w->x, w->y, w->z, w->was);
 		break;
+	case PART_PISTON:
+	{
+		gboolean out = FALSE;
+
+		if ((at_piston(self, region, w->x, w->y, w->z, &out) > 0) != out)
+			craft_region_schedule_tick(region, w->x, w->y, w->z, PISTON_TICKS);
+		break;
+	}
 	case PART_SWAP:
 		id = lrg_voxel_world_get_voxel(region->world, w->x, w->y, w->z);
 		if ((strongest(self, region, w->x, w->y, w->z, NULL) > 0) != (g->lit[id] != 0))
@@ -1048,7 +1188,7 @@ craft_gplstone_block_tick(
 	case PART_BUTTON:
 		if ((own & STATE_ON) != 0)
 		{
-			set_state(region, x, y, z, 0, CRAFT_GPLSTONE_MAX);
+			set_state(self, region, x, y, z, 0, CRAFT_GPLSTONE_MAX);
 			craft_region_sound_near(region, "click", x + 0.5, y + 0.5, z + 0.5);
 		}
 		break;
@@ -1057,12 +1197,12 @@ craft_gplstone_block_tick(
 			craft_region_schedule_tick(region, x, y, z, PLATE_TICKS);
 		else if ((own & STATE_ON) != 0)
 		{
-			set_state(region, x, y, z, 0, CRAFT_GPLSTONE_MAX);
+			set_state(self, region, x, y, z, 0, CRAFT_GPLSTONE_MAX);
 			craft_region_sound_near(region, "click", x + 0.5, y + 0.5, z + 0.5);
 		}
 		break;
 	case PART_SENSOR:
-		set_state(region, x, y, z, sensed(self, region, x, y, z), own & STATE_LEVEL);
+		set_state(self, region, x, y, z, sensed(self, region, x, y, z), own & STATE_LEVEL);
 		craft_region_schedule_tick(region, x, y, z, SENSOR_TICKS);
 		break;
 	case PART_REPEATER:
@@ -1072,11 +1212,29 @@ craft_gplstone_block_tick(
 		gboolean watches = FALSE;
 
 		to = reckon(self, region, part, x, y, z, &watches);
-		set_state(region, x, y, z, to, (part == PART_COMPARATOR) ? (own & STATE_LEVEL) : ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
+		set_state(self, region, x, y, z, to, (part == PART_COMPARATOR) ? (own & STATE_LEVEL) : ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
 		/* (what it reads tells nobody when it changes) */
 		if (watches)
 			craft_region_schedule_tick(region, x, y, z, COMPARE_TICKS);
 		break;
+	}
+	case PART_PISTON:
+	{
+		gboolean out = FALSE;
+		gboolean want = at_piston(self, region, x, y, z, &out) > 0;
+
+		if (want == out)
+			break;
+		if (region->pistons_moved >= PISTONS_A_TICK)
+			craft_region_schedule_tick(region, x, y, z, 1);
+		else
+		{
+			region->pistons_moved++;
+			/* (stuck: it tries again when something around it changes) */
+			if (craft_piston_move(self, region, x, y, z, want) == CRAFT_PISTON_WAITS)
+				craft_region_schedule_tick(region, x, y, z, PISTON_WAITS);
+		}
+		return TRUE;
 	}
 	case PART_DUST:
 		wake(region, x, y, z, 0, FALSE);
@@ -1107,7 +1265,7 @@ press_plate(
 
 	if (part_at(self, region, x, y, z) != PART_PLATE || (state_at(region, x, y, z) & STATE_ON) != 0 || !stood_on(region, x, y, z))
 		return;
-	set_state(region, x, y, z, STATE_ON, 0);
+	set_state(self, region, x, y, z, STATE_ON, 0);
 	craft_region_sound_near(region, "click", x + 0.5, y + 0.5, z + 0.5);
 	craft_region_schedule_tick(region, x, y, z, PLATE_TICKS);
 }
@@ -1127,6 +1285,7 @@ craft_gplstone_region_tick(
 	guint i;
 
 	region->gpl_budget = DUST_BUDGET;
+	region->pistons_moved = 0;
 	if ((region->ticks & 1u) == 0)
 	{
 		for (i = 0; i < region->sessions->len; i++)
@@ -1145,6 +1304,30 @@ craft_gplstone_region_tick(
 		}
 	}
 	craft_gplstone_settle(self, region);
+}
+
+/* a lever or a button on a wall or a ceiling that is gone */
+static void
+drop_hung(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	guint            from
+){
+	guint16 id = loaded(region, x, y, z) ? lrg_voxel_world_get_voxel(region->world, x, y, z) : LRG_VOXEL_AIR;
+	const gdouble pos[3] = { x + 0.5, y + 0.5, z + 0.5 };
+	g_autoptr(GArray) items = NULL;
+	guint i;
+
+	if (id == LRG_VOXEL_AIR || id >= self->gplstone->n || (self->gplstone->fixed[id] != FIXED_WALL && self->gplstone->fixed[id] != FIXED_ABOVE) ||
+	    fixed_to(self, region, x, y, z) != from)
+		return;
+	items = craft_material_table_roll_drops(self->materials, id, NULL, g_random_int());
+	set_id(self, region, x, y, z, LRG_VOXEL_AIR, 0);
+	for (i = 0; i < items->len; i++)
+		craft_region_spawn_item(self, region, pos, &g_array_index(items, CraftItemStack, i), NULL);
 }
 
 /**
@@ -1178,7 +1361,14 @@ craft_gplstone_block_changed(
 	 * of dust broken at the border switched the neighbour's machines on */
 	for (k = 0; spoke && k < 6; k++)
 		if (craft_claims_link_allows(self, x, z, x + dirs[k][0], z + dirs[k][2]))
+		{
 			wake(region, x + dirs[k][0], y + dirs[k][1], z + dirs[k][2], CRAFT_GPLSTONE_MAX, TRUE);
+			/* (which of them it was fixed to went with its state) */
+			if (g->fixed[old_id] != FIXED_NOT)
+				wake_around(region, x + dirs[k][0], y + dirs[k][1], z + dirs[k][2], CRAFT_GPLSTONE_MAX, FALSE);
+		}
+	for (k = 0; k < 6 && !lrg_voxel_block_registry_is_collidable(self->registry, new_id); k++)
+		drop_hung(self, region, x + dirs[k][0], y + dirs[k][1], z + dirs[k][2], k ^ 1u);
 	if (new_id == LRG_VOXEL_AIR || new_id >= g->n)
 		return;
 	wake(region, x, y, z, 0, FALSE);
@@ -1241,19 +1431,19 @@ craft_gplstone_use(
 	switch (part)
 	{
 	case PART_LEVER:
-		set_state(region, x, y, z, own ^ STATE_ON, ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
+		set_state(self, region, x, y, z, own ^ STATE_ON, ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
 		break;
 	case PART_BUTTON:
 		if ((own & STATE_ON) != 0)
 			return TRUE;
-		set_state(region, x, y, z, STATE_ON, 0);
+		set_state(self, region, x, y, z, STATE_ON, 0);
 		craft_region_schedule_tick(region, x, y, z, BUTTON_TICKS);
 		break;
 	case PART_REPEATER:
 	{
 		guint delay = ((own >> 1) + 1) & 3u;
 
-		set_state(region, x, y, z, (own & STATE_ON) | (delay << 1), 0);
+		set_state(self, region, x, y, z, (own & STATE_ON) | (delay << 1), 0);
 		line = g_strdup_printf("Repeater: %.1f s late.", (delay + 1) * 0.1);
 		break;
 	}
@@ -1261,12 +1451,12 @@ craft_gplstone_use(
 	{
 		guint gate = (((own >> 1) & 7u) + 1) % CRAFT_GPLSTONE_N_GATES;
 
-		set_state(region, x, y, z, (own & STATE_ON) | (gate << 1), ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
+		set_state(self, region, x, y, z, (own & STATE_ON) | (gate << 1), ((own & STATE_ON) != 0) ? CRAFT_GPLSTONE_MAX : 0u);
 		line = g_strdup_printf("Gate: %s, %s.", gate_names[gate], gate_says[gate]);
 		break;
 	}
 	case PART_COMPARATOR:
-		set_state(region, x, y, z, own ^ STATE_SUBTRACT, own & STATE_LEVEL);
+		set_state(self, region, x, y, z, own ^ STATE_SUBTRACT, own & STATE_LEVEL);
 		line = g_strdup((own & STATE_SUBTRACT) != 0 ? "Comparator: passes what comes in, unless a side is stronger."
 		                                            : "Comparator: takes the stronger side from what comes in.");
 		break;
@@ -1563,6 +1753,7 @@ craft_gplstone_init(
 	g->open = g_new0(guint8, g->n);
 	g->swap = g_new0(guint16, g->n);
 	g->lit = g_new0(guint8, g->n);
+	g->fixed = g_new0(guint8, g->n);
 	g->obeys = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	for (i = 0; i < G_N_ELEMENTS(parts); i++)
 	{
@@ -1571,6 +1762,8 @@ craft_gplstone_init(
 		if (id == LRG_VOXEL_AIR || id >= g->n)
 			continue;
 		g->part[id] = (guint8)parts[i].part;
+		if (parts[i].part == PART_LEVER || parts[i].part == PART_BUTTON || parts[i].part == PART_PLATE)
+			g->fixed[id] = g_str_has_suffix(parts[i].name, "_wall") ? FIXED_WALL : g_str_has_suffix(parts[i].name, "_ceiling") ? FIXED_ABOVE : FIXED_BELOW;
 		g->open[id] = g_str_has_suffix(parts[i].name, "_open") ? 1 : 0;
 		/* (its top half hears too, and is told apart by it) */
 		if (craft_parts_upper(self->parts, id) != LRG_VOXEL_AIR)
@@ -1608,6 +1801,7 @@ craft_gplstone_clear(
 	g_free(g->open);
 	g_free(g->swap);
 	g_free(g->lit);
+	g_free(g->fixed);
 	g_hash_table_unref(g->obeys);
 	g_free(g);
 }

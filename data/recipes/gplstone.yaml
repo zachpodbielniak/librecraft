@@ -14,3 +14,7 @@ recipes:
   - { type: shaped, pattern: ["GGG", "DID", "CCC"], key: { G: glass, D: gplstone_dust, I: iron_ingot, C: cobblestone }, result: gplstone_sensor }
   - { type: shaped, pattern: [" D ", "DGD", " D "], key: { D: gplstone_dust, G: glass }, result: gplstone_lamp }
   - { type: shaped, pattern: ["DCD", "III"], key: { D: gplstone_dust, C: circuit_board, I: iron_ingot }, result: gplstone_port }
+  - { type: shaped, pattern: ["PPP", "CIC", "CDC"], key: { P: "#planks", C: cobblestone, I: iron_ingot, D: gplstone_dust }, result: gplstone_piston }
+  # (what sticks: tar out of the ground, or rubber)
+  - { type: shaped, pattern: ["S", "P"], key: { S: bitumen, P: gplstone_piston }, result: gplstone_sticky_piston }
+  - { type: shaped, pattern: ["S", "P"], key: { S: rubber, P: gplstone_piston }, result: gplstone_sticky_piston }

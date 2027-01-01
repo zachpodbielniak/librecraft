@@ -4115,8 +4115,11 @@ step_drop(
 		job->count = c->inv[c->selected].count;
 		job->block = c->inv[c->selected].item;
 		/* (away from the feet, or it is picked up again) */
+		/* (held until it has been seen to fall: at six frames a second it was up
+		 * again before the drop key came down, and one piece went of sixty-four,
+		 * 0.126) */
 		if (!job->any)
-			craft_input_hold(KEY_LEFT_CONTROL, 0.4);
+			craft_input_hold(KEY_LEFT_CONTROL, 5.0);
 		job->phase = 1;
 		job->timer = 0.0;
 		return CRAFT_JOB_GOES_ON;
@@ -4134,9 +4137,11 @@ step_drop(
 	{
 		if (job->timer < 2.0)
 			return CRAFT_JOB_GOES_ON;
+		craft_input_release(KEY_LEFT_CONTROL);
 		job->why = g_strdup("it is still in the hand");
 		return CRAFT_JOB_FAILED;
 	}
+	craft_input_release(KEY_LEFT_CONTROL);
 	return CRAFT_JOB_DONE;
 }
 

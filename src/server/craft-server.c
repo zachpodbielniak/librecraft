@@ -1338,6 +1338,8 @@ open_world(
 	 * loot, the world modes, ...: craft-mods-server.c) */
 	if (!craft_server_mods_start(self, error))
 		return FALSE;
+	/* (every table is there: what has a block entity does not move, 0.126) */
+	craft_pistons_init(self);
 	fresh = !g_file_test(level_path, G_FILE_TEST_EXISTS);
 	if (fresh)
 	{
@@ -5514,6 +5516,7 @@ craft_server_finalize(
 	g_clear_object(&self->combat);
 	craft_ears_clear(self);
 	craft_gplstone_clear(self);
+	craft_pistons_clear(self);
 	craft_gases_free(self);
 	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
 		craft_processing_table_set_default(NULL);

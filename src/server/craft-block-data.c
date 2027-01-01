@@ -621,6 +621,7 @@ craft_region_block_changed(
 	craft_wrecks_block_changed(self, region, x, y, z, old_id, new_id);
 
 	/* what has to do with GPLstone (0.124) */
+	craft_piston_block_changed(self, region, x, y, z, old_id);
 	craft_gplstone_block_changed(self, region, x, y, z, old_id, new_id);
 
 	/* 3. a plant standing on a block that went (or turned soft) breaks */

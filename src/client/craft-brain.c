@@ -84,6 +84,7 @@ struct _CraftBrain
 	guint            put;         /* and how many of its samples it has put in */
 	guint            lamp_climbs; /* how often it went up to set a lamp down (0.116) */
 	gchar           *getting;     /* (owned) (nullable): what it dug for last: that is not thrown away again (0.117) */
+	gdouble          mend_health;  /* when it last sat down to heal (0.126) */
 	guint            crammed;     /* how often in a row something made did not fit (0.117) */
 	gboolean         building;    /* it builds at its refinery: the generators there are in use */
 	guint            no_room;     /* something made did not fit and lies at its feet: so many things more are dropped for it */
@@ -10336,6 +10337,30 @@ craft_brain_frame(
 				if (!resting(b, "mends"))
 					note(b, "%.0f of health: it waits until that has healed", c->health);
 				rest(b, "mends", 30 * G_USEC_PER_SEC);
+				/* (0.126: not where they see it, nor where it has just been hit
+				 * again: three waited out in the street were shot there) */
+				{
+					gdouble off = 48.0;
+					guint who = nearest_gunman(b, &off);
+					const CraftClientEntity *e = (who != 0) ? g_hash_table_lookup(c->entities, GUINT_TO_POINTER(who)) : NULL;
+					gboolean hit = b->mend_health > 0.0 && c->health < b->mend_health - 0.5;
+
+					b->mend_health = c->health;
+					if ((e != NULL || hit) && !resting(b, "hides"))
+					{
+						gdouble dx = (e != NULL) ? c->pos[0] - e->pos[0] : sin(b->roam * G_PI / 180.0);
+						gdouble dz = (e != NULL) ? c->pos[2] - e->pos[2] : cos(b->roam * G_PI / 180.0);
+						gdouble d = MAX(hypot(dx, dz), 0.1);
+						JsonObject *o = json_object_new();
+
+						json_object_set_double_member(o, "x", floor(c->pos[0] + dx / d * 30.0));
+						json_object_set_double_member(o, "z", floor(c->pos[2] + dz / d * 30.0));
+						json_object_set_double_member(o, "within", 6.0);
+						json_object_set_double_member(o, "seconds", 15.0);
+						act(b, CRAFT_BRAIN_RULE_FLEE, "hides", "walk", o);
+						return;
+					}
+				}
 				waits(b, CRAFT_BRAIN_RULE_HEAL);
 				return;
 			}

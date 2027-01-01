@@ -556,3 +556,5 @@ items:
   - { name: gplstone_block, block-item: true, icon: 485 }
   - { name: gplstone_port, block-item: true, icon: 486 }
   - { name: gplstone_lamp, block-item: true, icon: 487 }
+  - { name: gplstone_piston, block-item: true, icon: 488 }
+  - { name: gplstone_sticky_piston, block-item: true, icon: 489 }

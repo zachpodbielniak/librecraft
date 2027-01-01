@@ -1611,6 +1611,8 @@ craft_recipe_humanize(
 
 			g_string_append(s, up);
 		}
+		else if (strcmp(words[i], "gplstone") == 0)
+			g_string_append(s, "GPLstone");
 		else
 		{
 			if (i == 0 && g_str_has_prefix(name, "round_") && words[i][0] >= '3' && words[i][0] <= '5')

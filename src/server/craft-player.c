@@ -1478,6 +1478,8 @@ handle_place(
 	gdouble carried = -1.0;   /* a carried device's charge, 0..1; -1: none or full (creative) */
 	guint32 placed_data = 0;  /* the stack's data: a computer's id (0.39) */
 	guint16 laid = craft_parts_laid(self->parts, id);   /* the block for this cell: a bed's foot */
+	guint against = (s->against > 0) ? s->against - 1u : CRAFT_BLOCKS_AGAINST_NOTHING;
+	guint16 laid_state = 0;
 
 	if (s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || id == LRG_VOXEL_AIR ||
 	    id >= lrg_voxel_block_registry_get_count(self->registry) ||
@@ -1609,11 +1611,23 @@ handle_place(
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "You run as many datacenters as this server allows."));
 		goto refuse;
 	}
+	/* (0.126) a lever on a wall, a piston that points up: another block, when
+	 * there is a wall indeed */
+	{
+		static const gint side[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+
+		if (against < 6 && (!block_loaded(region, x + side[against][0], y + side[against][1], z + side[against][2]) ||
+		                    !lrg_voxel_block_registry_is_collidable(self->registry,
+		                                                            lrg_voxel_world_get_voxel(region->world, x + side[against][0], y + side[against][1], z + side[against][2]))))
+			against = CRAFT_BLOCKS_AGAINST_NOTHING;
+		if (laid == id)
+			laid = craft_blocks_laid_as(self->registry, id, against, s->yaw, s->pitch, &laid_state);
+	}
 	lrg_voxel_world_set_voxel(region->world, x, y, z, laid);
 	/* a facing block (furnace, chest, machines) faces whoever placed it;
 	 * the edit broadcast below carries the state */
 	{
-		guint16 state = craft_blocks_placed_state(self->registry, laid, s->yaw);
+		guint16 state = (laid_state != 0) ? laid_state : craft_blocks_placed_state(self->registry, laid, s->yaw);
 
 		if (state != 0)
 			lrg_voxel_world_set_state(region->world, x, y, z, state);
@@ -3153,6 +3167,14 @@ craft_player_handle(
 	}
 	switch (craft_packet_get_packet_type(packet))
 	{
+	case CRAFT_PACKET_AGAINST:
+		{
+			guchar side;
+
+			g_variant_get(body, "(y)", &side);
+			s->against = (side < 6) ? side + 1u : 0u;
+		}
+		return TRUE;
 	case CRAFT_PACKET_USE_OFFHAND:
 		s->use_offhand = s->armour != NULL && s->inventory != NULL;
 		return TRUE;
@@ -3191,6 +3213,7 @@ craft_player_handle(
 
 			g_variant_get(body, "(iiiq)", &x, &y, &z, &id);
 			handle_place(self, region, s, x, y, z, id);
+			s->against = 0;
 			return TRUE;
 		}
 	case CRAFT_PACKET_USE_BLOCK:

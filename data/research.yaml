@@ -56,7 +56,7 @@ nodes:
   # signals (0.124): what switches the rest
   - { id: gplstone, name: "GPLstone", era: iron, requires: [iron], samples: { copper_ingot: 8, "cobblestone": 16 }, seconds: 40,
       unlocks: [gplstone_dust, gplstone_block, gplstone_lever, gplstone_button, gplstone_plate, gplstone_repeater, gplstone_gate,
-                gplstone_comparator, gplstone_sensor, gplstone_lamp, gplstone_port] }
+                gplstone_comparator, gplstone_sensor, gplstone_lamp, gplstone_port, gplstone_piston, gplstone_sticky_piston] }
   # railways (0.48): steam on iron rails first, engines and electrics later
   - { id: railways, name: "Railways", era: iron, requires: [steel], samples: { steel_ingot: 8, "#planks": 8 }, seconds: 60,
       unlocks: [railway_track, track_layer, ballast, trestle, train_station, rail_signal, points_lever, water_tower,

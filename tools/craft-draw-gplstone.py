@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """craft-draw-gplstone.py: draws GPLstone's tiles and icons (0.124).
 
-Tiles 704-735 (assets/src/blocks/gplstone/) and item icons 477-487, in code:
+Tiles 704-740 (assets/src/blocks/gplstone/) and item icons 477-489, in code:
 no generation service.  Run tools/craft-pack-atlas.sh after it.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -147,6 +147,42 @@ def tiles() -> list[Image.Image]:
         d.line((0, 16, 31, 16), fill=frame + (255,))
         out.append(img)
     out.append(slab("side"))
+    # pistons (0.126): the plate, the same with slime of bitumen and rubber on
+    # it, the body, its inside and the rod
+    plate: Image.Image = grain((171, 132, 80), "plate", 0.10)
+    d = ImageDraw.Draw(plate)
+    for y in (0, 11, 21):
+        d.line((0, y, 31, y), fill=(116, 84, 48, 255))
+    d.rectangle((0, 0, 31, 31), outline=(104, 76, 44, 255))
+    for x, y in ((2, 2), (28, 2), (2, 28), (28, 28)):
+        d.rectangle((x, y, x + 1, y + 1), fill=STEEL + (255,))
+    out.append(plate)
+    sticky: Image.Image = plate.copy()
+    rng: random.Random = random.Random("sticky")
+    d = ImageDraw.Draw(sticky)
+    d.ellipse((5, 5, 26, 26), fill=DIM + (255,), outline=OFF + (255,))
+    for _ in range(9):
+        x = rng.randint(6, 22)
+        y = rng.randint(6, 22)
+        d.ellipse((x, y, x + rng.randint(3, 7), y + rng.randint(3, 7)), fill=MID + (255,))
+    d.ellipse((10, 9, 14, 12), fill=ON + (255,))
+    out.append(sticky)
+    body: Image.Image = grain(SLATE, "body", 0.12)
+    d = ImageDraw.Draw(body)
+    d.rectangle((0, 0, 31, 31), outline=shade(SLATE, 0.55) + (255,))
+    d.rectangle((6, 6, 25, 25), outline=shade(SLATE, 0.7) + (255,))
+    d.rectangle((13, 13, 18, 18), fill=MID + (255,), outline=OFF + (255,))
+    out.append(body)
+    inside: Image.Image = grain(shade(SLATE, 0.6), "inside", 0.10)
+    d = ImageDraw.Draw(inside)
+    d.rectangle((0, 0, 31, 31), outline=shade(SLATE, 0.4) + (255,))
+    d.rectangle((10, 10, 21, 21), fill=(20, 24, 28, 255))
+    out.append(inside)
+    rod: Image.Image = grain(STEEL, "rod", 0.05)
+    d = ImageDraw.Draw(rod)
+    for x in (13, 18):
+        d.line((x, 0, x, 31), fill=shade(STEEL, 0.75) + (255,))
+    out.append(rod)
     return out
 
 
@@ -188,13 +224,13 @@ def icons(t: list[Image.Image]) -> list[Image.Image]:
     d.ellipse((10, 9, 21, 16), fill=ON + (255,))
     sensor: Image.Image = iso(t[10], 8)
     return [heap, lever, button, iso(t[9], 2), sensor, iso(t[13], 4), iso(t[19], 4), iso(t[15], 4),
-            iso(t[26], 12), iso(t[28], 9), iso(t[30], 12)]
+            iso(t[26], 12), iso(t[28], 9), iso(t[30], 12), iso(t[32], 12), iso(t[33], 12)]
 
 
 def main() -> int:
     here: str = os.path.dirname(os.path.abspath(__file__))
     p: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Draws GPLstone's 32 block tiles and 11 item icons.",
+        description="Draws GPLstone's 37 block tiles and 13 item icons.",
         epilog="examples:\n  tools/craft-draw-gplstone.py && tools/craft-pack-atlas.sh\n"
                "  tools/craft-draw-gplstone.py ~/source/projects/librecraft",
         formatter_class=argparse.RawDescriptionHelpFormatter)

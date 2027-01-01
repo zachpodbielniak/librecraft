@@ -36,6 +36,13 @@ join_gplstone(
 	} looks[] = {
 		{ "gplstone_lever", "gplstone_lever_look", 1, 2 },
 		{ "gplstone_button", "gplstone_button_look", 1, 2 },
+		{ "gplstone_lever_wall", "gplstone_lever_wall_look", 1, 2 },
+		{ "gplstone_lever_ceiling", "gplstone_lever_ceiling_look", 1, 2 },
+		{ "gplstone_button_wall", "gplstone_button_wall_look", 1, 2 },
+		{ "gplstone_button_ceiling", "gplstone_button_ceiling_look", 1, 2 },
+		{ "gplstone_piston_head", "gplstone_piston_head_look", 2, 4 },
+		{ "gplstone_piston_head_up", "gplstone_piston_head_up_look", 2, 4 },
+		{ "gplstone_piston_head_down", "gplstone_piston_head_down_look", 2, 4 },
 		{ "gplstone_plate", "gplstone_plate_look", 1, 2 },
 		{ "gplstone_port", "gplstone_port_look", 1, 2 },
 		{ "gplstone_sensor", "gplstone_sensor_look", 15, 16 },
@@ -283,6 +290,102 @@ craft_blocks_placed_state(
 	yaw = yaw_degrees * G_PI / 180.0;
 	facing = lrg_voxel_facing_toward(sin(yaw), cos(yaw));
 	return lrg_voxel_block_registry_state_with_facing(registry, id, 0, facing);
+}
+
+/**
+ * craft_blocks_hangs:
+ * @registry: the block registry
+ * @id: a block
+ *
+ * Returns: whether it may be fixed to a wall or a ceiling (0.126): then the
+ *   client says what it is set against
+ */
+gboolean
+craft_blocks_hangs(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+){
+	const gchar *name;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), FALSE);
+	name = lrg_voxel_block_registry_get_name(registry, id);
+	return g_strcmp0(name, "gplstone_lever") == 0 || g_strcmp0(name, "gplstone_button") == 0;
+}
+
+/**
+ * craft_blocks_laid_as:
+ * @registry: the block registry
+ * @id: the block that is set down
+ * @against: which side of its cell it was set against: 0 east, 1 west, 2
+ *   above, 3 below, 4 south, 5 north, or %CRAFT_BLOCKS_AGAINST_NOTHING
+ * @yaw_degrees: where who sets it down looks
+ * @pitch_degrees: and how far up (positive) or down
+ * @state: (inout): its state, as craft_blocks_placed_state() gives it
+ *
+ * Some blocks are others on a wall than on the floor, or pointing up (0.126):
+ * levers, buttons and pistons.  The client foresees with this and the server
+ * decides with it.
+ *
+ * Returns: what is laid, @id itself for most
+ */
+guint16
+craft_blocks_laid_as(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	guint                  against,
+	gdouble                yaw_degrees,
+	gdouble                pitch_degrees,
+	guint16               *state
+){
+	static const gint out_of[6][2] = { { -1, 0 }, { 1, 0 }, { 0, 0 }, { 0, 0 }, { 0, -1 }, { 0, 1 } };
+	const gchar *name;
+	const gchar *suffix = NULL;
+	g_autofree gchar *other = NULL;
+	guint16 laid;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), id);
+	g_return_val_if_fail(state != NULL, id);
+	name = lrg_voxel_block_registry_get_name(registry, id);
+	if (craft_blocks_hangs(registry, id))
+		suffix = (against == 2) ? "_ceiling" : (against < 6 && against != 3) ? "_wall" : NULL;
+	/* (its face to who sets it down, as with everything that looks one way) */
+	else if (g_strcmp0(name, "gplstone_piston") == 0 || g_strcmp0(name, "gplstone_sticky_piston") == 0)
+		suffix = (pitch_degrees < -50.0) ? "_up" : (pitch_degrees > 50.0) ? "_down" : NULL;
+	if (suffix == NULL)
+		return id;
+	other = g_strconcat(name, suffix, NULL);
+	laid = lrg_voxel_block_registry_lookup(registry, other);
+	if (laid == LRG_VOXEL_AIR)
+		return id;
+	*state = craft_blocks_placed_state(registry, laid, yaw_degrees);
+	if (against < 6 && (out_of[against][0] != 0 || out_of[against][1] != 0) && craft_blocks_hangs(registry, id))
+		*state = lrg_voxel_block_registry_state_with_facing(registry, laid, 0, lrg_voxel_facing_toward(out_of[against][0], out_of[against][1]));
+	return laid;
+}
+
+/**
+ * craft_blocks_item_block:
+ * @registry: the block registry
+ * @id: a block
+ *
+ * Returns: the block somebody carries who picks this one: the lever for one
+ *   on a wall, the piston for its head; @id itself for most
+ */
+guint16
+craft_blocks_item_block(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+){
+	static const gchar *const plain[] = { "gplstone_lever", "gplstone_button", "gplstone_sticky_piston", "gplstone_piston", NULL };
+	const gchar *name;
+	guint i;
+
+	g_return_val_if_fail(LRG_IS_VOXEL_BLOCK_REGISTRY(registry), id);
+	name = lrg_voxel_block_registry_get_name(registry, id);
+	for (i = 0; name != NULL && plain[i] != NULL; i++)
+		if (g_str_has_prefix(name, plain[i]))
+			return lrg_voxel_block_registry_lookup(registry, plain[i]);
+	return id;
 }
 
 /**

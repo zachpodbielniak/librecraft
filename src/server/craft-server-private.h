@@ -207,6 +207,7 @@ struct _CraftSession
 	gboolean          wire_started;  /* a wire spool was used on a pole (0.36): */
 	gint              wire_from[3];  /* that pole */
 	gboolean          use_sneak;     /* the last USE_ITEM was made sneaking (0.48) */
+	guint             against;       /* what the next PLACE is set against, one more; 0: not said (0.126) */
 	gboolean          use_offhand;   /* the next PLACE or USE_ITEM is the off hand's (0.95) */
 	guint16           held_told[2];  /* the items those who see them were told they hold (0.95) */
 	gboolean          held_changed;  /* and they changed this tick */
@@ -386,6 +387,13 @@ typedef struct _CraftJobs CraftJobs;             /* craft-jobs.c (0.78) */
 typedef struct _CraftRent CraftRent;             /* craft-rent.c (0.78) */
 typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
+typedef struct _CraftPistons CraftPistons;       /* craft-piston.c (0.126) */
+typedef enum
+{
+	CRAFT_PISTON_DONE,
+	CRAFT_PISTON_WAITS,   /* somebody stands in its way: again in a moment */
+	CRAFT_PISTON_STUCK    /* what is before it does not move */
+} CraftPistonResult;
 typedef struct _CraftGplstone CraftGplstone;     /* craft-gplstone.c (0.124) */
 
 struct _CraftTickRegion
@@ -422,6 +430,8 @@ struct _CraftTickRegion
 	guint32        rng;           /* per-region randomness */
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
+	guint           pistons_moved; /* in this tick */
+	gboolean        piston_moves; /* a piston is at work: what it takes away is not broken */
 	gint            gpl_budget;   /* dust it may still look at in this tick */
 	GHashTable     *gpl_waking;   /* (owned) (nullable) cells whose GPLstone is to be looked at; empty between ticks (craft-gplstone.c) */
 	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
@@ -1018,6 +1028,7 @@ struct _CraftServer
 	CraftProcessingTable   *processing;        /* (owned) data/processing.yaml (0.41) */
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
+	CraftPistons           *pistons;           /* (owned) (nullable) craft-piston.c (0.126) */
 	CraftGplstone          *gplstone;          /* (owned) what blocks are to a signal (craft-gplstone.c, 0.124) */
 	CraftHearingTable      *hearing;           /* (owned) data/hearing.yaml (0.94) */
 	CraftGases             *gases;             /* (owned) craft-gases.c (0.94) */
@@ -2227,6 +2238,28 @@ void         craft_space_door_opened         (CraftServer       *self,
 gboolean     craft_gplstone_init             (CraftServer       *self,
                                               GError           **error);
 void         craft_gplstone_clear            (CraftServer       *self);
+/* craft-piston.c (0.126) */
+void         craft_pistons_init              (CraftServer       *self);
+void         craft_pistons_clear             (CraftServer       *self);
+gboolean     craft_piston_front              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gint              *dir,
+                                              gboolean          *out);
+CraftPistonResult craft_piston_move          (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gboolean           out);
+void         craft_piston_block_changed      (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id);
 void         craft_gplstone_region_tick      (CraftServer       *self,
                                               CraftTickRegion   *region);
 void         craft_gplstone_settle           (CraftServer       *self,

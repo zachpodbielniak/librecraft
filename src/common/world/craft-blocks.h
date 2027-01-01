@@ -91,6 +91,35 @@ craft_blocks_placed_state(
 	gdouble                yaw_degrees
 );
 
+/**
+ * CRAFT_BLOCKS_AGAINST_NOTHING:
+ *
+ * For craft_blocks_laid_as(): it is not known what it is set against.
+ */
+#define CRAFT_BLOCKS_AGAINST_NOTHING (255u)
+
+guint16
+craft_blocks_laid_as(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id,
+	guint                  against,
+	gdouble                yaw_degrees,
+	gdouble                pitch_degrees,
+	guint16               *state
+);
+
+gboolean
+craft_blocks_hangs(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+);
+
+guint16
+craft_blocks_item_block(
+	LrgVoxelBlockRegistry *registry,
+	guint16                id
+);
+
 gboolean
 craft_blocks_is_replaceable(
 	LrgVoxelBlockRegistry *registry,

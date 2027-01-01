@@ -1801,6 +1801,9 @@ pump_packets(
 		{
 		case CRAFT_PACKET_WELCOME:
 			handle_welcome(self, body);
+			/* (who left aboard a train is put back into it within seconds, and it
+			 * may still be rolling, 0.121) */
+			self->going_in = g_get_monotonic_time() + 12 * G_USEC_PER_SEC;
 			break;
 		case CRAFT_PACKET_AUTH_CHALLENGE:
 			handle_auth_challenge(self, body);
@@ -2009,6 +2012,11 @@ pump_packets(
 					break;
 				}
 				memcpy(self->pos, t, sizeof(self->pos));
+				/* (0.121) into the car behind a cab: where that is drawn now, which
+				 * at full speed is blocks from where the server had it */
+				if (self->going_in != 0 && g_get_monotonic_time() - self->going_in < 3 * G_USEC_PER_SEC &&
+				    craft_client_rv_settle(self, t, self->pos))
+					self->going_in = 0;
 				/* --view is for pictures: it holds wherever one is put */
 				if (!self->view_forced)
 				{

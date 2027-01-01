@@ -527,6 +527,16 @@ handle_move(
 		s->moved = TRUE;
 		return;
 	}
+	/* (nor where they were before they were put off a train, or into one, 0.121) */
+	{
+		gdouble to[3];
+
+		to[0] = x;
+		to[1] = y;
+		to[2] = z;
+		if (!craft_car_room_move_counts(region, s, to))
+			return;
+	}
 
 	/*
 	 * Movement is predicted by the client.  The server accepts it within

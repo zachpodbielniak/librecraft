@@ -193,6 +193,15 @@ craft_train_horde_command(
 			return g_strdup("pursuit: off, easy, normal, hard, mode or now");
 	}
 	self->level->pursuit = p;
+	/* (the guide speaks of the horde only where there is one, 0.121) */
+	{
+		GHashTableIter iter;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, self->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			((CraftSession *)v)->guide_dirty = TRUE;
+	}
 	return g_strdup_printf("pursuit: %s", pursuits[craft_train_horde_pursuit(self)].name);
 }
 

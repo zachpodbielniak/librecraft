@@ -69,6 +69,8 @@ typedef enum
  * @chapter_steps: how many steps the chapter has
  * @title: what to do, in a few words
  * @text: how; `{inventory}` and the like stand for the player's own key
+ * @calm: (nullable): the text instead where no horde follows the train
+ *   (0.121, `calm:`): it spoke of one in worlds made without
  * @goal: what finishes it
  * @names: (array zero-terminated=1): what the goal counts, tags expanded
  * @count: how many
@@ -92,6 +94,7 @@ typedef struct
 	guint            chapter_steps;
 	gchar           *title;
 	gchar           *text;
+	gchar           *calm;
 	CraftGuideGoal   goal;
 	gchar          **names;
 	guint            count;

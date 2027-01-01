@@ -7,8 +7,8 @@
 # its own.
 extends: zombie-survival
 label: Zombie train
-description: Live on a train on an endless line through the towns of the dead. Loot the stops, find hidden cars and engines, keep ahead of the horde.
-intro: "Zombie train: this train is your home. Fuel it, loot the stops, find more cars, and don't stay anywhere too long."
+description: Live on a train on an endless line through the towns of the dead. Loot the stops, find hidden cars and engines, and keep ahead of the horde, or play without one.
+intro: "Zombie train: this train is your home. Fuel it, loot the stops, find more cars, and keep it rolling east."
 guide: zombie-train
 
 world:

@@ -348,6 +348,31 @@ test_found_not_made(
 	g_assert_true(craft_progression_allows(w->server, "Hero", FALSE, craft_item_registry_lookup(w->server->items, "stick")));
 }
 
+/* (0.121) the guide speaks of the horde where one follows, and only there */
+static void
+test_calm(
+	World         *w,
+	gconstpointer  data
+){
+	guint i;
+
+	(void)data;
+	for (i = 0; i < 6 && g_strcmp0(w->bot->guide_title, "Fill the tank") != 0; i++)
+	{
+		guint had = w->bot->guide_packets;
+
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/guide skip"));
+		WAIT_FOR(w->bot, 10, w->bot->guide_packets > had);
+	}
+	g_assert_cmpstr(w->bot->guide_title, ==, "Fill the tank");
+	g_assert_nonnull(strstr(w->bot->guide_text, "horde"));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/pursuit off"));
+	WAIT_FOR(w->bot, 10, strstr(w->bot->guide_text, "horde") == NULL);
+	g_assert_cmpstr(w->bot->guide_title, ==, "Fill the tank");
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "/pursuit easy"));
+	WAIT_FOR(w->bot, 10, strstr(w->bot->guide_text, "horde") != NULL);
+}
+
 int
 main(
 	int    argc,
@@ -355,6 +380,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/zombie-train/founded", World, NULL, setup, test_founded, teardown);
+	g_test_add("/zombie-train/calm", World, NULL, setup, test_calm, teardown);
 	g_test_add("/zombie-train/outfit", World, NULL, setup, test_outfit, teardown);
 	g_test_add("/zombie-train/party", World, NULL, setup, test_party, teardown);
 	g_test_add("/zombie-train/restart", World, NULL, setup, test_restart, teardown);

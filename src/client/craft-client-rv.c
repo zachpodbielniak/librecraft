@@ -42,6 +42,7 @@
 /* the most campers a client keeps an interior for at once */
 #define MAX_RVS (64)
 /* a car whose model is lower than this is a chassis under its grid */
+#define DOOR_RISE   (0.55)
 #define BARE_HEIGHT (2.5)
 
 typedef struct
@@ -364,7 +365,9 @@ craft_client_rv_frame(
 		{
 			outside_of(self, rv);
 			if (rv->outside != NULL)
-				lrg_voxel_grid_set_pose(rv->outside, rv->pos[0], rv->pos[1], rv->pos[2], rv->yaw);
+				/* (a coach's body begins higher than the floor of its room: they hung
+				 * out under it, which the driver sees all the time now, 0.121) */
+				lrg_voxel_grid_set_pose(rv->outside, rv->pos[0], rv->pos[1] + DOOR_RISE, rv->pos[2], rv->yaw);
 		}
 	}
 }
@@ -735,6 +738,90 @@ craft_client_rv_middle(
 		return FALSE;
 	lrg_voxel_grid_to_world(rv->grid, in, at);
 	return TRUE;
+}
+
+/**
+ * craft_client_rv_settle: (skip)
+ * @self: a client
+ * @near_: (array fixed-size=3): a place in a train car, as the server had it
+ * @at: (out) (array fixed-size=3): where to stand in that car as it is now
+ *
+ * A moving car is drawn a little away from where the server had it when it
+ * put somebody in.  The free place on its floor that is nearest to that.
+ *
+ * Returns: whether there is a car about, and room in it
+ */
+gboolean
+craft_client_rv_settle(
+	CraftClient   *self,
+	const gdouble *near_,
+	gdouble       *at
+){
+	GHashTableIter iter;
+	gpointer value;
+	gdouble best = 5.0;     /* as far as one goes before its place is heard of */
+	gboolean found = FALSE;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Rv *rv = value;
+		guint size[3];
+		gint c[3];
+
+		if (rv->train == 0 || !rv->posed)
+			continue;
+		lrg_voxel_grid_get_size(rv->grid, &size[0], &size[1], &size[2]);
+		for (c[1] = 1; c[1] + 1 < (gint)size[1]; c[1]++)
+			for (c[2] = 1; c[2] + 1 < (gint)size[2]; c[2]++)
+				for (c[0] = 1; c[0] + 1 < (gint)size[0]; c[0]++)
+				{
+					gdouble in[3] = { c[0] + 0.5, c[1] + 0.02, c[2] + 0.5 };
+					gdouble p[3];
+					gdouble d;
+
+					if (lrg_voxel_grid_get_voxel(rv->grid, c[0], c[1], c[2], NULL) != LRG_VOXEL_AIR ||
+					    lrg_voxel_grid_get_voxel(rv->grid, c[0], c[1] + 1, c[2], NULL) != LRG_VOXEL_AIR ||
+					    lrg_voxel_grid_get_voxel(rv->grid, c[0], c[1] - 1, c[2], NULL) == LRG_VOXEL_AIR)
+						continue;
+					lrg_voxel_grid_to_world(rv->grid, in, p);
+					d = sqrt((p[0] - near_[0]) * (p[0] - near_[0]) + (p[2] - near_[2]) * (p[2] - near_[2])) + 2.0 * fabs(p[1] - near_[1]);
+					if (d >= best)
+						continue;
+					best = d;
+					memcpy(at, p, sizeof(p));
+					found = TRUE;
+				}
+	}
+	return found;
+}
+
+/**
+ * craft_client_rv_in_car: (skip)
+ * @self: a client
+ *
+ * Returns: whether the player stands in the room of a railway car (0.121)
+ */
+gboolean
+craft_client_rv_in_car(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return FALSE;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		const Rv *rv = value;
+
+		if (rv->train != 0 && rv->posed && lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.0))
+			return TRUE;
+	}
+	return FALSE;
 }
 
 /**
@@ -1227,6 +1314,20 @@ craft_client_rv_nearest_climate(
 	return found;
 }
 
+/* how one gets from a railway car into its cab, in the words of what is in the hands */
+static const gchar *
+cab_hint(
+	CraftClient *self,
+	gchar       *out,
+	gsize        size
+){
+	const gchar *glyph = craft_pad_connected(self->pad) ? craft_pad_glyph(self->pad, CRAFT_KEY_GO_INSIDE) : NULL;
+	g_autofree gchar *key = craft_config_get_string(self->config, "client.controls.keys.go_inside");
+
+	g_snprintf(out, size, "   %s to the cab", (glyph != NULL) ? glyph : key);
+	return out;
+}
+
 /**
  * craft_client_rv_hud: (skip)
  * @self: a client
@@ -1249,6 +1350,7 @@ craft_client_rv_hud(
 		Rv *rv = value;
 		CraftClientEntity *e;
 		const CraftVehicleSpec *spec;
+		gchar hint[64];
 
 		if (!rv->posed || !lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.0))
 			continue;
@@ -1256,10 +1358,10 @@ craft_client_rv_hud(
 		spec = (e != NULL) ? craft_client_vehicle_spec(self, e) : NULL;
 		if (spec == NULL)
 			continue;
-		return g_strdup_printf("%s   battery %.0f %%   water %.0f L%s%s", spec->label,
+		return g_strdup_printf("%s   battery %.0f %%   water %.0f L%s%s%s", spec->label,
 		                       spec->battery > 0.0 ? rv->battery / spec->battery * 100.0 : 0.0, rv->water / 1000.0,
 		                       rv->generator ? "   generator running" : "",
-		                       rv->climate ? "   heater/AC on" : "");
+		                       rv->climate ? "   heater/AC on" : "", (rv->train != 0) ? cab_hint(self, hint, sizeof(hint)) : "");
 	}
 	return NULL;
 }

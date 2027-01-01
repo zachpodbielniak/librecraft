@@ -128,6 +128,7 @@ typedef struct
 	guint            guide_state;     /* 0 nothing, 1 a step, 2 finished */
 	gchar           *guide_chapter;
 	gchar           *guide_title;
+	gchar           *guide_text;
 	gchar           *guide_own;
 	gchar           *guide_progress;
 	guint            guide_number;
@@ -223,6 +224,7 @@ bot_free(
 	g_free(b->world_mode);
 	g_free(b->guide_chapter);
 	g_free(b->guide_title);
+	g_free(b->guide_text);
 	g_free(b->guide_own);
 	g_free(b->guide_progress);
 	g_hash_table_unref(b->chunks);
@@ -711,9 +713,10 @@ bot_pump(
 
 				g_free(b->guide_chapter);
 				g_free(b->guide_title);
+				g_free(b->guide_text);
 				g_free(b->guide_progress);
 				g_free(b->guide_own);
-				g_variant_get(body, "(ssssuuubddbs)", &b->guide_chapter, &b->guide_title, NULL, &b->guide_progress,
+				g_variant_get(body, "(ssssuuubddbs)", &b->guide_chapter, &b->guide_title, &b->guide_text, &b->guide_progress,
 				              &b->guide_number, &b->guide_total, &b->guide_state, &cheer, &b->guide_at[0],
 				              &b->guide_at[1], &b->guide_place, &b->guide_own);
 				b->guide_cheers += cheer ? 1 : 0;

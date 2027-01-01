@@ -199,6 +199,27 @@ craft_session_load(
 			}
 		}
 	}
+	/* 0.121: the car of a train they were in */
+	if (yaml_mapping_has_member(m, "aboard"))
+	{
+		YamlSequence *sv = yaml_mapping_get_sequence_member(m, "aboard");
+
+		if (sv != NULL && yaml_sequence_get_length(sv) == 4)
+		{
+			const gchar *uid = yaml_sequence_get_string_element(sv, 0);
+			gboolean sane = uid != NULL;
+			guint k;
+
+			/* Fix: CWE-20 - a place in a car from a file: a number, and inside any grid there is */
+			for (k = 0; k < 3; k++)
+			{
+				session->aboard_at[k] = yaml_sequence_get_double_element(sv, k + 1);
+				sane = sane && isfinite(session->aboard_at[k]) && session->aboard_at[k] >= 0.0 && session->aboard_at[k] <= LRG_VOXEL_GRID_MAX_EDGE;
+			}
+			session->aboard = sane ? g_ascii_strtoull(uid, NULL, 10) : 0;
+			session->aboard_wait = (session->aboard != 0) ? 1 : 0;
+		}
+	}
 	/* 0.60: the spawn is a camper's bed */
 	if (session->has_spawn && yaml_mapping_has_member(m, "spawn-vehicle"))
 	{
@@ -406,6 +427,15 @@ craft_session_save(
 		                       session->fell_at[2], session->fell_until);
 	if (session->ears.ringing >= 1.0)
 		g_string_append_printf(armour, "ringing: %d\n", (gint)session->ears.ringing);
+	if (session->aboard != 0)
+	{
+		gchar ab[3][G_ASCII_DTOSTR_BUF_SIZE];
+
+		g_ascii_formatd(ab[0], sizeof(ab[0]), "%.3f", session->aboard_at[0]);
+		g_ascii_formatd(ab[1], sizeof(ab[1]), "%.3f", session->aboard_at[1]);
+		g_ascii_formatd(ab[2], sizeof(ab[2]), "%.3f", session->aboard_at[2]);
+		g_string_append_printf(armour, "aboard: [%" G_GUINT64_FORMAT ", %s, %s, %s]\n", session->aboard, ab[0], ab[1], ab[2]);
+	}
 	if (session->has_spawn)
 	{
 		gchar sp[3][G_ASCII_DTOSTR_BUF_SIZE];

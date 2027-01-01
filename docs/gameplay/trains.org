@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay trains industry
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T14:30:00-0500
-#+updated: 2026-12-22T14:30:00-0500
-#+version: 0.48.0
+#+updated: 2027-01-01T03:00:00-0500
+#+version: 0.121.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Trains
 
@@ -124,9 +124,30 @@ Cargo goes on and off at stations (below), from and into the chests and tanks be
 | jump (Space) | the brake, while held |
 | X | changes direction (standing still) |
 | H | the horn (a steam engine's whistle), while held |
+| F5 | the train from outside, or the view from the seat (0.121) |
+| mouse wheel | from outside: nearer, further |
+| G | into the nearest car with a room, also at full speed, and from that car back into the cab (0.121) |
 | sneak (Shift) | out, beside the cab |
 
-The keys are =client.controls.keys.train_reverse= and =client.controls.keys.horn=.  The train protection brakes hard for a red signal ahead and stops short of the end of the track, whoever drives.
+The keys are =client.controls.keys.train_reverse=, =horn=, =drive_view= and =go_inside=.  On a controller the view is the d-pad's right and the way inside a press of the right stick.
+
+[[file:../images/m114-driving.png]]
+
+** From outside
+:PROPERTIES:
+:CUSTOM_ID: outside
+:END:
+One sees the train one drives from behind and above (0.121): all of it when it is not longer than three cars.  The mouse or the right stick turns the view, and it turns with the train in bends.  In a tunnel the camera comes nearer; it never looks into a car.  Nothing is aimed at from out there.  F5 goes into the seat, and the game remembers it (=client.controls.train_view=).  Cars, trucks, boats and aircraft have the same key and begin in the seat (=client.controls.vehicle_view=).
+
+** Through the train
+:PROPERTIES:
+:CUSTOM_ID: through
+:END:
+- *G in the cab* puts you into the nearest [[file:train-cars.org][car with a room]], at the end towards the cab.  The train runs on with the throttle as it is.  A locked car of somebody else's is passed over.
+- *G in such a car* puts you at the controls of the nearest engine of that train: if it is yours or your party's, and nobody sits there.
+- *Who leaves the game* at the controls finds the train where they left it and comes back aboard.  On a server where others stay, it brakes, and you come back into its car wherever it stopped.
+
+  The train protection brakes hard for a red signal ahead and stops short of the end of the track, whoever drives.
 
 * Stations and schedules
 :PROPERTIES:

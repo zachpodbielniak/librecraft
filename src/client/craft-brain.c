@@ -70,6 +70,11 @@ struct _CraftBrain
 	gint64           began;
 	gint64           next;        /* not before then */
 	gboolean         looting;
+	guint            dry;         /* the train it got out of for want of fuel, 0: none (0.121) */
+	guint            empty;       /* the vehicle of its own whose tank it saw empty, 0: none (0.121) */
+	guint            mounts;      /* and how often it tried to get on */
+	gboolean         looked_out;  /* and turned to open ground to set one down */
+	gboolean         aboard;      /* it has looked into the cabinets of its train (0.121) */
 	gint             study;       /* what it researches at the desk it has open: the node, -1 none (0.97) */
 	guint            put;         /* and how many of its samples it has put in */
 	guint            lamp_climbs; /* how often it went up to set a lamp down (0.116) */
@@ -1462,6 +1467,50 @@ leftover(
 	return (name != NULL) ? craft_item_registry_get(c->items, craft_item_registry_lookup(c->items, name)) : NULL;
 }
 
+/*
+ * least_worth:
+ *
+ * In the modes with a grid, when something made did not fit: what it carries
+ * that does nothing for it.  Kept are its best weapon and the guns' rounds,
+ * medicine, food and drink for a day, tools, bags, wood, and what the step
+ * speaks of.
+ *
+ * Returns: (nullable): what goes next
+ */
+static const CraftItemDef *
+least_worth(
+	CraftBrain *b
+){
+	static const gchar *const keeps[] = {
+		"canister", "gasoline_canister", "jerry_can", "crowbar", "wrench", "lockpick", "keycard", "torch", "flashlight", "lantern", "stick", "car_battery",
+		"steel_ingot", "iron_ingot", "copper_wire", "ear_muffs", NULL
+	};
+	CraftClient *c = b->control->client;
+	guint drinks = 0;
+	guint meals = 0;
+	guint i;
+
+	/* (the keys in front first hold what one fights with: from the toolbar on) */
+	for (i = 4; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+		g_autofree gchar *label = (def != NULL) ? craft_recipe_humanize(def->name) : NULL;
+		g_autofree gchar *low = (label != NULL) ? g_ascii_strdown(label, -1) : NULL;
+
+		if (def == NULL || g_strcmp0(def->name, b->target) == 0 || g_strcmp0(def->name, b->getting) == 0 || g_strcmp0(def->name, b->lacks) == 0 ||
+		    g_strv_contains(keeps, def->name) || is_medicine(def) || def->tool == CRAFT_TOOL_PICKAXE || def->tool == CRAFT_TOOL_AXE ||
+		    g_str_has_suffix(def->name, "_log") || g_str_has_suffix(def->name, "_planks") || strstr(def->name, "pack") != NULL || strstr(def->name, "rig") != NULL ||
+		    g_str_has_prefix(def->name, "round_") || g_str_has_prefix(def->name, "shell_") || (b->read != NULL && strstr(b->read, low) != NULL))
+			continue;
+		if (is_drink(def) && (drinks += c->inv[i].count) <= 3)
+			continue;
+		if (is_meal(def) && (meals += c->inv[i].count) <= 3)
+			continue;
+		return def;
+	}
+	return NULL;
+}
+
 /* @def, unless that is what it was sent for last and has no whole stack of: the
  * gravel for its frac sand went out as fast as it was dug, 0.117 */
 static const CraftItemDef *
@@ -1469,6 +1518,15 @@ not_wanted(
 	CraftBrain         *b,
 	const CraftItemDef *def
 ){
+	/* (nor the fuel the step speaks of: an engine takes a canister of lubricant,
+	 * and that was heavy to nobody, 0.121) */
+	if (def != NULL && b->read != NULL && g_str_has_suffix(def->name, "_canister"))
+	{
+		g_autofree gchar *what = g_strndup(def->name, strlen(def->name) - strlen("_canister"));
+
+		if (strstr(b->read, g_strdelimit(what, "_", ' ')) != NULL)
+			return NULL;
+	}
 	return (def != NULL && g_strcmp0(def->name, b->getting) == 0 && craft_control_count(b->control, def->name) <= 64) ? NULL : def;
 }
 
@@ -3481,6 +3539,14 @@ think(
 			g_ptr_array_unref(said);
 			return;
 		}
+	}
+	/* as does "Build something to drive": its text speaks of parts, and a
+	 * player with a motorcycle in the bag made circuit boards (0.121) */
+	if (g_str_has_suffix(title, " to drive") || g_str_has_prefix(title, "Drive "))
+	{
+		understood(b, text, CRAFT_BRAIN_STEP_DRIVE, NULL, "its title");
+		g_ptr_array_unref(said);
+		return;
 	}
 	/* and what the step before was about ("place it") */
 	if (b->target != NULL && !(g_strcmp0(b->wrong_for, written) == 0 && g_hash_table_contains(b->wrong, b->target)) && said->len < MOST_NAMES && !g_ptr_array_find_with_equal_func(said, b->target, g_str_equal, NULL))
@@ -7158,6 +7224,144 @@ nearest_engine(
 	r->car = car;
 }
 
+/* a vehicle of one's own that stands about: the nearest with one of these names */
+static guint
+nearest_vehicle(
+	CraftClient         *c,
+	const gchar * const *names,
+	gdouble              within
+){
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]);
+
+		if (e->vehicle == NULL || d >= within || !g_strv_contains(names, e->vehicle))
+			continue;
+		best = e->id;
+		within = d;
+	}
+	return best;
+}
+
+/*
+ * drives_out:
+ *
+ * One act towards riding something of one's own (0.121): it builds a
+ * motorcycle, the cheapest, sets it down where there is open ground, fills it
+ * and gets on.  It had driven trains only, and looked for gasoline for a
+ * vehicle it did not have.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+drives_out(
+	CraftBrain         *b,
+	CraftBrainRule      rule,
+	const CraftItemDef *fuel
+){
+	static const gchar *const own[] = { "motorcycle", "atv", "truck", NULL };
+	CraftClient *c = b->control->client;
+	g_autofree gchar *who = NULL;
+	guint id = nearest_vehicle(c, own, 64.0);
+	JsonObject *o;
+	guint i;
+
+	/* in it, and the tank is empty: out, and remember that */
+	if (c->vehicle != 0)
+	{
+		b->empty = c->vehicle;
+		b->mounts = 0;
+		act(b, rule, NULL, "key", with_string("key", "sneak"));
+		return TRUE;
+	}
+	if (id != 0)
+	{
+		who = g_strdup_printf("%u", id);
+		if (id == b->empty)
+		{
+			/* (what it holds goes into the tank) */
+			if (fuel == NULL)
+				return obtain(b, rule, "gasoline_canister", 1);
+			b->empty = 0;
+			o = with_string("entity", who);
+			json_object_set_string_member(o, "with", fuel->name);
+			act(b, rule, "step", "use", o);
+			return TRUE;
+		}
+		/* (one sees what is in the tank from the seat.  Four tries, and then it
+		 * is left: something is in the way there) */
+		if (b->mounts < 4)
+		{
+			b->mounts++;
+			o = with_string("entity", who);
+			if (weapon(c) != NULL)
+				json_object_set_string_member(o, "with", weapon(c)->name);
+			act(b, rule, "step", "use", o);
+			return TRUE;
+		}
+		if (!resting(b, "mounting"))
+		{
+			rest(b, "mounting", RESTS);
+			b->mounts = 0;
+		}
+		return FALSE;
+	}
+	for (i = 0; own[i] != NULL; i++)
+	{
+		guint k;
+
+		if (craft_control_count(b->control, own[i]) == 0)
+			continue;
+		/* on the ground before it, the way that is open longest */
+		if (craft_brain_deep_down(c) || under_ground(c))
+		{
+			climb(b, rule, "surface");
+			return TRUE;
+		}
+		if (!b->looked_out)
+		{
+			gdouble best = -1.0;
+			gdouble yaw = 0.0;
+
+			for (k = 0; k < 16; k++)
+			{
+				gdouble free_ = craft_control_open_road(c, c->pos, k * 22.5, 30.0);
+
+				if (free_ > best)
+				{
+					best = free_;
+					yaw = k * 22.5;
+				}
+			}
+			/* (among trees there is no riding: a little further) */
+			if (best < 10.0)
+				return FALSE;
+			b->looked_out = TRUE;
+			o = json_object_new();
+			json_object_set_double_member(o, "yaw", yaw);
+			json_object_set_double_member(o, "pitch", -42.0);
+			act(b, rule, NULL, "look", o);
+			return TRUE;
+		}
+		b->looked_out = FALSE;
+		if (c->inv[c->selected].item != craft_item_registry_lookup(c->items, own[i]))
+		{
+			b->looked_out = TRUE;
+			act(b, rule, "step", "hold", with_string("item", own[i]));
+			return TRUE;
+		}
+		act(b, rule, "step", "key", with_string("key", "use"));
+		return TRUE;
+	}
+	return obtain(b, rule, "motorcycle", 1);
+}
+
 /* the creature of @kinds that is nearest to a place */
 static guint
 nearest_to(
@@ -8111,6 +8315,20 @@ follow(
 			return;
 		break;
 	case CRAFT_BRAIN_STEP_SEARCH:
+		/* (what is aboard first: the coat in the cabinet.  It went out into the
+		 * snow without, and froze, 0.121) */
+		if (!b->aboard && c->grid_on)
+		{
+			guint rv = 0;
+
+			if (craft_client_rv_find(c, "camper_cabinet", 16.0, &rv, cell))
+			{
+				b->aboard = TRUE;
+				b->looting = TRUE;
+				act(b, rule, NULL, "use", with_string("block", "camper_cabinet"));
+				return;
+			}
+		}
 		if (box_near(b, cell))
 		{
 			loot(b, rule, cell);
@@ -8184,12 +8402,17 @@ follow(
 		{
 			o = json_object_new();
 			json_object_set_double_member(o, "blocks", 350.0);
-			json_object_set_double_member(o, "speed", 16.0);
+			/* (off the road a motorcycle throws its rider at full speed) */
+			json_object_set_double_member(o, "speed", (c->train != 0) ? 16.0 : 8.0);
+			b->mounts = 0;
 			act(b, rule, "step", "drive", o);
 			return;
 		}
 		craft_client_trains_foreach(c, nearest_engine, &ride);
-		if (ride.train != 0 && c->train == 0)
+		/* (into one with an empty tank only with something for it) */
+		if (ride.train != 0 && ride.train == b->dry && fuel != NULL)
+			b->dry = 0;
+		if (ride.train != 0 && c->train == 0 && ride.train != b->dry)
 		{
 			o = json_object_new();
 			json_object_set_int_member(o, "train", ride.train);
@@ -8205,6 +8428,9 @@ follow(
 			act(b, rule, "step", "use", o);
 			return;
 		}
+		/* (0.121) no train about: something of its own */
+		if (ride.train == 0 && !c->grid_on && drives_out(b, rule, fuel))
+			return;
 		if (fuel == NULL && obtain(b, rule, "gasoline_canister", 1))
 			return;
 		break;
@@ -8664,10 +8890,14 @@ craft_brain_frame(
 			}
 	}
 	s.loot = !s.window && box_near(b, cell);
-	/* the drive is over: out of the cab, or walking would work the throttle */
-	if ((c->train != 0 || c->vehicle != 0) && b->step != CRAFT_BRAIN_STEP_DRIVE && !s.dead && !s.window && !resting(b, "out"))
+	/* the drive is over, or the tank is empty: out of the cab, or walking would
+	 * work the throttle */
+	if ((c->train != 0 || c->vehicle != 0) &&
+	    (b->step != CRAFT_BRAIN_STEP_DRIVE || (c->train != 0 && c->train_driving && c->train_dash[3] <= 0.02 && fabs(c->train_dash[0]) < 0.6)) && !s.dead && !s.window && !resting(b, "out"))
 	{
 		rest(b, "out", 3 * G_USEC_PER_SEC);
+		if (b->step == CRAFT_BRAIN_STEP_DRIVE)
+			b->dry = c->train;
 		act(b, CRAFT_BRAIN_RULE_STEP, NULL, "key", with_string("key", "sneak"));
 		return;
 	}
@@ -8709,6 +8939,10 @@ craft_brain_frame(
 				out = not_wanted(b, oddment(c, b->target, b->read));
 			if (out == NULL && !c->grid_on)
 				out = not_wanted(b, leftover(c, b->target, b->read));
+			/* (in a rig and two pockets everything is in the way of something: it
+			 * could not make four planks for all its seeds and a gold watch, 0.121) */
+			if (out == NULL && c->grid_on && b->no_room > 0)
+				out = not_wanted(b, least_worth(b));
 			/* (everything is good for something, and nothing can be made any more:
 			 * out with what is good for the least, 0.117) */
 			if (out == NULL && !c->grid_on && b->crammed >= 1)

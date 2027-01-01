@@ -103,6 +103,7 @@ struct _CraftJob
 	gboolean        sinks;     /* the block under its feet is going (0.103), */
 	gint            sink[3];   /* that block */
 	guint           lowered;   /* blocks it dug away under its own feet, to get down from a height (0.103) */
+	gdouble         was[2];    /* a drive: where it last had got two blocks further (0.121) */
 	gdouble         stands;    /* a fight: seconds spent waiting for one that no way leads to */
 	gdouble         breaks_at; /* a fight: with this much health or less it is left (0.106) */
 	CraftWalk       walk;
@@ -190,6 +191,10 @@ gboolean    craft_control_may_sink     (CraftClient   *c,
 gboolean    craft_brain_shut_in        (CraftClient   *c);
 gboolean    craft_control_keeps        (CraftClient   *c,
                                         guint16        id);
+gdouble     craft_control_open_road    (CraftClient   *c,
+                                        const gdouble *from,
+                                        gdouble        yaw,
+                                        gdouble        most);
 gboolean    craft_control_dry_way      (CraftClient   *c,
                                         const gint    *to);
 guint       craft_control_best_stair   (CraftClient   *c);

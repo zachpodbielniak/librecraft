@@ -143,7 +143,9 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_VEHICLE_MOVE: client → server `(uddddd)`: the driver's
  *   vehicle got to x, y, z heading yaw; the largest impact its physics saw
  *   since the last one, blocks per second (protocol 11)
- * @CRAFT_PACKET_DISMOUNT: client → server `(u)`: get out (protocol 11)
+ * @CRAFT_PACKET_DISMOUNT: client → server `(u)`: get out (protocol 11); 1:
+ *   not out but through the train, from its cab into the nearest car with a
+ *   room, or from there into the cab (0.121)
  * @CRAFT_PACKET_MOUNT: server → client `(ubdddd)`: the vehicle the player
  *   rides (0: none), whether they drive it, and where the server keeps it
  *   (x, y, z, yaw): sent on getting in and out, and when a move is refused

@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.120.0
+#+version: 0.121.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -82,6 +82,8 @@ Mouse and keyboard.
 
 - =client.controls.mouse_sensitivity= (number, 0.05 to 5, default =1.0=) :: Mouse look speed multiplier.
 - =client.controls.invert_y= (boolean, default =false=) :: Moving the mouse up looks down.
+- =client.controls.train_view= (choice: outside|inside, default =outside=) :: Driving a train you see it from outside, behind and above the cab, or from the seat (0.121). The drive_view key changes it.
+- =client.controls.vehicle_view= (choice: outside|inside, default =inside=) :: The same for cars, trucks, boats and aircraft (0.121).
 
 *** =client.controls.keys=
 
@@ -114,6 +116,8 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.horn= (string, default =H=) :: Driving a train: sound the horn (or whistle) while held (0.48).
 - =client.controls.keys.photo= (string, default =P=) :: Photo mode: a camera that flies free of you, and pictures without the HUD (0.88).
 - =client.controls.keys.swap_hands= (string, default =F=) :: Swap what is in your hand with your off hand (0.95).
+- =client.controls.keys.drive_view= (string, default =F5=) :: Driving: see the train or vehicle from outside, or from the seat (0.121).
+- =client.controls.keys.go_inside= (string, default =G=) :: From a train's cab into the nearest car with a room, also while it runs, and from that car back into the cab (0.121).
 
 *** =client.controls.pad=
 
@@ -152,6 +156,8 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
 - =client.controls.pad.photo= (string, default =back-left-lower=) :: Photo mode (0.88); on a pad without back buttons it is in the pause menu.
 - =client.controls.pad.swap_hands= (string, default =back-right-lower=) :: Swap what is in your hand with your off hand (0.95); on a pad without back buttons bind it, or type /swap.
+- =client.controls.pad.drive_view= (string, default =dpad-right=) :: Driving: see the train or vehicle from outside, or from the seat (0.121). In a cab the button does not open the recipe book.
+- =client.controls.pad.go_inside= (string, default =stick-right-click=) :: From a train's cab into the nearest car with a room, and back (0.121).
 
 ** =client.recipes=
 

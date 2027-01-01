@@ -191,6 +191,14 @@ client:
     # true or false. Default: false.
     invert_y: false
 
+    # Driving a train you see it from outside, behind and above the cab, or from the seat (0.121). The drive_view key changes it.
+    # One of: outside|inside. Default: outside.
+    train_view: outside
+
+    # The same for cars, trucks, boats and aircraft (0.121).
+    # One of: outside|inside. Default: inside.
+    vehicle_view: inside
+
     # Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE, LEFT_SHIFT, RIGHT_SHIFT, LEFT_CONTROL, RIGHT_CONTROL, LEFT_ALT, RIGHT_ALT, UP, DOWN, LEFT, RIGHT, SLASH, GRAVE, MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE.
     keys:
 
@@ -301,6 +309,14 @@ client:
       # Swap what is in your hand with your off hand (0.95).
       # Default: "F".
       swap_hands: "F"
+
+      # Driving: see the train or vehicle from outside, or from the seat (0.121).
+      # Default: "F5".
+      drive_view: "F5"
+
+      # From a train's cab into the nearest car with a room, also while it runs, and from that car back into the cab (0.121).
+      # Default: "G".
+      go_inside: "G"
 
     # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
     pad:
@@ -436,6 +452,14 @@ client:
       # Swap what is in your hand with your off hand (0.95); on a pad without back buttons bind it, or type /swap.
       # Default: "back-right-lower".
       swap_hands: "back-right-lower"
+
+      # Driving: see the train or vehicle from outside, or from the seat (0.121). In a cab the button does not open the recipe book.
+      # Default: "dpad-right".
+      drive_view: "dpad-right"
+
+      # From a train's cab into the nearest car with a room, and back (0.121).
+      # Default: "stick-right-click".
+      go_inside: "stick-right-click"
 
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:

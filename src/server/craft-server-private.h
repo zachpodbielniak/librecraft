@@ -296,6 +296,12 @@ struct _CraftSession
 	guint64           fell_until;   /* and until when they are told the way there (world time), 0: nowhere */
 	gboolean          bed_only;     /* (0.76) their next bed on a train is given without bringing them there */
 	gint              spawn_cell[3];
+	guint64           aboard;       /* (0.121) the car of a train they left the game in, 0: none */
+	gdouble           aboard_at[3]; /* and where in it, in the car's own cells */
+	guint             put_ticks;    /* (0.121) they were put off a train or into a car so short a time ago: where their client still says they are does not count */
+	guint64           put_room;     /* the car's room they were put in, 0: beside the train */
+	gdouble           put_at[3];    /* and where in it */
+	guint             aboard_wait;  /* ticks it has been looked for since they came back */
 	/* contracts (0.64, craft-quests.c): the ones taken, and the last trader's offers */
 	GPtrArray        *contracts;        /* (element-type CraftContract) (owned) (nullable) */
 	GPtrArray        *contract_offers;  /* (element-type CraftContract) (owned) (nullable) */
@@ -631,6 +637,25 @@ gboolean       craft_car_room_bed            (CraftServer       *self,
                                               CraftSession      *s,
                                               gdouble           *out);
 void           craft_car_rooms_global_tick   (CraftServer       *self);
+/* (0.121) where in a train somebody is, for when they come back; and getting out of the cab at the end */
+void           craft_car_room_note           (CraftServer       *self,
+                                              CraftSession      *s);
+gboolean       craft_car_room_move_counts    (CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              const gdouble     *to);
+void           craft_car_room_hold           (CraftTickRegion   *region,
+                                              CraftSession      *s);
+void           craft_car_room_put            (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftVehicle      *v,
+                                              const gdouble     *at);
+gboolean       craft_railway_nearest_room    (CraftServer       *self,
+                                              CraftSession      *s,
+                                              guint64           *uid,
+                                              gdouble           *at);
+gboolean       craft_car_room_inside_end     (CraftVehicle      *v,
+                                              const gdouble     *from,
+                                              gdouble           *out);
 /* craft-train-leads.c (0.76) */
 void         craft_train_leads_ask        (CraftServer     *self,
                                            CraftSession    *s,
@@ -2363,6 +2388,10 @@ gboolean     craft_railway_handle            (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
                                               CraftPacket       *packet);
+void         craft_railway_halt              (CraftServer       *self);
+void         craft_railway_through           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s);
 gboolean     craft_railway_dismount          (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

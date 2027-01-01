@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-23T12:20:00-0500
-#+updated: 2026-12-23T12:20:00-0500
-#+version: 0.71.0
+#+updated: 2027-01-01T03:00:00-0500
+#+version: 0.121.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The guide
 
@@ -105,6 +105,8 @@ chapters:
 A step may also say =near: [lava_pool]= (an open one in volcanic country, looked for up to two thousand blocks away), =near: [oil_seep]= (0.99, the same for a seep on dry land: the step /Find bitumen/ has it, for a seep is a single black block; it leads to none higher than 64 blocks over the sea, and on after a minute and a half there, in case somebody dug it up already) or =near: [gas_station, garage]=, beside its goal (0.97): the marker then leads to the nearest building of one of these kinds, the names of =data/worldgen/city2.yaml='s blueprints, up to some four hundred blocks away. It is looked for a little further out every second. Who has been there for a bit over a minute with the step still open is led on to the next one. It does not go with =reach= or =meet=, which have a marker of their own.
 
 =back: { refinery: gasoline_canister, count: 2 }= (0.115) leads to a machine of the player's own instead: the one of that kind they set down or used last, until they have carried so many of what is fetched there (1 without =count=). A step with a =research= goal needs no =back= for the desk: the marker leads there by itself as soon as all samples are carried. =back= does not go with =near=, =reach= or =meet=. Nothing is shown while the player has no such machine.
+
+=calm: "..."= (0.121) is the text instead of =text:= in a world whose train no horde follows (=/pursuit off=).
 
 - A name with =#= in front is a tag of =data/tags.yaml= (=#logs=, =#planks=).
 - ={inventory}=, ={use}=, ={attack}=, ={recipe_book}= and the other names of =client.controls.keys= become the player's key or button.

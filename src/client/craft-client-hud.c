@@ -2065,9 +2065,12 @@ craft_client_draw_hud(
 	draw_fluid_view(self);
 	draw_name_tags(self, scale);
 	draw_resident_tag(self, scale);
-	/* crosshair */
-	DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });
-	DrawRectangle(cx - scale / 2, cy - 7 * scale, MAX(1, scale), 14 * scale, (Color){ 255, 255, 255, 220 });
+	/* crosshair (nothing is aimed at from behind a train) */
+	if (!craft_client_chase_active(self))
+	{
+		DrawRectangle(cx - 7 * scale, cy - scale / 2, 14 * scale, MAX(1, scale), (Color){ 255, 255, 255, 220 });
+		DrawRectangle(cx - scale / 2, cy - 7 * scale, MAX(1, scale), 14 * scale, (Color){ 255, 255, 255, 220 });
+	}
 	/* (0.97) while one digs at what this tool gets nothing out of: said before it is gone */
 	if (self->digging && self->has_target && self->mode == CRAFT_GAME_MODE_SURVIVAL && !self->inventory_open &&
 	    !craft_material_table_harvests(self->materials, self->target.id, craft_client_held(self)))

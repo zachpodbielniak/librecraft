@@ -46,6 +46,7 @@ step_free(
 	g_free(s->chapter_title);
 	g_free(s->title);
 	g_free(s->text);
+	g_free(s->calm);
 	g_strfreev(s->names);
 	g_strfreev(s->near);
 	g_free(s->back);
@@ -282,6 +283,7 @@ read_chapter(
 		s->aside = yaml_mapping_has_member(m, "aside") && yaml_mapping_get_boolean_member(m, "aside");
 		s->title = g_strdup(text_of(sm, "title"));
 		s->text = g_strdup(text_of(sm, "text"));
+		s->calm = g_strdup(text_of(sm, "calm"));
 		if (!craft_guide_name_is_valid(s->id) || s->title == NULL || s->text == NULL)
 			return bad(error, guide, s->id != NULL ? s->id : id, "a step needs an id, a title and a text");
 		for (k = 0; k + 1 < out->len; k++)

@@ -657,7 +657,7 @@ craft_client_hands_draw(
 	CraftClientHands *h = hands_of(self);
 	const CraftItemDef *off;
 
-	if (self->dead || self->photo != NULL || self->mode == CRAFT_GAME_MODE_SPECTATOR || self->zoom > 1.01 || self->driving ||
+	if (self->dead || self->photo != NULL || craft_client_chase_active(self) || self->mode == CRAFT_GAME_MODE_SPECTATOR || self->zoom > 1.01 || self->driving ||
 	    self->train_driving || craft_client_cutscene_playing(self) ||
 	    !craft_config_get_boolean(self->config, "client.graphics.show_hands"))
 		return;

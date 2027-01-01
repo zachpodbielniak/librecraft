@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay controls
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T17:00:00-0500
-#+updated: 2026-12-23T11:50:00-0500
-#+version: 0.70.0
+#+updated: 2027-01-01T03:00:00-0500
+#+version: 0.121.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Gamepads
 
@@ -32,8 +32,8 @@ Every family libregnum recognises: Xbox 360, Xbox One, Xbox Series (and Elite 2)
 | left trigger | use, place, aim | LT | L2 |
 | bumpers | hotbar back and forward | LB, RB | L1, R1 |
 | left stick click | sprint; the horn (a train) | LS | L3 |
-| right stick click | look through a scope | RS | R3 |
-| d-pad up, down, left, right | chat, drop, the tech tree, the recipe book | | |
+| right stick click | look through a scope; from a train's cab into the car behind, and back (0.121) | RS | R3 |
+| d-pad up, down, left, right | chat, drop, the tech tree, the recipe book (driving, right is the view from outside or from the seat, 0.121) | | |
 | view | the recipe tracker | View | Create |
 | menu | pause | Menu | Options |
 | upper left grip | pick block (creative) | L4 on Valve's pads | |

@@ -1503,6 +1503,7 @@ save_world(
 	 * nobody is written down in mid-air in a lander (0.79) */
 	if (wait)
 	{
+		craft_railway_halt(self);
 		g_hash_table_iter_init(&iter, self->sessions);
 		while (g_hash_table_iter_next(&iter, NULL, &value))
 		{
@@ -1579,7 +1580,10 @@ save_world(
 	g_mutex_unlock(&self->level_lock);
 	g_hash_table_iter_init(&iter, self->sessions);
 	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		craft_car_room_note(self, value);
 		craft_session_save(value, self->world_dir, self->items);
+	}
 	g_debug("saved %u chunks", saved);
 }
 
@@ -2674,6 +2678,8 @@ drop_players(
 
 		g_hash_table_steal(self->sessions, GUINT_TO_POINTER(s->id));
 		/* what was in the crafting grid or on the cursor goes back first */
+		/* (0.121) which car of a train they were in, while they are */
+		craft_car_room_note(self, s);
 		if (s->region != NULL)
 		{
 			craft_player_return_grid(self, s->region, s);
@@ -2735,6 +2741,8 @@ teleport(
 	s->pos[0] = x;
 	s->pos[1] = y;
 	s->pos[2] = z;
+	s->put_ticks = 0;
+	s->put_room = 0;
 	s->moved = TRUE;
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", x, y, z, s->yaw, s->pitch));
 }

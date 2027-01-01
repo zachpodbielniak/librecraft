@@ -409,6 +409,8 @@ craft_client_vehicles_update(
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0));
 		self->vdismount_sent = TRUE;
 	}
+	/* from outside or from the seat (0.121) */
+	craft_client_chase_frame(self, dt, !self->chat_open && !self->inventory_open && !self->paused);
 	if (self->driving)
 	{
 		CraftVehicleInput in;
@@ -721,6 +723,9 @@ craft_client_vehicles_hud(
 		/* towing (0.33): what is on the hitch */
 		CraftClientEntity *t = trailer_of(self, self->vehicle);
 		const CraftVehicleSpec *ts = (t != NULL) ? craft_client_vehicle_spec(self, t) : NULL;
+		g_autofree gchar *key = craft_config_get_string(self->config, "client.controls.keys.drive_view");
+		const gchar *glyph = craft_pad_connected(self->pad) ? craft_pad_glyph(self->pad, CRAFT_KEY_DRIVE_VIEW) : NULL;
+		const gchar *view = (glyph != NULL) ? glyph : key;
 		g_autofree gchar *towing = (ts != NULL) ? g_strdup_printf("   towing a %s", ts->label) : g_strdup("");
 
 		if (self->vspec->mode == CRAFT_VEHICLE_LANDER)
@@ -738,10 +743,10 @@ craft_client_vehicles_hud(
 			                       self->vstate.speed, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0, self->vstate.fuel <= 0.0 ? " EMPTY" : "");
 		}
 		if (self->vspec->tank == 0)
-			return g_strdup_printf("%s   %.0f km/h   health %.0f %%%s   sneak: get out", self->vspec->label,
-			                       fabs(self->vstate.speed) * 3.6, health, towing);
-		return g_strdup_printf("%s   %.0f km/h   fuel %.0f %%%s   health %.0f %%%s   sneak: get out", self->vspec->label,
+			return g_strdup_printf("%s   %.0f km/h   health %.0f %%%s   %s: view   sneak: get out", self->vspec->label,
+			                       fabs(self->vstate.speed) * 3.6, health, towing, view);
+		return g_strdup_printf("%s   %.0f km/h   fuel %.0f %%%s   health %.0f %%%s   %s: view   sneak: get out", self->vspec->label,
 		                       fabs(self->vstate.speed) * 3.6, self->vstate.fuel / MAX(self->vtank, 1.0) * 100.0,
-		                       (self->vstate.fuel <= 0.0) ? " (EMPTY)" : "", health, towing);
+		                       (self->vstate.fuel <= 0.0) ? " (EMPTY)" : "", health, towing, view);
 	}
 }

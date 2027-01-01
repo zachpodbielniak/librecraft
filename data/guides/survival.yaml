@@ -237,6 +237,7 @@ chapters:
       - id: vehicle
         title: Build something to drive
         text: "An engine takes steel, iron and a canister of lubricant, which every refinery makes; tires take rubber. A motorcycle is cheapest, a truck carries most. All take a circuit board too. Set it down, fill it, drive."
+        back: { refinery: lubricant_canister }
         goal: { drive: [motorcycle, atv, truck], count: 100 }
       - id: camper
         title: Research campers

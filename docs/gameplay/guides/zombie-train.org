@@ -17,7 +17,7 @@ The facts and figures are in [[file:../zombie-train.org][Zombie train]].
 2. Go out by the door and search the station.  Take food, water, tape, tools and every canister.
 3. Watch the bar at the top.  On /normal/ you have ten minutes at each stop, less if you shoot.
 4. Put fuel in the railcar: hold a canister and use the railcar.
-5. Climb into the cab, open the throttle and go *east*.
+5. Climb into the cab, open the throttle and go *east*.  You see the train from outside: turn the view with the mouse, F5 is the view from the seat.  *G* takes you into the living car while it runs, and back.
 
 * The first car
 1. The first stop east has an old siding, a thousand blocks on.  Stop short of its points.

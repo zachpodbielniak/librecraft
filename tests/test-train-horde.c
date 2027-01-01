@@ -453,6 +453,142 @@ test_chosen(
 	}
 }
 
+/* the car whose room somebody stands in, as the server has it; NULL: none */
+static gboolean
+in_room(
+	World       *w,
+	const gchar *who
+){
+	const CraftSession *s = session(w, who);
+	gboolean in;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	in = s != NULL && s->region != NULL && craft_mobile_grid_aboard(s->region, s->pos) != NULL;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	return in;
+}
+
+static void
+set_rolling(
+	World   *w,
+	gdouble  speed
+){
+	TrainCar *car = NULL;
+	guint index = 0;
+	Train *t;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = train_of(w, "gasoline_railcar", &car, &index);
+	g_assert_nonnull(t);
+	t->speed = speed;
+	t->moving = 1;
+	t->reverser = 1;
+	t->throttle = (speed > 0.0) ? 1.0 : 0.0;
+	t->brake = 0.0;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+}
+
+/* 1c. (0.121) from the cab into the car behind and back, while it runs: what
+ * the client still says from its seat does not put one before the engine */
+static void
+test_through(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gdouble seat[3];
+	guint i;
+
+	(void)data;
+	aboard(w);
+	say(b, "/pursuit off");
+	say(b, "/weather clear 100000");
+	use_car(w, "gasoline_railcar", 0);
+	WAIT_FOR(b, 10, b->train_ride != 0 && b->train_driving);
+	set_rolling(w, 14.0);
+	bot_pump(b, 400);
+	memcpy(seat, session(w, "Hero")->pos, sizeof(seat));
+	/* in, and a word from the seat right behind it */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1u));
+	for (i = 0; i < 4; i++)
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", seat[0], seat[1], seat[2], 0.0, 0.0, TRUE));
+	WAIT_FOR(b, 10, b->train_ride == 0);
+	bot_pump(b, 600);
+	g_assert_true(in_room(w, "Hero"));
+	g_assert_false(b->dead);
+	g_assert_cmpfloat(session(w, "Hero")->health, >, 19.0);
+	/* and back to the controls */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1u));
+	WAIT_FOR(b, 10, b->train_ride != 0 && b->train_driving);
+
+	/* out beside it while it rolls: hurt by nothing but what one does oneself */
+	set_rolling(w, 8.0);
+	bot_pump(b, 200);
+	memcpy(seat, session(w, "Hero")->pos, sizeof(seat));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", seat[0], seat[1], seat[2], 0.0, 0.0, TRUE));
+	WAIT_FOR(b, 10, b->train_ride == 0);
+	bot_pump(b, 300);
+	g_assert_false(bot_chat_contains(b, "died: a train"));
+	g_assert_cmpfloat(session(w, "Hero")->health, >, 19.0);
+	/* on one's own feet there is nothing to go through */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1u));
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->train_ride, ==, 0);
+	set_rolling(w, 0.0);
+}
+
+/* 1d. (0.121) who leaves the game at the controls of a running train comes back
+ * aboard it, not before it: with others there, and when the world was shut */
+static void
+test_comes_back(
+	World         *w,
+	gconstpointer  data
+){
+	TrainCar *car = NULL;
+	guint index = 0;
+	Bot *mate;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	use_car(w, "gasoline_railcar", 0);
+	WAIT_FOR(w->bot, 10, w->bot->train_ride != 0 && w->bot->train_driving);
+	mate = bot_join(w->server, "Mate");
+	WAIT_FOR(mate, 20, mate->id != 0);
+	set_rolling(w, 12.0);
+	bot_pump(w->bot, 300);
+	bot_free(w->bot);
+	bot_pump(mate, 1500);
+	/* nobody drives it: it is braked */
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_cmpfloat(train_of(w, "gasoline_railcar", &car, &index)->throttle, ==, 0.0);
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	w->bot = bot_join(w->server, "Hero");
+	WAIT_FOR(w->bot, 20, w->bot->id != 0);
+	WAIT_FOR(w->bot, 20, in_room(w, "Hero") || w->bot->train_ride != 0);
+	bot_pump(w->bot, 1000);
+	g_assert_false(w->bot->dead);
+	g_assert_cmpfloat(session(w, "Hero")->health, >, 19.0);
+	bot_free(mate);
+
+	/* the world shut and opened again */
+	if (w->bot->train_ride == 0)
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1u));
+	WAIT_FOR(w->bot, 10, w->bot->train_ride != 0 && w->bot->train_driving);
+	set_rolling(w, 12.0);
+	bot_pump(w->bot, 300);
+	stop(w);
+	start(w);
+	WAIT_FOR(w->bot, 20, in_room(w, "Hero") || w->bot->train_ride != 0);
+	bot_pump(w->bot, 1500);
+	g_assert_false(w->bot->dead);
+	g_assert_cmpfloat(session(w, "Hero")->health, >, 19.0);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_cmpfloat(train_of(w, "gasoline_railcar", &car, &index)->speed, <, 0.5);
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+}
+
 /* 2. nobody there: it waits; running, it falls behind */
 static void
 test_waits(
@@ -1194,6 +1330,8 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/train-horde/seat-kept", World, NULL, setup, test_seat_kept, teardown);
 	g_test_add("/train-horde/pace", World, NULL, setup, test_pace, teardown);
+	g_test_add("/train-horde/through", World, NULL, setup, test_through, teardown);
+	g_test_add("/train-horde/comes-back", World, NULL, setup, test_comes_back, teardown);
 	g_test_add("/train-horde/chosen", World, NULL, setup, test_chosen, teardown);
 	g_test_add("/train-horde/waits", World, NULL, setup, test_waits, teardown);
 	g_test_add("/train-horde/arrives", World, NULL, setup, test_arrives, teardown);

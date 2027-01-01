@@ -212,6 +212,8 @@ share(
 		}
 }
 
+static void bring_back(CraftServer *self);
+
 /**
  * craft_car_rooms_global_tick: (skip)
  * @self: the server
@@ -302,6 +304,7 @@ craft_car_rooms_global_tick(
 		craft_entity_remove(CRAFT_ENTITY(value));
 		g_hash_table_iter_remove(&iter);
 	}
+	bring_back(self);
 	g_rec_mutex_unlock(&rail->lock);
 }
 
@@ -357,6 +360,236 @@ craft_car_room_seats(
 		return TRUE;
 	craft_rail_tell(s, "That car is locked.");
 	return FALSE;
+}
+
+/* puts a room's grid where its car is now: nobody does until it is asked for */
+static void
+pose_now(
+	CraftVehicle *v
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	CraftVehicleState st;
+
+	craft_vehicle_get_state(v, &st);
+	lrg_voxel_grid_set_pose(c->grid, st.pos[0], st.pos[1] + craft_vehicle_get_spec(v)->grid_y, st.pos[2], st.yaw * G_PI / 180.0);
+}
+
+/**
+ * craft_car_room_inside_end: (skip)
+ * @v: the room of a car
+ * @from: (array fixed-size=3): where somebody comes from
+ * @out: (out) (array fixed-size=3): where they stand in it, in the world
+ *
+ * A place to stand in @v's room, at the end nearest to @from: the first free
+ * one of the aisle behind the door.  The room is its region's to read.
+ *
+ * Returns: whether there is room (0.121)
+ */
+gboolean
+craft_car_room_inside_end(
+	CraftVehicle  *v,
+	const gdouble *from,
+	gdouble       *out
+){
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	gdouble best = G_MAXDOUBLE;
+	guint size[3];
+	gint x;
+	gint y;
+	gint z;
+
+	pose_now(v);
+	lrg_voxel_grid_get_size(c->grid, &size[0], &size[1], &size[2]);
+	for (z = 1; z + 1 < (gint)size[2]; z++)
+		for (y = 1; y + 1 < (gint)size[1]; y++)
+			for (x = 1; x + 1 < (gint)size[0]; x++)
+			{
+				gdouble l[3] = { x + 0.5, y + 0.05, z + 0.5 };
+				gdouble p[3];
+				gdouble d;
+
+				if (lrg_voxel_grid_get_voxel(c->grid, x, y, z, NULL) != LRG_VOXEL_AIR ||
+				    lrg_voxel_grid_get_voxel(c->grid, x, y + 1, z, NULL) != LRG_VOXEL_AIR ||
+				    lrg_voxel_grid_get_voxel(c->grid, x, y - 1, z, NULL) == LRG_VOXEL_AIR)
+					continue;
+				lrg_voxel_grid_to_world(c->grid, l, p);
+				/* (on its floor: not on a cabinet or the roof) */
+				d = hypot(p[0] - from[0], p[2] - from[2]) + 6.0 * y + ABS(x - (gint)size[0] / 2) * 0.5;
+				if (d >= best)
+					continue;
+				best = d;
+				memcpy(out, p, sizeof(p));
+			}
+	return best < G_MAXDOUBLE;
+}
+
+/**
+ * craft_car_room_put: (skip)
+ * @self: the server
+ * @s: a player
+ * @v: the room of a car
+ * @at: (array fixed-size=3): a place in it, in the world
+ *
+ * Puts somebody into a car that may be running.  Until their client has heard
+ * of it they ride along at that place, whatever it says: its last word from
+ * the cab came after, put them back there, and the train ran over them (0.121).
+ */
+void
+craft_car_room_put(
+	CraftServer   *self,
+	CraftSession  *s,
+	CraftVehicle  *v,
+	const gdouble *at
+){
+	pose_now(v);
+	lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, at, s->put_at);
+	craft_server_teleport(s, at[0], at[1], at[2]);
+	s->fall_peak = at[1];
+	s->put_room = craft_vehicle_get_uid(v);
+	s->put_ticks = 2 * MAX(self->tick_rate, 1u);
+}
+
+/**
+ * craft_car_room_move_counts: (skip)
+ * @region: the player's region
+ * @s: a player
+ * @to: (array fixed-size=3): where their client says they are
+ *
+ * Returns: whether that is to be believed: not a word from before they were
+ *   put somewhere else (0.121)
+ */
+gboolean
+craft_car_room_move_counts(
+	CraftTickRegion *region,
+	CraftSession    *s,
+	const gdouble   *to
+){
+	if (s->put_ticks == 0)
+		return TRUE;
+	if (s->put_room != 0)
+	{
+		CraftVehicle *v = craft_mobile_grid_aboard(region, to);
+
+		if (v == NULL || craft_vehicle_get_uid(v) != s->put_room)
+			return FALSE;
+	}
+	else if (fabs(to[0] - s->pos[0]) + fabs(to[2] - s->pos[2]) > 1.2)
+		return FALSE;
+	s->put_ticks = 0;
+	s->put_room = 0;
+	return TRUE;
+}
+
+/**
+ * craft_car_room_hold: (skip)
+ * @region: the player's region
+ * @s: a player
+ *
+ * Every tick: who was put into a car and has not said so yet goes along with
+ * it (0.121).
+ */
+void
+craft_car_room_hold(
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v;
+
+	if (s->put_ticks == 0)
+		return;
+	s->put_ticks--;
+	v = (s->put_room != 0) ? craft_car_room_find(region, s->put_room) : NULL;
+	if (v != NULL)
+	{
+		pose_now(v);
+		lrg_voxel_grid_to_world(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->put_at, s->pos);
+		s->fall_peak = s->pos[1];
+	}
+	if (s->put_ticks == 0)
+		s->put_room = 0;
+}
+
+/**
+ * craft_car_room_note: (skip)
+ * @self: the server, its regions at rest
+ * @s: a player about to be saved
+ *
+ * Notes the car of a train they are in, and where in it: of a seat the
+ * nearest room of that train.  A place in the world is no good for that: by
+ * the time they are back the train is elsewhere, or coming along (0.121).
+ */
+void
+craft_car_room_note(
+	CraftServer  *self,
+	CraftSession *s
+){
+	CraftVehicle *v = NULL;
+	guint64 uid = 0;
+	gdouble at[3];
+
+	/* (they are on their way back into one: that stands) */
+	if (s->aboard != 0 && s->aboard_wait > 0)
+		return;
+	s->aboard = 0;
+	if (self->car_rooms == NULL || s->dead)
+		return;
+	if (s->train != 0)
+	{
+		if (craft_railway_nearest_room(self, s, &uid, at))
+			v = g_hash_table_lookup(self->car_rooms, &uid);
+	}
+	else if (s->vehicle == 0 && s->region != NULL)
+	{
+		v = craft_mobile_grid_aboard(s->region, s->pos);
+		uid = (v != NULL) ? craft_vehicle_get_uid(v) : 0;
+		/* (a camper stays where it is parked) */
+		if (uid == 0 || g_hash_table_lookup(self->car_rooms, &uid) != v)
+			v = NULL;
+		memcpy(at, s->pos, sizeof(at));
+	}
+	if (v == NULL)
+		return;
+	pose_now(v);
+	lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, at, s->aboard_at);
+	s->aboard = uid;
+}
+
+/* puts whoever left the game in a car back into it, as soon as the car is
+ * there; after ten seconds without it they stay where they are */
+static void
+bring_back(
+	CraftServer *self
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	g_hash_table_iter_init(&iter, self->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		CraftSession *s = value;
+		CraftVehicle *v;
+		gdouble at[3];
+
+		if (s->aboard == 0 || s->aboard_wait == 0)
+			continue;
+		if (s->dead || s->train != 0 || s->vehicle != 0 || ++s->aboard_wait > 10 * MAX(self->tick_rate, 1u))
+		{
+			s->aboard = 0;
+			s->aboard_wait = 0;
+			continue;
+		}
+		/* (a second for their own seat, if the train still stands where they left) */
+		if (s->aboard_wait < MAX(self->tick_rate, 1u))
+			continue;
+		v = g_hash_table_lookup(self->car_rooms, &s->aboard);
+		if (v == NULL || craft_entity_is_removed(CRAFT_ENTITY(v)) || ((CraftCamper *)craft_vehicle_get_camper(v))->past_n == 0)
+			continue;
+		pose_now(v);
+		lrg_voxel_grid_to_world(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->aboard_at, at);
+		craft_car_room_put(self, s, v, at);
+		s->aboard = 0;
+		s->aboard_wait = 0;
+	}
 }
 
 /**

@@ -114,6 +114,11 @@ test_shipped(void)
 			}
 			/* the panel is small: a step says it in three lines or four */
 			g_assert_cmpuint(strlen(s->text), <=, 230);
+			if (s->calm != NULL)
+			{
+				g_assert_cmpuint(strlen(s->calm), <=, 230);
+				g_assert_null(strstr(s->calm, "horde"));
+			}
 			g_assert_cmpuint(strlen(s->title), <=, 40);
 			for (p = strchr(s->text, '{'); p != NULL; p = strchr(p + 1, '{'))
 			{

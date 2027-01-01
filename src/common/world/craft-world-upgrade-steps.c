@@ -1528,6 +1528,19 @@ upgrade_58_to_59(
 	return TRUE;
 }
 
+/* 59 → 60 (0.121): a player may say in which car of a train they are */
+static gboolean
+upgrade_59_to_60(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1655,4 +1668,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_57_to_58, NULL, NULL);
 	craft_world_upgrader_add_step(self, 58, "where a player's own machines stand: more in players/ (nothing to convert)",
 	                              upgrade_58_to_59, NULL, NULL);
+	craft_world_upgrader_add_step(self, 59, "which car of a train a player is in: more in players/ (nothing to convert)",
+	                              upgrade_59_to_60, NULL, NULL);
 }

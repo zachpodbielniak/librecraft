@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay vehicles
 #+created: 2026-12-20T21:00:00-0500
-#+updated: 2026-12-31T23:45:00-0500
-#+version: 0.120.0
+#+updated: 2027-01-01T03:00:00-0500
+#+version: 0.121.0
 
 * Vehicles
 :PROPERTIES:
@@ -57,6 +57,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 | forward / back | throttle / brake, then reverse |
 | left / right | steer (only while moving; less on slippery ground) |
 | jump | brake hard |
+| F5 | see it from outside, or from the seat (0.121, [[file:trains.org::#outside][From outside]]) |
 | sneak | get out |
 
 - *Ground*: wheels grip asphalt best (and go a quarter faster on it: roads are worth building, see [[file:oil/index.org][asphalt]]); grass and dirt 0.8 of that; sand and gravel half (and slower); snow 0.35; ice 0.15. Water slows wheels to a crawl.

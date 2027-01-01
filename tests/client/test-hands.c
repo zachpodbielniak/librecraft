@@ -114,6 +114,47 @@ test_keys(void)
 	}
 }
 
+/* (0.121) driving: the two new keys are nobody else's, and on a controller only
+ * actions of somebody on foot share their buttons */
+static void
+test_driving_keys(void)
+{
+	static const CraftKey mine[] = { CRAFT_KEY_DRIVE_VIEW, CRAFT_KEY_GO_INSIDE };
+	static const CraftKey cab[] = { CRAFT_KEY_JUMP, CRAFT_KEY_SNEAK, CRAFT_KEY_TRAIN_REVERSE, CRAFT_KEY_HORN, CRAFT_KEY_CHAT, CRAFT_KEY_INVENTORY };
+	g_autoptr(CraftConfig) config = craft_config_new();
+	guint i;
+	guint k;
+
+	for (i = 0; i < G_N_ELEMENTS(mine); i++)
+	{
+		g_autofree gchar *key = craft_config_get_string(config, craft_client_key_option(mine[i]));
+		g_autofree gchar *button = craft_config_get_string(config, craft_pad_option(mine[i]));
+
+		g_assert_cmpint(craft_client_key_code(key), >, 0);
+		g_assert_cmpstr(button, !=, "");
+		for (k = 0; k < CRAFT_N_KEYS; k++)
+		{
+			g_autofree gchar *other = craft_config_get_string(config, craft_client_key_option((CraftKey)k));
+
+			if (k != (guint)mine[i])
+				g_assert_cmpstr(key, !=, other);
+		}
+		for (k = 0; k < G_N_ELEMENTS(cab); k++)
+		{
+			g_autofree gchar *its = craft_config_get_string(config, craft_pad_option(cab[k]));
+
+			g_assert_cmpstr(button, !=, its);
+		}
+	}
+	{
+		g_autofree gchar *train = craft_config_get_string(config, "client.controls.train_view");
+		g_autofree gchar *vehicle = craft_config_get_string(config, "client.controls.vehicle_view");
+
+		g_assert_cmpstr(train, ==, "outside");
+		g_assert_cmpstr(vehicle, ==, "inside");
+	}
+}
+
 /* whatever can be used or hit has a size to aim at: people, robots and then bodies were forgotten once (0.96) */
 static void
 test_aimed(void)
@@ -237,6 +278,7 @@ main(
 	char *argv[]
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/hands/driving-keys", test_driving_keys);
 	g_test_add_func("/hands/jump-height", test_jump_height);
 	g_test_add_func("/hands/place-in-trench", test_place_in_trench);
 	g_test_add_func("/client/hands/whose-turn", test_whose_turn);

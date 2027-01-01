@@ -1089,12 +1089,14 @@ craft_guide_send(
 	gboolean own = step != NULL && step == s->guide_shown && s->guide_own != NULL && (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH);
 	gboolean oil = step != NULL && step->goal == CRAFT_GUIDE_GOAL_RUN && s->guide_has_oil && g_strv_contains((const gchar *const *)step->names, "pumpjack");
 
+	const gchar *text = (step == NULL) ? "" : (step->calm != NULL && craft_train_horde_pursuit(self) == CRAFT_PURSUIT_OFF) ? step->calm : step->text;
+
 	s->guide_dirty = FALSE;
 	progress = (step != NULL && step->count > 1) ? g_strdup_printf("%u/%u", MIN(progress_of(s, step), step->count), step->count)
 	                                             : g_strdup("");
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_GUIDE, "(ssssuuubddbs)",
 	                                              step != NULL ? step->chapter_title : "", step != NULL ? step->title : "",
-	                                              step != NULL ? step->text : "", progress, step != NULL ? step->number : 0,
+	                                              text, progress, step != NULL ? step->number : 0,
 	                                              step != NULL ? step->chapter_steps : 0, state, s->guide_cheer,
 	                                              own ? s->guide_own_at[0] : oil ? s->guide_oil[0] : where ? s->guide_place[0] : 0.0,
 	                                              own ? s->guide_own_at[1] : oil ? s->guide_oil[1] : where ? s->guide_place[2] : 0.0,

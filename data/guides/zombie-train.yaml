@@ -19,10 +19,12 @@ chapters:
       - id: fill
         title: Fill the tank
         text: "Hold the fuel and press {use} on the green railcar at the front. The bar at the top is the horde: it comes closer while you stand."
+        calm: "Hold the fuel and press {use} on the green railcar at the front. Look for more at every stop: fuel is what moves you on."
         goal: { fuel: [train] }
       - id: drive
         title: Leave the station
         text: "Press {use} on the railcar to climb into its cab. {forward} opens the throttle, {back} closes it, hold {jump} to brake. Go east: driving shakes the horde off."
+        calm: "Press {use} on the railcar to climb into its cab. {forward} opens the throttle, {back} closes it, hold {jump} to brake. Go east, to the next stop."
         goal: { drive: [train], count: 300 }
       - id: tools
         title: Pack for the line

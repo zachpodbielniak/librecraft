@@ -131,6 +131,7 @@ craft_client_combat_update(
 	gint64 now = g_get_monotonic_time();
 
 	/* the zoom lasts only while a scoped gun is held and the key is down */
+	self->holds_scope = gun != NULL && gun->zoom > 1.0;
 	self->zoom = (gun != NULL && gun->zoom > 1.0 && craft_client_key_down(self, CRAFT_KEY_ZOOM)) ? gun->zoom : 1.0;
 	if (gun == NULL)
 	{
@@ -181,7 +182,8 @@ craft_client_combat_hud(
 	CraftClient *self,
 	gint         scale
 ){
-	const CraftGunSpec *gun = held_gun(self);
+	/* (nobody shoots at the controls, and their keys are written there) */
+	const CraftGunSpec *gun = (self->train_driving || self->driving) ? NULL : held_gun(self);
 	gint cx = self->width / 2;
 	gint y = self->height - 58 * scale;
 	gdouble armour = 0.0;

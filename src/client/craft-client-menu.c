@@ -170,7 +170,8 @@ static const gchar *const key_labels[] = {
 	"Walk forward", "Walk back", "Strafe left", "Strafe right", "Jump", "Sneak", "Sprint", "Attack / break",
 	"Use / place", "Pick block", "Inventory", "Drop item", "Chat", "Command", "Debug overlay", "Screenshot",
 	"Fullscreen", "Reload", "Zoom (scope)", "Tech tree", "Recipe book", "Recipe tracker", "Train: reverse",
-	"Train: horn", "Party marker", "Photo mode", "Swap hands"
+	"Train: horn", "Party marker", "Photo mode", "Swap hands",
+	"View While Driving", "Cab / Inside Train"
 };
 G_STATIC_ASSERT(G_N_ELEMENTS(key_labels) == CRAFT_N_KEYS);
 
@@ -2270,8 +2271,8 @@ same_context(
 	CraftKey a,
 	CraftKey b
 ){
-	gboolean train_a = (a == CRAFT_KEY_TRAIN_REVERSE || a == CRAFT_KEY_HORN);
-	gboolean train_b = (b == CRAFT_KEY_TRAIN_REVERSE || b == CRAFT_KEY_HORN);
+	gboolean train_a = (a == CRAFT_KEY_TRAIN_REVERSE || a == CRAFT_KEY_HORN || a == CRAFT_KEY_DRIVE_VIEW || a == CRAFT_KEY_GO_INSIDE);
+	gboolean train_b = (b == CRAFT_KEY_TRAIN_REVERSE || b == CRAFT_KEY_HORN || b == CRAFT_KEY_DRIVE_VIEW || b == CRAFT_KEY_GO_INSIDE);
 
 	/* jump is the train's brake, and sneak gets out of it */
 	return train_a == train_b || a == CRAFT_KEY_JUMP || b == CRAFT_KEY_JUMP || a == CRAFT_KEY_SNEAK || b == CRAFT_KEY_SNEAK;

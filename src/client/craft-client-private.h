@@ -105,6 +105,8 @@ typedef enum
 	CRAFT_KEY_PARTY_MARK,
 	CRAFT_KEY_PHOTO,
 	CRAFT_KEY_SWAP_HANDS,
+	CRAFT_KEY_DRIVE_VIEW,   /* what one drives, from outside or from the seat (0.121) */
+	CRAFT_KEY_GO_INSIDE,    /* from a train's cab into the car behind, and back (0.121) */
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -392,6 +394,12 @@ struct _CraftClient
 	guint                   train_car;
 	guint                   train_seat;
 	gboolean                train_driving;
+	gboolean                holds_scope;     /* the gun in hand has a scope to look through */
+	gdouble                 chase_zoom;      /* and how far one wants it: 1 as it comes */
+	gdouble                 chase_far;       /* the driver's view from outside (0.121): how far off it may be now */
+	gdouble                 chase_yaw;       /* which way what is driven pointed a frame ago */
+	guint                   chase_seat;      /* what one sits at the controls of; 0: nothing */
+	gint64                  going_in;        /* when one asked to go into the car behind; 0: not */
 	gdouble                 train_throttle;  /* the driver's controls */
 	gdouble                 train_brake;
 	gboolean                train_backwards;
@@ -1077,6 +1085,20 @@ gdouble  craft_client_photo_hour       (CraftClient     *self,
                                         gdouble          hour);
 gboolean craft_client_photo_sees_player (CraftClient    *self);
 gboolean craft_client_photo_outside    (CraftClient     *self);
+/* craft-client-chase.c (0.121) */
+gboolean craft_client_chase_active     (CraftClient     *self);
+gboolean craft_client_chase_eye        (CraftClient     *self,
+                                        gdouble         *eye,
+                                        gdouble         *dir);
+void     craft_client_chase_frame      (CraftClient     *self,
+                                        gdouble          dt,
+                                        gboolean         keys);
+gboolean craft_client_chase_scroll     (CraftClient     *self,
+                                        gdouble          by);
+gboolean craft_client_rv_settle        (CraftClient     *self,
+                                        const gdouble   *near_,
+                                        gdouble         *at);
+gboolean craft_client_rv_in_car        (CraftClient     *self);
 gboolean craft_client_photo_wants_pointer (CraftClient  *self);
 gboolean craft_client_photo_pauses     (CraftClient     *self);
 gboolean craft_client_photo_busy       (CraftClient     *self);
@@ -1343,6 +1365,9 @@ gboolean     craft_pad_connected           (CraftPad    *self);
 LrgControllerFamily craft_pad_family       (CraftPad    *self);
 gboolean     craft_pad_down                (CraftPad    *self,
                                             CraftKey     key);
+gboolean     craft_pad_same                (CraftPad    *self,
+                                            CraftKey     a,
+                                            CraftKey     b);
 gboolean     craft_pad_pressed             (CraftPad    *self,
                                             CraftKey     key);
 void         craft_pad_stick               (CraftPad    *self,
@@ -1438,6 +1463,7 @@ typedef void (*CraftClientCarFunc)(guint                    train,
 void     craft_client_trains_foreach      (CraftClient        *self,
                                            CraftClientCarFunc  func,
                                            gpointer            user_data);
+void     craft_client_trains_frame      (void);
 gboolean craft_client_trains_car_pose   (CraftClient *self,
                                          guint        train,
                                          guint        car,

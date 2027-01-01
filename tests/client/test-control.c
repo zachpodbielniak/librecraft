@@ -506,6 +506,36 @@ test_hurt(void)
 	craft_control_free(control);
 }
 
+/* (0.121) a walk begins by getting out of what it sits in, even when it is there
+ * already: one starved at the throttle of a train without fuel */
+static void
+test_gets_off(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	CraftControl *control = craft_control_new(client);
+	CraftWalk walk = { { 0.0, 0.0, 0.0 }, 2.0, NULL, 0, 0.0, 0.0, 0, FALSE, FALSE, 0.0, 0, FALSE };
+	g_autofree gchar *why = NULL;
+
+	client->health = 20.0;
+	client->pos[0] = client->pos[1] = client->pos[2] = 0.0;
+	g_assert_cmpint(craft_control_walk(control, &walk, 0.05, &why), ==, CRAFT_JOB_DONE);
+	/* at the throttle, rolling and then standing */
+	client->train = 1;
+	client->train_driving = TRUE;
+	client->train_dash[0] = 8.0f;
+	g_assert_cmpint(craft_control_walk(control, &walk, 0.05, &why), ==, CRAFT_JOB_GOES_ON);
+	client->train_dash[0] = 0.0f;
+	g_assert_cmpint(craft_control_walk(control, &walk, 0.05, &why), ==, CRAFT_JOB_GOES_ON);
+	client->train = 0;
+	client->vehicle = 4;
+	g_assert_cmpint(craft_control_walk(control, &walk, 0.05, &why), ==, CRAFT_JOB_GOES_ON);
+	client->vehicle = 0;
+	g_assert_cmpint(craft_control_walk(control, &walk, 0.05, &why), ==, CRAFT_JOB_DONE);
+	g_assert_null(why);
+	craft_control_free(control);
+}
+
 static void
 fill(
 	LrgVoxelWorld *w,
@@ -1019,6 +1049,55 @@ test_pretty(void)
 	g_assert_cmpstr(craft_client_item_label(client, CRAFT_ITEM_NONE), ==, "");
 }
 
+/* (0.121) how far a vehicle gets over the ground: up one block, not two, not
+ * into water or between trees, and not where nothing is loaded */
+static void
+test_open_road(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) c = craft_client_new(config);
+	g_autoptr(GError) error = NULL;
+	gdouble from[3] = { 16.5, 5.0, 28.5 };
+	guint16 stone;
+	guint16 water;
+	gint x;
+	gint z;
+
+	c->registry = craft_blocks_load(NULL, &error);
+	g_assert_no_error(error);
+	c->world = lrg_voxel_world_new();
+	lrg_voxel_world_set_registry(c->world, c->registry);
+	stone = lrg_voxel_block_registry_lookup(c->registry, "stone");
+	water = lrg_voxel_block_registry_lookup(c->registry, "water");
+	for (x = 0; x < 32; x++)
+		for (z = 0; z < 32; z++)
+			lrg_voxel_world_set_voxel(c->world, x, 4, z, stone);
+	/* north over flat ground, as far as it was asked */
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), ==, 20.0);
+	/* south the ground ends, and what is beyond is not known */
+	g_assert_cmpfloat(craft_control_open_road(c, from, 180.0, 20.0), <, 5.0);
+	/* a step up is nothing, a wall two high ends it */
+	for (x = 0; x < 32; x++)
+		for (z = 0; z < 20; z++)
+			lrg_voxel_world_set_voxel(c->world, x, 5, z, stone);
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), ==, 20.0);
+	for (x = 0; x < 32; x++)
+	{
+		lrg_voxel_world_set_voxel(c->world, x, 6, 14, stone);
+		lrg_voxel_world_set_voxel(c->world, x, 7, 14, stone);
+	}
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), <, 15.0);
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), >, 10.0);
+	/* a tree beside the middle is in the way of a wheel; water ends it */
+	lrg_voxel_world_set_voxel(c->world, 17, 5, 24, stone);
+	lrg_voxel_world_set_voxel(c->world, 17, 6, 24, stone);
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), <, 5.0);
+	lrg_voxel_world_set_voxel(c->world, 17, 5, 24, LRG_VOXEL_AIR);
+	lrg_voxel_world_set_voxel(c->world, 17, 6, 24, LRG_VOXEL_AIR);
+	lrg_voxel_world_set_voxel(c->world, 16, 4, 23, water);
+	g_assert_cmpfloat(craft_control_open_road(c, from, 0.0, 20.0), <, 6.0);
+}
+
 /* (0.120) what the desk is asked for is what the guide means, in every guide
  * and whatever it is called inside; not open yet, then what comes before it */
 static void
@@ -1103,6 +1182,8 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/control/study", test_study);
+	g_test_add_func("/control/gets-off", test_gets_off);
+	g_test_add_func("/control/open-road", test_open_road);
 	g_test_add_func("/client/control/decide", test_decide);
 	g_test_add_func("/client/control/words", test_words);
 	g_test_add_func("/client/control/samples", test_samples);

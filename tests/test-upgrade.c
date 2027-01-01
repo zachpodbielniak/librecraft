@@ -2405,6 +2405,34 @@ test_real_v58_world_places(void)
 	rm_rf(root);
 }
 
+/* format 59 (0.115) → 60: a player may say in which car of a train they are */
+static void
+test_real_v59_world_aboard(void)
+{
+	g_autofree gchar *root = tmp_dir();
+	g_autofree gchar *world = g_build_filename(root, "v59", NULL);
+	g_autofree gchar *level = g_build_filename(world, "level.yaml", NULL);
+	g_autofree gchar *player = g_build_filename(world, "players", "Hero.yaml", NULL);
+	g_autofree gchar *text = NULL;
+	g_autofree gchar *kept = NULL;
+	g_autoptr(GError) error = NULL;
+	gboolean ok;
+
+	write_file(world, "level.yaml",
+	           "format: 59\nname: \"w\"\nseed: 7\ngenerator: flat\nmin_y: -64\nmax_y: 255\n"
+	           "border: 1000000\nspawn: [0.5, 80, 0.5]\ngame_mode: survival\ndifficulty: normal\n"
+	           "hardcore: false\ntime: 100\ncreated: \"2026-12-31T00:00:00Z\"\nversion: \"0.120.0\"\n");
+	write_file(world, "players/Hero.yaml", "name: \"Hero\"\nposition: [0.5, 70, 0.5]\nhealth: 18\ninventory: []\nguide:\n  on: true\n  steps:\n    \"logs\": -1\n");
+	ok = open_once(world, &error);
+	g_assert_no_error(error);
+	g_assert_true(ok);
+	g_assert_true(g_file_get_contents(level, &text, NULL, NULL));
+	g_assert_true(has_current_format(text));
+	g_assert_true(g_file_get_contents(player, &kept, NULL, NULL));
+	g_assert_nonnull(strstr(kept, "\"logs\": -1"));
+	rm_rf(root);
+}
+
 /* format 33 (0.62) → 34: a locked camper, no contracts yet */
 static void
 test_real_v33_world_contracts(void)
@@ -3038,6 +3066,7 @@ main(
 	g_test_add_func("/upgrade/real-v56-lying", test_real_v56_world_lying);
 	g_test_add_func("/upgrade/real-v57-tap", test_real_v57_world_tap);
 	g_test_add_func("/upgrade/real-v58-places", test_real_v58_world_places);
+	g_test_add_func("/upgrade/real-v59-world-aboard", test_real_v59_world_aboard);
 	g_test_add_func("/upgrade/real-v44-world-mars", test_real_v44_world_mars);
 	g_test_add_func("/upgrade/real-v35-world-guides", test_real_v35_world_guides);
 	g_test_add_func("/upgrade/real-v34-world-jobs", test_real_v34_world_jobs);

@@ -629,7 +629,9 @@ gboolean
 craft_client_photo_sees_player(
 	CraftClient *self
 ){
-	return self->photo != NULL && self->photo->show_player && craft_client_photo_outside(self);
+	if (self->photo == NULL)
+		return craft_client_chase_active(self);
+	return self->photo->show_player && craft_client_photo_outside(self);
 }
 
 /**
@@ -646,7 +648,7 @@ craft_client_photo_outside(
 	const CraftClientPhoto *p = self->photo;
 
 	if (p == NULL)
-		return FALSE;
+		return craft_client_chase_active(self);
 	return fabs(p->pos[0] - self->pos[0]) > 0.55 || fabs(p->pos[2] - self->pos[2]) > 0.55 ||
 	       p->pos[1] < self->pos[1] - 0.2 || p->pos[1] > self->pos[1] + 2.1;
 }

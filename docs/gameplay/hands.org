@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay
 #+authors: Zach Podbielniak
 #+created: 2026-12-25T20:00:00-0500
-#+updated: 2026-12-25T20:00:00-0500
-#+version: 0.95.0
+#+updated: 2027-01-01T04:00:00-0500
+#+version: 0.121.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Your hands
 
@@ -28,6 +28,8 @@ You see what you hold (0.95): the selected hotbar item at the lower right, the o
 | anything else | is carried there, nothing more |
 
 *Whose turn is it?* The use key belongs to the hand. It is the off hand's when the hand has no use for it: it is empty, or holds a tool, a melee weapon or a flashlight. So keep a pickaxe in the hand and torches in the off hand, and right-click sets a torch. A gun in the hand always takes the key.
+
+*F and Q work with a gun in the hand too* (0.121). The gun took every key before, so you could neither throw one away nor put it into your other hand.
 
 - *Guns do not fire* from the off hand, and tools do not dig there.
 - *Armour in it is not worn:* a helmet carried there protects and warms nobody.

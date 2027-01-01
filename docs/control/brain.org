@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft control ai jev
 #+created: 2026-12-25T21:30:00-0500
-#+updated: 2026-12-31T23:45:00-0500
-#+version: 0.120.0
+#+updated: 2027-01-01T03:00:00-0500
+#+version: 0.121.0
 
 * What it does
 In a game started with =--control=, =librecraftctl brain do=start= lets the player play by itself, in any mode. It:
@@ -111,6 +111,10 @@ $ librecraftctl brain lines=4
 | step | it packed its bench up and made nothing at it (0.115) | leaves it standing for a while when it is set down again, so that two rules do not take turns with it |
 | loot | the pockets are full, or fewer than three are free, and there is no rubble and nothing picked up in passing left (0.116) | throws away what no step of the guide takes (snow, clay, rapeseed, eggs, shale oil residue), a second prospector, and the smaller heap of sand and red sand when the other is eight or more. What the step names, or what it is getting just now, stays |
 | step | rubber or plastic is wanted, for a robot or a network cable (0.117) | builds a cracker and a chemical plant beside its own refinery, with one to three pipes between, industrial cable and three generators; it plans that on a map of the 17 by 17 blocks about, keeps clear of the refinery's own thin wire, lays stones first where there is a drop, and builds on what stands already. Each generator gets half of the coal it carries. Then it puts sulfur in for rubber, or none for plastic, and looks in every 20 seconds. When there is no room, the journal shows the map |
+| step | something of its own is to be driven, and no train is about (0.121) | builds a motorcycle, turns to where the ground is open for ten blocks or more, sets it down, fills it, gets on, and rides round what is in the way |
+| step | a tank it sits at is empty (0.121) | gets out, gets fuel, fills it and goes on. It does not climb into a train it knows to be dry |
+| step | it begins on a train (0.121) | looks into the cabinets aboard before it goes out: the coat is in there |
+| loot | something it made did not fit, in a mode with a grid (0.121) | throws away what does nothing for it: seeds, wheat, watches, the fourth drink. Its weapons, rounds, medicine, tools, wood and what the step speaks of stay |
 | step | a research the step names (0.120) | knows it by its name as well as by its id ("engines" is =vehicles=), and when it is not open yet goes for what comes before it; it gathered flint, leather and seeds for other research for an hour and a half |
 | step | every way down leads into water or an old shaft of its own (0.120) | looks for ore at least 72 blocks from there for ten minutes, and does not go back there in between, not even to its machines |
 | loot | a wooden pickaxe beside a better one (0.120) | keeps it while it has no third: the spare one for a mine was made and thrown away in turns |

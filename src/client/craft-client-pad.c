@@ -54,7 +54,8 @@ static const gchar *const pad_keys[CRAFT_N_KEYS] = {
 	"client.controls.pad.reload", "client.controls.pad.zoom", "client.controls.pad.research",
 	"client.controls.pad.recipe_book", "client.controls.pad.tracker",
 	"client.controls.pad.train_reverse", "client.controls.pad.horn",
-	"client.controls.pad.party_mark", "client.controls.pad.photo", "client.controls.pad.swap_hands"
+	"client.controls.pad.party_mark", "client.controls.pad.photo", "client.controls.pad.swap_hands",
+	"client.controls.pad.drive_view", "client.controls.pad.go_inside"
 };
 
 typedef struct
@@ -696,6 +697,25 @@ craft_pad_pressed(
 	if (key == CRAFT_KEY_RECIPE_BOOK && binding_pressed(self, &self->quick))
 		return TRUE;
 	return binding_pressed(self, &self->bind[key]);
+}
+
+/**
+ * craft_pad_same: (skip)
+ * @self: (nullable): a pad
+ * @a: an action
+ * @b: another
+ *
+ * Returns: whether both are on one button (0.121)
+ */
+gboolean
+craft_pad_same(
+	CraftPad *self,
+	CraftKey  a,
+	CraftKey  b
+){
+	const gchar *one = (self != NULL) ? craft_pad_get_role(self, a) : NULL;
+
+	return one != NULL && *one != '\0' && g_strcmp0(one, craft_pad_get_role(self, b)) == 0;
 }
 
 /**

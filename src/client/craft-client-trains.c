@@ -701,6 +701,22 @@ lerp_angle(
 	return a + d * t;
 }
 
+/* the moment this frame shows.  Every part of a train is where it was then: at
+ * 14 blocks a second the doors, placed a little earlier than the car they
+ * are in, hung beside it (0.121) */
+static gint64 shown_at;
+
+/**
+ * craft_client_trains_frame: (skip)
+ *
+ * A new frame begins, before anybody asks where a car is.
+ */
+void
+craft_client_trains_frame(void)
+{
+	shown_at = g_get_monotonic_time();
+}
+
 static void
 car_now(
 	ClientTrain *t,
@@ -709,7 +725,7 @@ car_now(
 	gdouble     *yaw
 ){
 	Car *c = &g_array_index(t->cars, Car, index);
-	gdouble f = CLAMP((gdouble)(g_get_monotonic_time() - t->at) / (gdouble)MAX(t->interval, 1), 0.0, 1.0);
+	gdouble f = CLAMP((gdouble)(((shown_at != 0) ? shown_at : g_get_monotonic_time()) - t->at) / (gdouble)MAX(t->interval, 1), 0.0, 1.0);
 
 	pos[0] = c->prev[0] + (c->pos[0] - c->prev[0]) * f;
 	pos[1] = c->prev[1] + (c->pos[1] - c->prev[1]) * f;
@@ -1350,6 +1366,12 @@ craft_client_trains_update(
 		}
 	}
 
+	/* and from such a car into the cab: not with a scope to look through, which
+	 * a controller has on the same button */
+	if (self->train == 0 && self->vehicle == 0 && keys && !self->dead && !(self->holds_scope && craft_pad_pressed(self->pad, CRAFT_KEY_ZOOM)) &&
+	    craft_client_key_pressed(self, CRAFT_KEY_GO_INSIDE) &&
+	    craft_client_rv_in_car(self))
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1));
 	if (self->train == 0 || self->trains == NULL || self->rolling_stock == NULL)
 		return FALSE;
 	t = g_hash_table_lookup(self->trains, GUINT_TO_POINTER(self->train));
@@ -1369,6 +1391,14 @@ craft_client_trains_update(
 	self->on_ground = TRUE;
 	memset(self->vel, 0, sizeof(self->vel));
 
+	craft_client_chase_frame(self, dt, keys);
+	/* into the car behind, without setting foot on the ground (0.121) */
+	if (keys && craft_client_key_pressed(self, CRAFT_KEY_GO_INSIDE) && !self->train_dismount_sent)
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1));
+		self->train_dismount_sent = TRUE;
+		self->going_in = now;
+	}
 	/* sneak: out */
 	if (keys && craft_client_key_pressed(self, CRAFT_KEY_SNEAK) && !self->train_dismount_sent)
 	{
@@ -1469,11 +1499,18 @@ craft_client_trains_hud(
 	if (self->train_status != NULL && *self->train_status != '\0')
 		g_string_append_printf(out, "  (%s)", self->train_status);
 	if (self->train_driving && craft_pad_connected(self->pad))
-		g_string_append_printf(out, "\nleft stick throttle   %s brake   %s direction   %s horn   %s get out",
+		g_string_append_printf(out, "\nleft stick throttle   %s brake   %s direction   %s horn   %s view   %s into the train   %s get out",
 		                       glyph_or(self, CRAFT_KEY_JUMP), glyph_or(self, CRAFT_KEY_TRAIN_REVERSE),
-		                       glyph_or(self, CRAFT_KEY_HORN), glyph_or(self, CRAFT_KEY_SNEAK));
+		                       glyph_or(self, CRAFT_KEY_HORN), glyph_or(self, CRAFT_KEY_DRIVE_VIEW),
+		                       glyph_or(self, CRAFT_KEY_GO_INSIDE), glyph_or(self, CRAFT_KEY_SNEAK));
 	else if (self->train_driving)
-		g_string_append(out, "\nW/S throttle   Space brake   X direction   H horn   Shift get out");
+	{
+		/* (their own keys for the two new ones, 0.121) */
+		g_autofree gchar *view = craft_config_get_string(self->config, "client.controls.keys.drive_view");
+		g_autofree gchar *in = craft_config_get_string(self->config, "client.controls.keys.go_inside");
+
+		g_string_append_printf(out, "\nW/S throttle   Space brake   X direction   H horn   %s view   %s into the train   Shift get out", view, in);
+	}
 	else
 		g_string_append(out, "\nShift get out");
 	return g_string_free(out, FALSE);

@@ -1930,6 +1930,7 @@ craft_railway_longest(
 /* ── riders ──────────────────────────────────────────────────────────── */
 
 static gboolean owns(CraftSession *s, Train *t);
+static void send_state(CraftRailway *rail, CraftSession *s, Train *t);
 
 /* where seat @seat of car @index is */
 static void
@@ -2017,7 +2018,6 @@ step_off(
 	gdouble side = (rs != NULL) ? rs->width * 0.5 + 0.9 : 2.4;
 	gdouble r;
 
-	(void)self;
 	craft_train_car_pose(rail, t, index, pos, &yaw);
 	r = yaw * G_PI / 180.0;
 	/* its right: the front turned a quarter clockwise seen from above */
@@ -2027,6 +2027,10 @@ step_off(
 	memcpy(s->pos, pos, sizeof(s->pos));
 	s->fall_peak = pos[1];
 	s->moved = TRUE;
+	/* (their client's last word from the seat is still on its way: taken for
+	 * true it put them before their own train, 0.121) */
+	s->put_room = 0;
+	s->put_ticks = MAX(self->tick_rate / 2, 1u);
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2], s->yaw, s->pitch));
 }
 
@@ -2066,6 +2070,236 @@ craft_railway_dismount(
 }
 
 /**
+ * craft_railway_through: (skip)
+ * @self: the server
+ * @region: the player's region
+ * @s: a player in a cab, or in the room of a car
+ *
+ * From the cab into the nearest car of that train one can be in, at any
+ * speed, and from such a car into the cab (0.121).  The only way out of a
+ * cab led onto the ground beside the line.
+ */
+void
+craft_railway_through(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftRailway *rail = self->railway;
+	CraftVehicle *aboard;
+	Train *t;
+	guint car;
+	guint seat;
+	guint d;
+
+	if (rail == NULL || s->dead || s->mode == CRAFT_GAME_MODE_SPECTATOR || s->vehicle != 0)
+		return;
+	g_rec_mutex_lock(&rail->lock);
+	/* 1. out of a seat: the nearest room, of two as near the one behind */
+	if (s->train != 0 && find_rider(rail, s->id, &t, &car, &seat))
+	{
+		const gchar *why = "There is no car with a room on this train.";
+
+		for (d = 1; d < t->cars->len; d++)
+		{
+			guint side;
+
+			for (side = 0; side < 2; side++)
+			{
+				gint at = (side == 0) ? (gint)(car + d) : (gint)car - (gint)d;
+				CraftVehicle *v;
+				gdouble from[3];
+				gdouble to[3];
+				gdouble yaw;
+
+				if (at < 0 || at >= (gint)t->cars->len || g_array_index(t->cars, TrainCar, at).room == 0)
+					continue;
+				v = craft_car_room_find(region, g_array_index(t->cars, TrainCar, at).room);
+				if (v == NULL)
+					continue;
+				/* (someone else's locked car: they are told) */
+				if (!craft_car_room_seats(region, s, g_array_index(t->cars, TrainCar, at).room))
+				{
+					why = NULL;
+					continue;
+				}
+				craft_train_car_pose(rail, t, car, from, &yaw);
+				if (!craft_car_room_inside_end(v, from, to))
+				{
+					why = "There is no room to stand in that car.";
+					continue;
+				}
+				g_array_index(t->cars, TrainCar, car).riders[seat] = 0;
+				s->train = 0;
+				s->train_driving = FALSE;
+				send_ride(s);
+				craft_car_room_put(self, s, v, to);
+				g_rec_mutex_unlock(&rail->lock);
+				return;
+			}
+		}
+		/* (still seated: the client waits to hear how it went) */
+		send_ride(s);
+		if (why != NULL)
+			craft_rail_tell(s, "%s", why);
+		g_rec_mutex_unlock(&rail->lock);
+		return;
+	}
+	/* 2. in a room: the nearest cab of the train it belongs to */
+	aboard = (s->train == 0) ? craft_mobile_grid_aboard(region, s->pos) : NULL;
+	if (aboard != NULL)
+	{
+		GHashTableIter iter;
+		gpointer value;
+		guint64 uid = craft_vehicle_get_uid(aboard);
+
+		g_hash_table_iter_init(&iter, rail->trains);
+		while (g_hash_table_iter_next(&iter, NULL, &value))
+		{
+			guint i;
+			guint best = G_MAXUINT;
+			guint room = G_MAXUINT;
+
+			t = value;
+			for (i = 0; i < t->cars->len; i++)
+				if (uid != 0 && g_array_index(t->cars, TrainCar, i).room == uid)
+					room = i;
+			if (room == G_MAXUINT)
+				continue;
+			for (i = 0; i < t->cars->len; i++)
+			{
+				const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, i));
+
+				if (rs == NULL || rs->traction == CRAFT_TRACTION_NONE || rs->seats == 0)
+					continue;
+				if (best == G_MAXUINT || ABS((gint)i - (gint)room) < ABS((gint)best - (gint)room))
+					best = i;
+			}
+			if (best == G_MAXUINT)
+				craft_rail_tell(s, "There is no engine on this train.");
+			else if (!owns(s, t))
+				craft_rail_tell(s, "That is not your train.");
+			else if (t->derailed || g_array_index(t->cars, TrainCar, best).broken != 0)
+				craft_rail_tell(s, "Nobody drives it as it is: look at it from outside.");
+			else if (g_array_index(t->cars, TrainCar, best).riders[0] != 0)
+				craft_rail_tell(s, "Somebody is at the controls.");
+			else
+			{
+				g_array_index(t->cars, TrainCar, best).riders[0] = s->id;
+				s->train = t->id;
+				s->train_car = best;
+				s->train_seat = 0;
+				s->train_driving = TRUE;
+				seat_pos(rail, t, best, 0, s->pos);
+				send_ride(s);
+				send_state(rail, s, t);
+			}
+			break;
+		}
+	}
+	g_rec_mutex_unlock(&rail->lock);
+}
+
+/**
+ * craft_railway_nearest_room: (skip)
+ * @self: the server
+ * @s: a player in a cab or a seat of a train
+ * @uid: (out): the room of the car nearest to them
+ * @at: (out) (array fixed-size=3): a place to stand in it, in the world
+ *
+ * Returns: whether their train has a car with a room (0.121)
+ */
+gboolean
+craft_railway_nearest_room(
+	CraftServer  *self,
+	CraftSession *s,
+	guint64      *uid,
+	gdouble      *at
+){
+	CraftRailway *rail = self->railway;
+	gboolean found = FALSE;
+	Train *t;
+	guint car;
+	guint seat;
+
+	if (rail == NULL || self->car_rooms == NULL || s->train == 0)
+		return FALSE;
+	g_rec_mutex_lock(&rail->lock);
+	if (find_rider(rail, s->id, &t, &car, &seat))
+	{
+		guint d;
+		guint side;
+
+		for (d = 0; d < t->cars->len && !found; d++)
+			for (side = 0; side < 2 && !found; side++)
+			{
+				gint i = (side == 0) ? (gint)(car + d) : (gint)car - (gint)d;
+				CraftVehicle *v;
+				gdouble from[3];
+				gdouble yaw;
+
+				if (i < 0 || i >= (gint)t->cars->len || g_array_index(t->cars, TrainCar, i).room == 0)
+					continue;
+				v = g_hash_table_lookup(self->car_rooms, &g_array_index(t->cars, TrainCar, i).room);
+				if (v == NULL || craft_entity_is_removed(CRAFT_ENTITY(v)))
+					continue;
+				craft_train_car_pose(rail, t, car, from, &yaw);
+				found = craft_car_room_inside_end(v, from, at);
+				if (found)
+					*uid = g_array_index(t->cars, TrainCar, i).room;
+			}
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return found;
+}
+
+/**
+ * craft_railway_halt: (skip)
+ * @self: the server, about to save for the last time
+ *
+ * Whoever drives finds their train where they left it, and sits in it again:
+ * it stands from here on.  One without anybody at the controls runs on when
+ * the world is opened again, as it always did (0.121).
+ */
+void
+craft_railway_halt(
+	CraftServer *self
+){
+	CraftRailway *rail = self->railway;
+	GHashTableIter iter;
+	gpointer v;
+
+	if (rail == NULL)
+		return;
+	g_rec_mutex_lock(&rail->lock);
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+		guint i;
+
+		/* (who closes the game has often left the seat a moment before this, and
+		 * the train is braking by itself: as good as driven) */
+		if (!t->automatic && t->throttle <= 0.0 && t->brake >= 1.0)
+			t->speed = 0.0;
+
+		for (i = 0; i < t->cars->len; i++)
+		{
+			const TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+			const CraftRollingStock *rs = stock_of(rail, car);
+
+			if (rs == NULL || rs->traction == CRAFT_TRACTION_NONE || car->riders[0] == 0)
+				continue;
+			t->throttle = 0.0;
+			t->brake = 1.0;    /* (it may stand on a slope) */
+			t->speed = 0.0;
+			break;
+		}
+	}
+	g_rec_mutex_unlock(&rail->lock);
+}
+
+/**
  * craft_railway_session_left: (skip)
  * @self: the server
  * @s: a player leaving
@@ -2086,7 +2320,19 @@ craft_railway_session_left(
 		return;
 	g_rec_mutex_lock(&rail->lock);
 	while (find_rider(rail, s->id, &t, &car, &seat))
+	{
 		g_array_index(t->cars, TrainCar, car).riders[seat] = 0;
+		/* (0.121) nobody is at the controls any more: it stops.  And who has no
+		 * room to come back to stands beside the line then, not on it: they came
+		 * back before their own train, and it ran over them */
+		if (s->train_driving)
+		{
+			t->throttle = 0.0;
+			t->brake = 1.0;
+		}
+		if (s->aboard == 0)
+			step_off(self, rail, s, t, car);
+	}
 	g_rec_mutex_unlock(&rail->lock);
 	s->train = 0;
 }
@@ -2216,6 +2462,9 @@ hit_by_trains(
 			across = dx * cos(r) + dz * -sin(r);
 			if (fabs(along) > rs->length * 0.5 || fabs(across) > rs->width * 0.5 + 0.3 ||
 			    s->pos[1] < pos[1] - 1.0 || s->pos[1] > pos[1] + rs->height)
+				continue;
+			/* (not who is on their way into it, or back into it, 0.121) */
+			if (s->aboard != 0 || s->put_ticks != 0)
 				continue;
 			craft_player_hurt_by(self, region, s, t->speed * 1.5, "train");
 			s->pos[0] = pos[0] + cos(r) * (across >= 0.0 ? 1.0 : -1.0) * (rs->width * 0.5 + 1.0);

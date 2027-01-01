@@ -50,7 +50,8 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.reload", "client.controls.keys.zoom", "client.controls.keys.research",
 	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
 	"client.controls.keys.train_reverse", "client.controls.keys.horn",
-	"client.controls.keys.party_mark", "client.controls.keys.photo", "client.controls.keys.swap_hands"
+	"client.controls.keys.party_mark", "client.controls.keys.photo", "client.controls.keys.swap_hands",
+	"client.controls.keys.drive_view", "client.controls.keys.go_inside"
 };
 
 static gint key_code(const gchar *name);
@@ -271,7 +272,11 @@ craft_client_key_hit(
 ){
 	gint code = self->keys[key];
 
-	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key))
+	/* (0.121) in a cab two buttons of a controller mean something else than on
+	 * foot: they do not open the recipe book as well */
+	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key) &&
+	    (((!self->train_driving || self->train == 0) && !self->driving) || key == CRAFT_KEY_DRIVE_VIEW || key == CRAFT_KEY_GO_INSIDE ||
+	     (!craft_pad_same(self->pad, key, CRAFT_KEY_DRIVE_VIEW) && !craft_pad_same(self->pad, key, CRAFT_KEY_GO_INSIDE))))
 		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonPressed(code - MOUSE_BASE);
@@ -286,7 +291,8 @@ craft_client_key_hit(
  * @eye: (out) (array fixed-size=3): the eye position
  * @dir: (out) (array fixed-size=3): the unit view direction
  *
- * What the picture is seen from: the player's eye, or photo mode's camera.
+ * What the picture is seen from: the player's eye, photo mode's camera, or
+ * the one behind what they drive (0.121).
  */
 void
 craft_client_eye(
@@ -294,7 +300,7 @@ craft_client_eye(
 	gdouble  *eye,
 	gdouble  *dir
 ){
-	if (!craft_client_photo_eye(self, eye, dir))
+	if (!craft_client_photo_eye(self, eye, dir) && !craft_client_chase_eye(self, eye, dir))
 		craft_client_player_eye(self, eye, dir);
 }
 
@@ -1323,7 +1329,7 @@ interact(
 		self->has_target = lrg_voxel_world_raycast(self->world, LRG_VOXEL_RAY_COLLIDABLE, eye[0], eye[1], eye[2],
 		                                           dir[0], dir[1], dir[2], CRAFT_REACH, &self->target);
 	/* (0.88) nothing is aimed at from a camera: no outline in the picture */
-	if (self->photo != NULL)
+	if (self->photo != NULL || craft_client_chase_active(self))
 	{
 		craft_client_photo_forget_target(self);
 		return;
@@ -1366,7 +1372,10 @@ interact(
 	/* (0.51) the bumpers step through the hotbar */
 	if (!craft_ui_takes_pad() && craft_pad_hotbar(self->pad) != 0)
 		wheel = (gfloat)-craft_pad_hotbar(self->pad);
-	if (wheel < 0.0f)
+	/* (0.121) from outside what one drives it moves the camera */
+	if (craft_client_chase_scroll(self, wheel))
+		;
+	else if (wheel < 0.0f)
 		craft_client_set_selected(self, (self->selected + 1) % CRAFT_HOTBAR_SIZE);
 	else if (wheel > 0.0f)
 		craft_client_set_selected(self, (self->selected + CRAFT_HOTBAR_SIZE - 1) % CRAFT_HOTBAR_SIZE);
@@ -1387,6 +1396,19 @@ interact(
 				self->weapon_pick = FALSE;
 				break;
 			}
+	}
+	/* (0.95) the server exchanges them and sends the inventory.  Both before
+	 * anything a gun in the hand does, which takes every key there is: nobody
+	 * could throw one away or put it into the other hand (0.121) */
+	if (craft_client_key_pressed(self, CRAFT_KEY_SWAP_HANDS))
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_SWAP_HANDS, "()"));
+		return;
+	}
+	if (craft_client_key_pressed(self, CRAFT_KEY_DROP))
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", IsKeyDown(KEY_LEFT_CONTROL)));
+		return;
 	}
 	held = craft_client_held(self);
 
@@ -1651,11 +1673,6 @@ interact(
 		if (item != CRAFT_ITEM_NONE)
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", self->selected, item, 64));
 	}
-	/* (0.95) the server exchanges them and sends the inventory */
-	if (craft_client_key_pressed(self, CRAFT_KEY_SWAP_HANDS))
-		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_SWAP_HANDS, "()"));
-	if (craft_client_key_pressed(self, CRAFT_KEY_DROP))
-		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", IsKeyDown(KEY_LEFT_CONTROL)));
 }
 
 /**
@@ -1733,7 +1750,10 @@ craft_client_update_player(
 	dt = MIN(dt, 0.1);
 	/* in a vehicle the vehicle moves the player; on a train, the train (0.48) */
 	{
-		gboolean riding = craft_client_vehicles_update(self, dt) || craft_client_trains_update(self, dt);
+		gboolean riding;
+
+		craft_client_trains_frame();
+		riding = craft_client_vehicles_update(self, dt) || craft_client_trains_update(self, dt);
 
 		/* 0.60: campers move to this frame's place, and whoever stands in one with them */
 		craft_client_rv_frame(self, !riding);

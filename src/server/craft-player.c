@@ -3474,6 +3474,13 @@ craft_player_handle(
 		craft_vehicles_move(self, region, s, body);
 		return TRUE;
 	case CRAFT_PACKET_DISMOUNT:
+		/* (0.121) 1: not out, but through the train */
+		g_variant_get(body, "(u)", &u);
+		if (u == 1)
+		{
+			craft_railway_through(self, region, s);
+			return TRUE;
+		}
 		if (!craft_railway_dismount(self, region, s) && craft_vehicles_may_leave(region, s))
 			craft_vehicles_dismount(self, region, s);
 		return TRUE;
@@ -3832,6 +3839,7 @@ craft_player_tick(
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
 	shelter_tick(self, region, s);
+	craft_car_room_hold(region, s);
 	out_of_a_tree(self, region, s);
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */
 	craft_vehicles_session_tick(self, region, s);

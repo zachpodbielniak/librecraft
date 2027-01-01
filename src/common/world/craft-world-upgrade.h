@@ -174,8 +174,10 @@ G_BEGIN_DECLS
  *    nothing to convert
  * 59. where a player's own machines stand (0.115): `places` of the `guide` in
  *    their file: nothing to convert
+ * 60. which car of a train a player is in (0.121): `aboard` in their file:
+ *    nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (59)
+#define CRAFT_WORLD_FORMAT_VERSION (60)
 
 /**
  * CraftWorldUpgradeContext:

@@ -521,6 +521,43 @@ edges(
 	}
 }
 
+/*
+ * gets_off:
+ *
+ * Whoever sits at a throttle or a wheel has no legs to walk with: the keys
+ * work the engine.  A walk brakes, and gets out once it stands (0.121: a
+ * player starved in the cab of a train without fuel, "stuck" on every way).
+ *
+ * Returns: whether it still sits
+ */
+static gboolean
+gets_off(
+	CraftControl *self,
+	CraftWalk    *w,
+	gdouble       dt
+){
+	CraftClient *c = self->client;
+	gboolean driving = (c->train != 0) ? c->train_driving : (c->vehicle != 0 && c->driving);
+	gdouble speed = (c->train != 0) ? fabs(c->train_dash[0]) : fabs(c->vstate.speed);
+
+	if (c->train == 0 && c->vehicle == 0)
+		return FALSE;
+	/* (a passenger has no brake, and nobody steps off at full speed) */
+	if (speed > 0.6)
+	{
+		if (driving)
+			craft_control_action(c, CRAFT_KEY_JUMP, 0.1);
+		return TRUE;
+	}
+	w->knock -= dt;
+	if (w->knock <= 0.0)
+	{
+		w->knock = 1.0;
+		craft_control_action(c, CRAFT_KEY_SNEAK, 0.15);
+	}
+	return TRUE;
+}
+
 /**
  * craft_control_walk: (skip)
  * @self: the control surface
@@ -550,6 +587,8 @@ craft_control_walk(
 		*why = g_strdup("the player died");
 		return CRAFT_JOB_FAILED;
 	}
+	if (gets_off(self, w, dt))
+		return CRAFT_JOB_GOES_ON;
 	if (hypot(w->goal[0] - c->pos[0], w->goal[2] - c->pos[2]) <= w->within && (w->level || fabs(w->goal[1] - c->pos[1]) <= MAX(w->within, 1.6)))
 		return CRAFT_JOB_DONE;
 	if (w->path == NULL || w->at >= w->path->len / 3)
@@ -4016,6 +4055,8 @@ step_drop(
 			job->why = g_strdup("nothing is held");
 			return CRAFT_JOB_FAILED;
 		}
+		job->count = c->inv[c->selected].count;
+		job->block = c->inv[c->selected].item;
 		/* (away from the feet, or it is picked up again) */
 		if (!job->any)
 			craft_input_hold(KEY_LEFT_CONTROL, 0.4);
@@ -4029,7 +4070,17 @@ step_drop(
 		craft_control_action(c, CRAFT_KEY_DROP, 0.0);
 		job->phase = 2;
 	}
-	return (job->timer > 0.8) ? CRAFT_JOB_DONE : CRAFT_JOB_GOES_ON;
+	if (job->timer <= 0.8)
+		return CRAFT_JOB_GOES_ON;
+	/* (0.121: it said "done" of a pistol it still had, fifty times) */
+	if (c->inv[c->selected].item == job->block && c->inv[c->selected].count >= job->count)
+	{
+		if (job->timer < 2.0)
+			return CRAFT_JOB_GOES_ON;
+		job->why = g_strdup("it is still in the hand");
+		return CRAFT_JOB_FAILED;
+	}
+	return CRAFT_JOB_DONE;
 }
 
 /*
@@ -4267,12 +4318,124 @@ on_use(
 	with_item(job, call);
 }
 
+/* how high over @y (-3 to 1) a wheel stands at a column; G_MININT: none can,
+ * for a wall, a drop, water or ground that is not loaded */
+static gint
+wheel_at(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+){
+	gint dy;
+
+	for (dy = 1; dy >= -3; dy--)
+	{
+		guint16 under = lrg_voxel_world_get_voxel(c->world, x, y + dy - 1, z);
+		gint k;
+
+		if (!lrg_voxel_world_has_chunk(c->world, x >> CRAFT_CHUNK_SHIFT, (y + dy) >> CRAFT_CHUNK_SHIFT, z >> CRAFT_CHUNK_SHIFT))
+			return G_MININT;
+		if (under == LRG_VOXEL_AIR)
+			continue;
+		if (lrg_voxel_block_registry_is_fluid(c->registry, under))
+			return G_MININT;
+		if (!lrg_voxel_block_registry_is_collidable(c->registry, under))
+			continue;
+		for (k = 0; k < 2; k++)
+		{
+			guint16 over = lrg_voxel_world_get_voxel(c->world, x, y + dy + k, z);
+
+			if (over != LRG_VOXEL_AIR && (lrg_voxel_block_registry_is_collidable(c->registry, over) || lrg_voxel_block_registry_is_fluid(c->registry, over)))
+				return G_MININT;
+		}
+		return dy;
+	}
+	return G_MININT;
+}
+
+/**
+ * craft_control_open_road: (skip)
+ * @c: the client
+ * @from: (array fixed-size=3): where a vehicle stands
+ * @yaw: a heading, degrees
+ * @most: how far to look
+ *
+ * How far something two blocks wide gets that way over the ground: up one
+ * block at a time, down three, through no water and no wood (0.121).
+ *
+ * Returns: blocks
+ */
+gdouble
+craft_control_open_road(
+	CraftClient   *c,
+	const gdouble *from,
+	gdouble        yaw,
+	gdouble        most
+){
+	gdouble a = yaw * G_PI / 180.0;
+	gdouble fx = -sin(a);
+	gdouble fz = -cos(a);
+	gint y = (gint)floor(from[1] + 0.2);
+	gdouble d;
+
+	for (d = 1.0; d < most; d += 1.0)
+	{
+		static const gdouble wide[3] = { 0.0, 0.9, -0.9 };
+		gint level = G_MININT;
+		guint i;
+
+		for (i = 0; i < 3; i++)
+		{
+			gint dy = wheel_at(c, (gint)floor(from[0] + fx * d - fz * wide[i]), y, (gint)floor(from[2] + fz * d + fx * wide[i]));
+
+			if (dy == G_MININT)
+				return d - 1.0;
+			level = MAX(level, dy);
+		}
+		y += level;
+	}
+	return most;
+}
+
+/* the heading a driver takes: the one wanted when that is open, else the
+ * nearest to it that is open for longer */
+static gdouble
+best_heading(
+	CraftClient *c,
+	gdouble      want,
+	gdouble      now,
+	gdouble     *open
+){
+	gdouble best = -G_MAXDOUBLE;
+	gdouble out = want;
+	gint i;
+
+	for (i = -11; i <= 12; i++)
+	{
+		gdouble yaw = want + i * 15.0;
+		gdouble free_ = craft_control_open_road(c, c->vstate.pos, yaw, 26.0);
+		gdouble turn = fabs(fmod(yaw - now + 900.0, 360.0) - 180.0);
+		/* (a turn costs, and so does going somewhere else) */
+		gdouble worth = free_ - fabs(i * 15.0) * 0.1 - turn * 0.04;
+
+		if (worth > best)
+		{
+			best = worth;
+			out = yaw;
+			*open = free_;
+		}
+	}
+	return out;
+}
+
 /*
  * step_drive:
  *
  * At the wheel or the throttle, with the keys a player has.  A train keeps
- * its track; a vehicle is steered straight at the place and backs off when
- * it gets no further.
+ * its track; a vehicle is steered at the place, or for so many blocks just on,
+ * over ground that is open (0.121: straight on, it went into the first cave),
+ * and backs off when it gets no further.
  */
 static CraftJobState
 step_drive(
@@ -4334,8 +4497,15 @@ step_drive(
 	}
 	else
 	{
-		gdouble want = atan2(-(job->number[0] - at[0]), -(job->number[1] - at[2])) * 180.0 / G_PI;
-		gdouble off = job->any ? fmod(want - c->vstate.yaw + 900.0, 360.0) - 180.0 : 0.0;
+		gdouble want = job->any ? atan2(-(job->number[0] - at[0]), -(job->number[1] - at[2])) * 180.0 / G_PI : c->vstate.yaw;
+		gdouble open = 26.0;
+		gdouble off;
+
+		/* (on land: a boat and an aircraft have no road; and not for the last few
+		 * blocks, which may end at a wall) */
+		if (c->vspec != NULL && c->vspec->mode == CRAFT_VEHICLE_LAND && (!job->any || left > 12.0))
+			want = best_heading(c, want, c->vstate.yaw, &open);
+		off = fmod(want - c->vstate.yaw + 900.0, 360.0) - 180.0;
 
 		/* backing off from what it ran into, the wheel the other way */
 		if (job->phase == 1)
@@ -4359,15 +4529,26 @@ step_drive(
 		if (fabs(off) > 5.0)
 			craft_control_action(c, off > 0.0 ? CRAFT_KEY_LEFT : CRAFT_KEY_RIGHT, 0.04);
 		/* slower into a bend and near the place */
-		most = MIN(most, MAX(3.0, MIN(left * 0.8, 24.0 - fabs(off) * 0.25)));
+		most = MIN(most, MAX(3.0, MIN(MIN(left * 0.8, open * 0.6), 24.0 - fabs(off) * 0.25)));
 		if (speed < most)
 			craft_control_action(c, CRAFT_KEY_FORWARD, 0.05);
 		else if (speed > most + 2.0)
 			craft_control_action(c, CRAFT_KEY_JUMP, 0.05);
 	}
 	/* no further? */
-	job->walk.stuck = (speed < 0.4) ? job->walk.stuck + dt : 0.0;
-	if (job->walk.stuck > (train ? 12.0 : 2.5))
+	/* (by the ground it covers: pushing at a tree its wheels still turn a
+	 * little, and it stood there for good) */
+	if (!train && hypot(at[0] - job->was[0], at[2] - job->was[1]) > 2.0)
+	{
+		job->was[0] = at[0];
+		job->was[1] = at[2];
+		job->walk.stuck = 0.0;
+	}
+	else if (!train || speed < 0.4)
+		job->walk.stuck += dt;
+	else
+		job->walk.stuck = 0.0;
+	if (job->walk.stuck > (train ? 12.0 : 3.5))
 	{
 		job->walk.stuck = 0.0;
 		if (train || ++job->tries > 7)
@@ -4426,6 +4607,8 @@ on_drive(
 	job->number[2] = CLAMP(lrg_command_call_get_double(call, "speed", 14.0), 1.0, 60.0);
 	job->walk.goal[0] = c->pos[0];
 	job->walk.goal[2] = c->pos[2];
+	job->was[0] = c->pos[0];
+	job->was[1] = c->pos[2];
 	job->walk.best = G_MAXDOUBLE;
 }
 

@@ -223,7 +223,7 @@ in_kit(
 	guint16  item
 ){
 	static const gchar *const kit[] = {
-		"coal", "pocket_knife", "pistol", "round_9mm_fmj", "bandage", "water_bottle", "canned_beans"
+		"coal", "pocket_knife", "pistol", "round_9mm_fmj", "bandage", "water_bottle", "canned_beans", "baseball_bat", "torch"
 	};
 	guint i;
 

@@ -8,7 +8,7 @@ chapters:
     steps:
       - id: supplies
         title: Loot the station
-        text: "You wake in your bed aboard. Go through the door and search the stop you stand at: press {use} on crates, lockers and shelves."
+        text: "You wake aboard. Look into the cabinets first: a rifle and a winter coat. Then go through the door and search the stop you stand at: press {use} on crates, lockers and shelves."
         goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
                       car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel, pallet] }
       - id: fuel

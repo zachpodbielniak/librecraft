@@ -28,6 +28,15 @@ death:
     water_bottle: 1
     canned_beans: 1
 
+# (0.119) on top of that the first time only: what somebody would have grabbed
+# on the way out.  Who dies and comes back has the knife, and a body to find
+start_kit:
+  pistol: 1
+  baseball_bat: 1
+  round_9mm_fmj: 20
+  torch: 6
+  bandage: 2
+
 needs:
   water: true
   warmth: true

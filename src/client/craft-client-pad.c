@@ -85,7 +85,7 @@ static const struct
  * out of the screen that would undo it */
 static const gchar *const nav_roles[CRAFT_N_PAD_NAV] = {
 	"face-south", "face-east", "face-west", "face-north", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
-	"page-previous", "page-next", "view", "menu", "trigger-left", "trigger-right"
+	"page-previous", "page-next", "view", "menu", "trigger-left", "trigger-right", "stick-left-click", "stick-right-click"
 };
 
 /* every role the controls screen offers; the menu button is not one: it

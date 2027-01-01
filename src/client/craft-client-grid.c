@@ -10,6 +10,7 @@
  *   weapons   primary, secondary (guns: three cells long), holster and
  *             melee; the hotbar's keys 1-4
  *   gear      the rig, backpack and secure container worn
+ *   toolbar   the keys 5-9 (0.119): click one with a stack to put it there
  *   grids     the pockets, then each worn container's grids; items drawn
  *             over as many cells as they take (turned: on their side);
  *             items bound to the quick slots show their key (5-9)
@@ -18,7 +19,8 @@
  * The cursor is the screen's, shared with crafting and chests (classic
  * clicks there): click a stack to pick it up (right: half; shift: into
  * the open chest or body), click a cell to put it down (R turns it), keys
- * 5-9 over a stack bind it to a quick slot.  The server checks everything
+ * 5-9 over a stack bind it to the toolbar, U eats, drinks or puts on what
+ * the mouse is on.  The server checks everything
  * and sends GRID_STATE and INVENTORY back.
  *
  * Also: where the player's bodies lie (BODIES), pointed at on the HUD,
@@ -42,7 +44,8 @@ enum
 	PUT_GEAR = 10,
 	PUT_ARMOUR,
 	PUT_CASE,
-	PUT_DROP
+	PUT_DROP,
+	PUT_TOOLBAR
 };
 
 #define SLOT_GEAR   (100)
@@ -398,8 +401,8 @@ craft_client_grid_scale(
 	static const guint worn[4] = { AT_POCKETS, AT_RIG, AT_BACKPACK, AT_SECURE };
 	gint scale = craft_client_gui_scale(self);
 	gint across = (self->grid_open_case >= 0) ? 24 : 17;
-	gint rows = 5;       /* weapons and gear */
-	gint captions = 80;  /* theirs, the top's button and the bottom's line */
+	gint rows = 7;       /* weapons, gear and the toolbar */
+	gint captions = 98;  /* theirs, the top's button and the bottom's line */
 	gint size = 0;
 	guint i;
 	guint g;
@@ -479,6 +482,24 @@ craft_client_grid_draw(
 		         SLOT_GEAR + (gint)i, PUT_GEAR, i, mouse, &hv, scale);
 	y += 3 * cell + 8 * scale;
 
+	/* 2b. the toolbar (0.119): what lies in the grids and has a key.  Nothing
+	 * showed it before, and torches and a bed stayed in the pack */
+	draw_text_shadow("Toolbar (keys 5-9): put here what you want in your hand", x0, y, 8 * scale, RAYWHITE);
+	y += 10 * scale;
+	for (i = 0; i < 5; i++)
+	{
+		gint w = 3 * cell;
+		gint x = x0 + (gint)i * (w + 4 * scale);
+		gint h = 2 * cell;
+
+		draw_box(self, "", &self->inv[QUICK_FIRST + i], x, y, w, h, (gint)(QUICK_FIRST + i), PUT_TOOLBAR, i, mouse, &hv, scale);
+		if (mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h && !craft_item_stack_is_empty(&self->inv[QUICK_FIRST + i]))
+			hv.item_slot = (gint)(QUICK_FIRST + i);
+		DrawRectangle(x + scale, y + scale, 8 * scale, 9 * scale, (Color){ 0, 0, 0, 150 });
+		DrawText(TextFormat("%u", i + QUICK_FIRST + 1), x + 2 * scale, y + 2 * scale, 8 * scale, (Color){ 255, 220, 120, 255 });
+	}
+	y += 2 * cell + 8 * scale;
+
 	/* 3. the grids: pockets, rig, backpack, secure, an open case */
 	y += draw_container_grids(self, "Pockets", AT_POCKETS, x0, y, cell, mouse, &hv, scale);
 	y += draw_container_grids(self, "Rig", AT_RIG, x0, y, cell, mouse, &hv, scale);
@@ -489,13 +510,18 @@ craft_client_grid_draw(
 		                     cell, mouse, &hv, scale);
 	/* (two lines: one ran out of the panel, into the hotbar) */
 	if (craft_ui_pad_mode())
-		draw_text_shadow(TextFormat("%s: turn   %s: quick slot   (on a case, half opens it)", craft_pad_role_label(self->pad, "trigger-left"),
+	{
+		draw_text_shadow(TextFormat("%s: eat, drink, wear   %s: on the toolbar, or off it", craft_pad_role_label(self->pad, "stick-right-click"),
 		                            craft_pad_role_label(self->pad, "trigger-right")),
-		                 x0, self->height - 12 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+		                 x0, self->height - 24 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+		draw_text_shadow(TextFormat("%s: turn   %s: half, or open a case", craft_pad_role_label(self->pad, "trigger-left"),
+		                            craft_pad_role_label(self->pad, "face-west")),
+		                 x0, self->height - 15 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+	}
 	else
 	{
 		draw_text_shadow("click: take / put   right: half   R: turn   T: tidy up", x0, self->height - 24 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
-		draw_text_shadow("5-9: quick slot   right-click a case: open", x0, self->height - 15 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
+		draw_text_shadow("U: eat, drink, wear   5-9: on the toolbar   right-click a case: open", x0, self->height - 15 * scale, 7 * scale, (Color){ 180, 185, 195, 255 });
 	}
 	*right = x0 + panel_w + 10 * scale;
 
@@ -506,7 +532,15 @@ craft_client_grid_draw(
 		CraftGridSize sz = craft_gear_table_size_of(self->gear_table, hv.tip->item);
 
 		if (def != NULL)
-			craft_client_tooltip(self, hv.tip, TextFormat("%u x %u cells", sz.w, sz.h));
+		{
+			const gchar *use = craft_client_use_word(self, def);
+
+			if (use != NULL && hv.take >= 0 && hv.take < (gint)CRAFT_CLIENT_INV_SLOTS)
+				craft_client_tooltip(self, hv.tip, TextFormat("%u x %u cells   %s: %s", sz.w, sz.h,
+				                                              craft_ui_pad_mode() ? craft_pad_role_label(self->pad, "stick-right-click") : "U", use));
+			else
+				craft_client_tooltip(self, hv.tip, TextFormat("%u x %u cells", sz.w, sz.h));
+		}
 	}
 
 	/* 5. keys and clicks */
@@ -516,13 +550,28 @@ craft_client_grid_draw(
 	if (craft_ui_key_pressed(KEY_T) && craft_item_stack_is_empty(&self->cursor) && !craft_ui_has_text() &&
 	    !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL))
 		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_OPEN, "(i)", CRAFT_GRID_TIDY));
-	if (hv.item_slot >= (gint)QUICK_FIRST)
+	/* eaten, drunk or put on where it lies (0.119) */
+	if (hv.tip != NULL && hv.take >= 0 && hv.take < (gint)CRAFT_CLIENT_INV_SLOTS && craft_item_stack_is_empty(&self->cursor))
+		craft_client_use_hovered(self, (guint)hv.take);
+	/* a stack on the cursor goes to the key pressed */
+	if (!craft_item_stack_is_empty(&self->cursor))
+	{
+		gint k;
+
+		for (k = 0; k < 5; k++)
+			if (craft_ui_key_pressed(KEY_FIVE + k) && !craft_ui_has_text())
+				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_TOOLBAR, (guint)k, 0, 0, FALSE));
+	}
+	else if (hv.item_slot >= (gint)QUICK_FIRST)
 	{
 		gint k;
 
 		for (k = 0; k < 5; k++)
 			if (craft_ui_key_pressed(KEY_FIVE + k))
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_QUICK, "(uu)", (guint)hv.item_slot, (guint)(QUICK_FIRST + k)));
+		/* (and off it again, 0.119) */
+		if (craft_ui_nav_pressed(CRAFT_PAD_NAV_QUICK) && hv.item_slot < (gint)QUICK_END)
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_GRID_QUICK, "(uu)", (guint)hv.item_slot, (guint)hv.item_slot));
 		/* (0.70) a pad's right trigger: the first free quick slot, else the first */
 		if (craft_ui_nav_pressed(CRAFT_PAD_NAV_QUICK) && hv.item_slot >= (gint)QUICK_END)
 		{

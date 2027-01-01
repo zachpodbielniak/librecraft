@@ -314,6 +314,7 @@ typedef struct
 {
 	gchar   *who;        /* (owned) the founder, lower case */
 	guint64  room;       /* its car's room; 0: not made yet */
+	gboolean bare;       /* just founded: what the mode puts into its car is yet to come (0.119) */
 	gint     row;        /* its row of the line, from the one through spawn */
 	gdouble  chase;      /* 0 to 100: how close the horde is (craft-train-horde.c) */
 	gboolean here;       /* it has arrived */

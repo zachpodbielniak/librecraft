@@ -67,7 +67,9 @@ Every menu, the inventory (both kinds), chests and machines, traders, the recipe
 | bumpers | the next or last tab: settings, the recipe book's categories, the palette's pages | LB, RB | L1, R1 |
 | view | the on-screen keyboard, where something can be typed | View | Create |
 | left trigger | turn the item in hand (the grid inventory) | LT | L2 |
-| right trigger | the item to the first free quick slot (the grid inventory) | RT | R2 |
+| right trigger | the item onto the toolbar, or off it (the grid inventory) | RT | R2 |
+| left stick click | take all out of the open chest, locker, car or body (0.119) | LS | L3 |
+| right stick click | eat, drink, use or put on what the pointer is on (0.119) | RS | R3 |
 
 - *Sliders*: hold the bottom face button and press the d-pad left or right, or push the stick.  Picking a slider up never changes it.
 - *The tech tree*: the d-pad goes from node to node; hold the bottom face button and push the stick to drag the whole tree.

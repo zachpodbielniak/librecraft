@@ -30,7 +30,8 @@ That is very little room: four pockets hold four stacks. Anything more falls at 
 - *Pick up and put down*: click a stack to pick it up, click a cell to put it down. It sits with its top left corner on that cell.
 - *Long things*: a rifle is five cells long and a fire axe three tall. If it will not fit, press *R* to turn it on its side, then put it down.
 - *Stacks*: drop more of the same item on a stack to add to it.
-- *Quick slots*: hover over food or medicine and press 5-9. That key then uses it from wherever it sits.
+- *The toolbar*: the five boxes under what you wear are your keys 5-9. Click a torch, a bed or a block, then a box: that key has it in your hand, and it stays where it lies in your bags. What you pick up and can use finds a free key by itself.
+- *Eating and drinking*: point at it and press *U*. On a controller, press the right stick in.
 - *Cases*: an ammo case keeps your rounds tidy. Right-click it to open, and drop rounds into it.
 
 * 4. Your secure container

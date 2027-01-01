@@ -2151,13 +2151,14 @@ container_click(
 			s->container_dirty = TRUE;
 			return;
 		}
-		/* (0.97) what a grid player has no room for is put on if it can be
-		 * worn, and else stays where it is: it used to fall at their feet */
-		if (!craft_grid_inv_has_room(self, s, &st))
+		/* what a grid player can wear goes on when nothing is worn there (0.97
+		 * for want of room only; 0.119 in any case: a hat lay in the pocket) */
+		if (s->grid_on)
 		{
 			gint where = armour_slot_of(self, &st);
 
-			if (where >= 0 && st.count == 1 && craft_item_stack_is_empty(craft_inventory_get(s->armour, (guint)where)))
+			if (where >= 0 && where != CRAFT_ARMOUR_OFFHAND && st.count == 1 &&
+			    craft_item_stack_is_empty(craft_inventory_get(s->armour, (guint)where)))
 			{
 				craft_inventory_set(s->armour, (guint)where, &st);
 				craft_inventory_set(inv, slot, NULL);
@@ -2165,6 +2166,11 @@ container_click(
 				s->container_dirty = TRUE;
 				return;
 			}
+		}
+		/* (0.97) what there is no room for stays where it is: it used to fall at
+		 * their feet */
+		if (!craft_grid_inv_has_room(self, s, &st))
+		{
 			/* (and a better weapon than the one at hand is swapped for it) */
 			if ((s->container_vehicle != 0 || g_strcmp0(craft_block_entity_get_kind(be), "chest") == 0) &&
 			    craft_grid_inv_swap_melee(self, s, inv, slot))
@@ -2771,6 +2777,12 @@ armour_click(
 	{
 		if (!craft_item_stack_is_empty(&worn))
 		{
+			/* (0.119) with no room for it a coat stays on: it fell into the snow */
+			if (s->grid_on && !craft_grid_inv_has_room(self, s, &worn))
+			{
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "No room to take that off."));
+				return;
+			}
 			craft_inventory_set(s->armour, slot, NULL);
 			give_or_drop(self, region, s, &worn);
 		}
@@ -3019,6 +3031,52 @@ handle_offhand(
 	return handled;
 }
 
+/*
+ * use_from_inventory:
+ *
+ * Food, a drink, medicine or armour used where it lies in the inventory
+ * (0.119): for a moment that slot is the hand, and the hand's own code runs,
+ * so every rule of it holds.  Nothing else is used that way, as with the off
+ * hand.
+ */
+static void
+use_from_inventory(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint            slot
+){
+	const CraftItemStack *st;
+	const CraftItemDef *def;
+	const guint held = s->selected;
+	guint16 item;
+	guint count;
+	g_autoptr(CraftPacket) use = NULL;
+
+	/* Fix: CWE-129 — the slot is the client's word */
+	if (s->dead || s->inventory == NULL || slot >= craft_inventory_get_size(s->inventory))
+		return;
+	st = craft_inventory_get(s->inventory, slot);
+	def = craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+	if (def == NULL || (def->kind != CRAFT_ITEM_KIND_FOOD && def->heal <= 0.0 && !craft_needs_is_drink(self, st->item) &&
+	                    (self->combat == NULL || craft_combat_table_armour(self->combat, st->item) == NULL)))
+		return;
+	item = st->item;
+	count = st->count;
+	use = craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u);
+	s->selected = slot;
+	craft_player_handle(self, region, s, use);
+	s->selected = held;
+	/* (a key that does nothing says why) */
+	st = craft_inventory_get(s->inventory, slot);
+	if (!s->dead && st->item == item && st->count == count && (def->kind == CRAFT_ITEM_KIND_FOOD || def->heal > 0.0 || craft_needs_is_drink(self, item)))
+		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+		                                              (def->heal > 0.0) ? "You are not hurt."
+		                                              : craft_needs_is_drink(self, item) ? "You are not thirsty."
+		                                              : "You are not hungry."));
+	s->inv_dirty = TRUE;
+}
+
 /**
  * craft_player_handle: (skip)
  * @self: the server
@@ -3219,6 +3277,10 @@ craft_player_handle(
 			}
 			return TRUE;
 		}
+	case CRAFT_PACKET_INV_USE:
+		g_variant_get(body, "(u)", &u);
+		use_from_inventory(self, region, s, u);
+		return TRUE;
 	case CRAFT_PACKET_INV_CLICK:
 		g_variant_get(body, "(uu)", &u, &v);
 		handle_click(self, region, s, u, (CraftClickButton)v);

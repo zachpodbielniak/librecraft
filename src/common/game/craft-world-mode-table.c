@@ -73,6 +73,8 @@ settings_clear(
 	g_free(s->default_gamemode);
 	g_free(s->secure_container);
 	g_clear_pointer(&s->respawn_kit, g_ptr_array_unref);
+	g_clear_pointer(&s->start_kit, g_ptr_array_unref);
+	g_clear_pointer(&s->start_cargo, g_ptr_array_unref);
 	g_clear_pointer(&s->spawns, g_ptr_array_unref);
 	g_strfreev(s->factions);
 	g_strfreev(s->start_train);
@@ -472,12 +474,12 @@ resolve_node(
 /* the keys the schema knows, a level at a time ("" the top) */
 static const gchar *const known_top[] = {
 	"extends", "class", "label", "description", "world", "inventory", "death", "needs", "systems", "spawns",
-	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", "trade", NULL
+	"factions", "bases", "loot", "intro", "custom", "zombies", "guide", "train", "towns", "territory", "trade", "start_kit", NULL
 };
 static const gchar *const known_zombies[] = { "break_blocks", "infection", "hordes", "horde_size", "crowd", "crowd_night", NULL };
 static const gchar *const known_territory[] = { "classes", "home", "holders", "days", "share", "squad", NULL };
 static const gchar *const known_towns[] = { "classes", "resident", "guard", "active", NULL };
-static const gchar *const known_train[] = { "pursuit", "craft_stock", "hints", "start", "start_fuel", NULL };
+static const gchar *const known_train[] = { "pursuit", "craft_stock", "hints", "start", "start_fuel", "start_cargo", "start_heater", NULL };
 static const gchar *const known_world[] = { "generator", "spawn", "gamemode", NULL };
 static const gchar *const known_inventory[] = { "system", "secure_container", "melee_slot", NULL };
 static const gchar *const known_death[] = { "rule", "body_days", "respawn_kit", NULL };
@@ -607,10 +609,12 @@ choice_of(
 	return FALSE;
 }
 
-/* the respawn kit: a mapping item: count, or a list of "item" / {item: count} */
+/* a kit, called @key in the file: a mapping item: count */
 static gboolean
 read_kit(
 	CraftWorldModeSettings  *s,
+	const gchar             *key,
+	GPtrArray               *kit,
 	YamlNode                *n,
 	GError                 **error
 ){
@@ -630,12 +634,12 @@ read_kit(
 
 			k->item = g_strdup(yaml_mapping_get_key(m, i));
 			k->count = (guint)CLAMP(c, 1, 9999);
-			g_ptr_array_add(s->respawn_kit, k);
+			g_ptr_array_add(kit, k);
 		}
 		return TRUE;
 	}
-	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "world mode %s: death.respawn_kit: a mapping of item: count",
-	            s->name);
+	g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_INVALID_ARGUMENT, "world mode %s: %s: a mapping of item: count",
+	            s->name, key);
 	return FALSE;
 }
 
@@ -710,6 +714,8 @@ parse_settings(
 
 	s->name = g_strdup(name);
 	s->respawn_kit = g_ptr_array_new_with_free_func(kit_item_free);
+	s->start_kit = g_ptr_array_new_with_free_func(kit_item_free);
+	s->start_cargo = g_ptr_array_new_with_free_func(kit_item_free);
 	s->spawns = g_ptr_array_new_with_free_func(spawn_free);
 	s->loot = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 	check_keys(name, "", m, known_top);
@@ -754,7 +760,8 @@ parse_settings(
 	/* 4. death */
 	if (!choice_of(death, "rule", deaths, 0, &choice, name, error) ||
 	    !number_of(death, "body_days", 3, 0, 1000, &s->body_days, name, error) ||
-	    !read_kit(s, death != NULL ? yaml_mapping_get_member(death, "respawn_kit") : NULL, error))
+	    !read_kit(s, "death.respawn_kit", s->respawn_kit, death != NULL ? yaml_mapping_get_member(death, "respawn_kit") : NULL, error) ||
+	    !read_kit(s, "start_kit", s->start_kit, yaml_mapping_get_member(m, "start_kit"), error))
 		goto fail;
 	s->death = (CraftDeathRule)choice;
 
@@ -789,7 +796,9 @@ parse_settings(
 	s->pursuit = (CraftPursuit)choice;
 	if (!bool_of(train, "craft_stock", TRUE, &s->craft_stock, name, error) ||
 	    !bool_of(train, "hints", TRUE, &s->train_hints, name, error) ||
-	    !number_of(train, "start_fuel", 0.4, 0, 1, &s->start_fuel, name, error))
+	    !number_of(train, "start_fuel", 0.4, 0, 1, &s->start_fuel, name, error) ||
+	    !bool_of(train, "start_heater", FALSE, &s->start_heater, name, error) ||
+	    !read_kit(s, "train.start_cargo", s->start_cargo, train != NULL ? yaml_mapping_get_member(train, "start_cargo") : NULL, error))
 		goto fail;
 	{
 		YamlSequence *q = (train != NULL) ? yaml_mapping_get_sequence_member(train, "start") : NULL;

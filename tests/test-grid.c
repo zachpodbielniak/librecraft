@@ -16,7 +16,7 @@
 #include <string.h>
 
 /* the server's where and put values, as a client sends them */
-enum { AT_WEAPON = 1, AT_POCKETS, AT_RIG, AT_BACKPACK, AT_SECURE, PUT_GEAR = 10, PUT_ARMOUR, PUT_CASE, PUT_DROP };
+enum { AT_WEAPON = 1, AT_POCKETS, AT_RIG, AT_BACKPACK, AT_SECURE, PUT_GEAR = 10, PUT_ARMOUR, PUT_CASE, PUT_DROP, PUT_TOOLBAR };
 
 static void
 write_file(
@@ -327,6 +327,102 @@ on_cursor(
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100u, ITEM(item), (guint16)count));
 	BOT_WAIT(b, b->cursor.item == ITEM(item));
 	command(w, "/gamemode survival");
+}
+
+/*
+ * the toolbar (0.119): what is of use in the hand gets a key by itself and a
+ * lump of coal makes room for it; a stack is put on a key and comes off again,
+ * staying where it lies; and food is eaten out of the bag, without the hand
+ */
+static void
+test_toolbar(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	guint16 torch = ITEM("torch");
+	guint16 bread = ITEM("bread");
+	guint16 coal = ITEM("coal");
+	guint held;
+	gint s;
+	guint i;
+
+	(void)data;
+	on_cursor(w, "hiking_backpack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("hiking_backpack"));
+	/* 1. five sorts of material on the keys, then torches: one of them goes */
+	{
+		static const gchar *const stuff[] = { "coal", "stick", "leather", "raw_iron", "raw_copper", "raw_tin", "paper", "feather", "flint" };
+
+		for (i = 0; i < G_N_ELEMENTS(stuff); i++)
+		{
+			g_autofree gchar *line = g_strdup_printf("/give Hero %s 3", stuff[i]);
+
+			command(w, line);
+		}
+		BOT_WAIT(b, bot_count(b, ITEM("flint")) == 3);
+	}
+	command(w, "/give Hero torch 4");
+	BOT_WAIT(b, bot_count(b, torch) == 4);
+	s = slot_with(b, torch);
+	g_assert_cmpint(s, >=, 4);
+	g_assert_cmpint(s, <, 9);
+	g_assert_cmpuint(b->grid_where[s], !=, 0);
+	g_assert_cmpuint(bot_count(b, coal), ==, 3);
+	command(w, "/give Hero bed 1");
+	BOT_WAIT(b, bot_count(b, ITEM("bed")) == 1);
+	g_assert_cmpint(slot_with(b, ITEM("bed")), <, 9);
+	/* 2. off the key, and it lies where it lay */
+	s = slot_with(b, torch);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_QUICK, "(uu)", (guint)s, (guint)s));
+	BOT_WAIT(b, slot_with(b, torch) >= 9);
+	/* 3. from the cursor onto key 7: what was there keeps its place in the bag */
+	take(b, (guint)slot_with(b, torch), 0);
+	g_assert_cmpuint(b->cursor.item, ==, torch);
+	{
+		guint16 was = b->inv[6].item;
+		guint n = (was != 0) ? bot_count(b, was) : 0;
+
+		put(b, PUT_TOOLBAR, 2, 0, 0, FALSE);
+		BOT_WAIT(b, b->inv[6].item == torch);
+		g_assert_true(craft_item_stack_is_empty(&b->cursor));
+		if (was != 0)
+			g_assert_cmpuint(bot_count(b, was), ==, n);
+	}
+	/* a key that is none */
+	on_cursor(w, "apple", 1);
+	put(b, PUT_TOOLBAR, 5, 0, 0, FALSE);
+	g_assert_cmpuint(b->cursor.item, ==, ITEM("apple"));
+	put(b, PUT_DROP, 0, 0, 0, FALSE);
+	/* 4. eaten out of the bag, with something else in the hand */
+	command(w, "/give Hero bread 2");
+	BOT_WAIT(b, bot_count(b, bread) >= 2);
+	held = b->inv[0].item;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", (guint)slot_with(b, bread)));
+	BOT_WAIT(b, bot_chat_contains(b, "You are not hungry."));
+	g_assert_cmpuint(bot_count(b, bread), ==, 2);
+	{
+		GHashTableIter iter;
+		gpointer v;
+
+		g_hash_table_iter_init(&iter, w->server->sessions);
+		while (g_hash_table_iter_next(&iter, NULL, &v))
+			((CraftSession *)v)->food = 8.0;
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", (guint)slot_with(b, bread)));
+	BOT_WAIT(b, bot_count(b, bread) == 1 && b->food > 8.0);
+	g_assert_cmpuint(b->inv[0].item, ==, held);
+	/* not coal, not a slot that is none */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", (guint)slot_with(b, coal)));
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", 4000000000u));
+	bot_pump(b, 200);
+	g_assert_cmpuint(bot_count(b, coal), ==, 3);
+	/* 5. a hat is put on from there */
+	command(w, "/give Hero wool_hat 1");
+	BOT_WAIT(b, bot_count(b, ITEM("wool_hat")) == 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", (guint)slot_with(b, ITEM("wool_hat"))));
+	BOT_WAIT(b, slot_with(b, ITEM("wool_hat")) < 0);
 }
 
 /*
@@ -976,6 +1072,7 @@ main(
 	g_test_add_func("/grid/gear-table", test_gear_table);
 	g_test_add_func("/grid/placing", test_placing);
 	g_test_add("/grid/carrying", World, NULL, world_setup, test_carrying, world_teardown);
+	g_test_add("/grid/toolbar", World, NULL, world_setup, test_toolbar, world_teardown);
 	g_test_add("/grid/body", World, NULL, world_setup, test_body, world_teardown);
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);

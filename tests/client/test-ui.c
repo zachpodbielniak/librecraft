@@ -247,6 +247,16 @@ test_buttons(
 	frame(f, TRUE);
 	g_assert_cmpint(craft_ui_tab(), ==, 0);
 	g_assert_false(craft_ui_key_pressed(KEY_ESCAPE));
+	/* (0.119) the sticks pressed in: everything out of the box, and eat, drink
+	 * or put on.  Neither is a click */
+	tap(f, GRL_GAMEPAD_BUTTON_LEFT_THUMB);
+	g_assert_true(craft_ui_nav_pressed(CRAFT_PAD_NAV_TAKE_ALL));
+	g_assert_false(craft_ui_nav_pressed(CRAFT_PAD_NAV_USE));
+	g_assert_false(craft_ui_pressed(MOUSE_BUTTON_LEFT));
+	tap(f, GRL_GAMEPAD_BUTTON_RIGHT_THUMB);
+	g_assert_true(craft_ui_nav_pressed(CRAFT_PAD_NAV_USE));
+	g_assert_false(craft_ui_nav_pressed(CRAFT_PAD_NAV_TAKE_ALL));
+	g_assert_false(craft_ui_pressed(MOUSE_BUTTON_RIGHT));
 }
 
 /* the first press after the mouse shows the pointer and clicks nothing;

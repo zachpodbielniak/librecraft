@@ -692,6 +692,57 @@ into_the_hand(
 	return TRUE;
 }
 
+/* whether @item is of use in the hand: food, drink, medicine, a tool, a
+ * light, a bed.  Weapons have slots of their own */
+static gboolean
+handy(
+	CraftServer *self,
+	guint16      item
+){
+	const CraftItemDef *def = craft_item_registry_get(self->items, item);
+
+	if (def == NULL)
+		return FALSE;
+	return def->kind == CRAFT_ITEM_KIND_FOOD || def->kind == CRAFT_ITEM_KIND_TOOL || def->heal > 0.0 || craft_needs_is_drink(self, item) ||
+	       strcmp(def->name, "bed") == 0 || strstr(def->name, "torch") != NULL || strstr(def->name, "lantern") != NULL ||
+	       strcmp(def->name, "flashlight") == 0;
+}
+
+/*
+ * to_the_toolbar:
+ *
+ * What was just picked up or given and is of use in the hand gets a key
+ * (0.119), when one is free or has only some material on it: who had torches
+ * and a bed in their pack found no way to get them into their hand.  One kind
+ * has one key, and what somebody put there themself and is of use stays.
+ */
+static void
+to_the_toolbar(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         slot
+){
+	guint16 item = craft_inventory_get(s->inventory, slot)->item;
+	gint to = -1;
+	guint k;
+
+	if (slot < CRAFT_GRID_FIRST_LOOSE || !handy(self, item))
+		return;
+	for (k = CRAFT_GRID_WEAPON_SLOTS; k < CRAFT_GRID_FIRST_LOOSE; k++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, k);
+		const CraftItemDef *def = craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+
+		if (def != NULL && st->item == item)
+			return;
+		if (to < 0 && (def == NULL || (def->kind == CRAFT_ITEM_KIND_MATERIAL && !handy(self, st->item) && !suits_weapon_slot(self, st->item, 0) &&
+		                               !suits_weapon_slot(self, st->item, CRAFT_GRID_WEAPON_MELEE) && k != s->selected)))
+			to = (gint)k;
+	}
+	if (to >= 0)
+		craft_grid_inv_quick(self, s, slot, (guint)to);
+}
+
 /**
  * craft_grid_inv_reconcile: (skip)
  * @self: the server
@@ -721,6 +772,21 @@ craft_grid_inv_reconcile(
 	if (!grid_on(s))
 		return FALSE;
 	size = craft_inventory_get_size(s->inventory);
+	/* 0. what is no weapon out of the weapon slots first (0.119): a handful of
+	 * things given at once filled them, and the bat that came with a torch found
+	 * the torch in its place and fell at the player's feet */
+	for (i = 0; i < CRAFT_GRID_WEAPON_SLOTS; i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+		gint to;
+
+		if (craft_item_stack_is_empty(st) || suits_weapon_slot(self, st->item, 0) || suits_weapon_slot(self, st->item, CRAFT_GRID_WEAPON_MELEE) ||
+		    (to = free_slot(s)) < 0)
+			continue;
+		memset(&s->place[i], 0, sizeof(s->place[i]));
+		move_slot(s, i, (guint)to);
+		moved = TRUE;
+	}
 	/* 1. empty slots have no place; a weapon slot keeps only its weapon */
 	for (i = 0; i < size; i++)
 	{
@@ -799,7 +865,10 @@ craft_grid_inv_reconcile(
 			continue;
 		moved = TRUE;
 		if (find_room(self, s, i) || repack(self, s, (gint)i, NULL) || into_the_hand(self, s, i))
+		{
+			to_the_toolbar(self, s, i);
 			continue;
+		}
 		if (region != NULL)
 		{
 			CraftItemStack drop = *st;
@@ -1229,7 +1298,7 @@ merge_into(
  * @where: a #CraftGridAt (weapon: @grid is the weapon slot 0-3), or
  *   CRAFT_GRID_PUT_GEAR (@grid: 0 rig, 1 backpack, 2 secure),
  *   CRAFT_GRID_PUT_ARMOUR (@grid: the armour slot), CRAFT_GRID_PUT_CASE,
- *   CRAFT_GRID_PUT_DROP
+ *   CRAFT_GRID_PUT_DROP, CRAFT_GRID_PUT_TOOLBAR (@grid: the key, from 5)
  * @grid: which grid (or slot)
  * @x: column
  * @y: row
@@ -1367,6 +1436,33 @@ craft_grid_inv_put(
 		case_close(self, s, &cs, items);
 	}
 	/* 6. the ground */
+	else if (where == CRAFT_GRID_PUT_TOOLBAR && grid < CRAFT_GRID_FIRST_LOOSE - CRAFT_GRID_WEAPON_SLOTS)
+	{
+		/* 7. a key of the toolbar (0.119): it lies somewhere in the grids as
+		 * anything does, and what had the key before stays where it lies */
+		const guint key = CRAFT_GRID_WEAPON_SLOTS + grid;
+		CraftItemStack had = *craft_inventory_get(s->inventory, key);
+		CraftGridPlace at;
+		gint to = free_slot(s);
+
+		if (!craft_item_stack_is_empty(&had) && had.item == cur->item && merge_into(self, &had, cur))
+		{
+			craft_inventory_set(s->inventory, key, &had);
+			goto done;
+		}
+		if (to < 0 || !space_for(self, s, cur, &at))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "No room in your pockets or bags for it."));
+			goto done;
+		}
+		if (!craft_item_stack_is_empty(craft_inventory_get(s->inventory, key)))
+			move_slot(s, key, (guint)to);
+		craft_inventory_set(s->inventory, key, cur);
+		s->place[key] = at;
+		if (s->open_case == (gint)key)
+			s->open_case = to;
+		craft_item_stack_clear(cur);
+	}
 	else if (where == CRAFT_GRID_PUT_DROP)
 	{
 		gdouble at[3] = { s->pos[0], s->pos[1] + 1.4, s->pos[2] };
@@ -1388,7 +1484,7 @@ done:
  * @quick: a quick slot, 4-8 (hotbar keys 5-9)
  *
  * GRID_QUICK: binds the item to the quick slot: the two slots swap, each
- * keeping where it sits.
+ * keeping where it sits.  A quick slot to itself takes the key off it (0.119).
  */
 void
 craft_grid_inv_quick(
@@ -1403,8 +1499,20 @@ craft_grid_inv_quick(
 
 	(void)self;
 	if (!grid_on(s) || quick < CRAFT_GRID_WEAPON_SLOTS || quick >= CRAFT_GRID_FIRST_LOOSE ||
-	    slot < CRAFT_GRID_WEAPON_SLOTS || slot >= craft_inventory_get_size(s->inventory) || slot == quick)
+	    slot < CRAFT_GRID_WEAPON_SLOTS || slot >= craft_inventory_get_size(s->inventory))
 		return;
+	if (slot == quick)
+	{
+		gint to = free_slot(s);
+
+		if (to < 0 || craft_item_stack_is_empty(craft_inventory_get(s->inventory, quick)))
+			return;
+		move_slot(s, quick, (guint)to);
+		if (s->open_case == (gint)quick)
+			s->open_case = to;
+		s->inv_dirty = TRUE;
+		return;
+	}
 	a = *craft_inventory_get(s->inventory, slot);
 	b = *craft_inventory_get(s->inventory, quick);
 	if (craft_item_stack_is_empty(&a))

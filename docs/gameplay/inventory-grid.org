@@ -28,7 +28,7 @@ In world modes with =inventory: { system: grid }= (=scavenger=, and later zombie
 | secure container (worn) | alpha 2×2, beta 3×2, gamma 3×3, kappa 4×4 | *kept when you die*, with what is in it |
 | armour | head, chest, legs, feet | as in survival |
 | off hand | one stack of anything (0.95), slot O of the Wear panel | [[file:hands.org][F swaps it with your hand]] |
-| quick slots | hotbar keys 5-9 | items in your grids bound to a key |
+| toolbar | hotbar keys 5-9 | items in your grids that have a key: see [[#toolbar][The toolbar]] |
 
 Sizes are in =data/gear.yaml=:
 - *Long guns*: 5-6 cells long; a pistol 2×1, an SMG 3×2.
@@ -40,6 +40,20 @@ Sizes are in =data/gear.yaml=:
 - *Everything else*: 1×1, a stack in one cell (64 rounds in one square, as it should be).
 
 Any item may be *turned* a quarter, so a 1×3 axe lies 3×1 across.
+
+** The toolbar
+:PROPERTIES:
+:CUSTOM_ID: toolbar
+:END:
+[[file:../images/m112-toolbar.png]]
+
+What you want in your hand goes on the toolbar: torches, a bed, food, a tool, blocks. It is the row of five boxes under what you wear, keys 5 to 9 (0.119; before that nothing in the window showed it). A thing on the toolbar still lies in your pockets or bags and takes its room there; the small number in its corner says which key it has.
+- *Put something on it*: click the stack, then the box. Or point at the stack and press 5-9; on a controller, the right trigger.
+- *Take it off*: click the box and put the stack into a grid; on a controller, the right trigger again.
+- *By itself*: food, drinks, medicine, tools, torches, lanterns, a flashlight and a bed get a free key when you pick them up, or one that has only some material on it. What is of use there stays.
+
+** Eating, drinking, wearing
+Point at food, a drink, medicine or clothes in the inventory and press *U* (on a controller: the right stick, pressed in). It works in the classic inventory as well. From the toolbar: select it, and press use, as with everything in the hand. "You are not hungry." means that it was not used up.
 
 ** Cases
 An ammo case (5×5 inside, rounds and arrows only), a medical case (4×4, medicine) and a weapon case (5×10, guns and melee weapons) sit in your grids. *Right-click one to open it* beside your grids, and use what is inside from there. What is in a case goes with it: into a chest, onto the ground, onto a body.
@@ -64,14 +78,16 @@ Open the inventory (E). Your grid panel is on the left. On the right are the cra
 | a better melee weapon than yours, out of a chest or shelf | shift-click it, or /Take all/: with no room for it, it changes places with the one you have (0.97) |
 | a weapon in its slot | click the slot with the weapon on the cursor (a gun in a melee slot is refused) |
 | tidy up | T: half stacks of the same go together, and everything in the pockets, the rig and the backpack moves up so that the free cells lie side by side (0.97). The secure container is left alone |
-| bind to a quick slot | hover over a stack and press 5-9 |
+| on the toolbar | click it, then one of the boxes 5-9; or point at it and press 5-9 (pad: right trigger, again to take it off) |
+| eat, drink, use medicine, put on | point at it and press U (pad: right stick pressed in) |
+| everything out of a chest or body | G, or the /Take all/ button (pad: left stick pressed in) |
 | into the open chest or body | shift-click a stack |
 | out of a chest or body | shift-click it there: it finds room (pockets, rig, backpack), or falls at your feet |
 | open or close a case | right-click it |
 
 When anything puts something into your inventory (picking up, a trade, a machine, a respawn kit), it is placed where it fits: weapons to an empty slot that suits them, the rest to the pockets, then the rig, then the backpack. When there are cells enough but not side by side, everything is moved up for it (0.97). A tool or weapon you make or are given that fits no grid takes the melee slot, and a smaller one that was there, the pocket knife say, goes into a pocket (0.97); a clearly better weapon keeps its slot. With no room, it falls at your feet, and the chat says so. What lies on the ground and fits nowhere stays there (0.71) until you have room for it.
 
-*Looting* (0.97). A container's window has a *Take all* button, and is called what it is: a locker, a fridge, a gun rack. Toolboxes, barrels and pallets are containers too (0.97): what the world had put in them could not be reached before. A shift click or /Take all/ takes what there is room for; armour goes on when its place is free; the rest stays where it is ("No room for the rest") and no longer falls at your feet.
+*Looting* (0.97). A container's window has a *Take all* button (G; on a controller the left stick, pressed in, 0.119), and is called what it is: a locker, a fridge, a gun rack. Toolboxes, barrels and pallets are containers too (0.97): what the world had put in them could not be reached before. A shift click or /Take all/ takes what there is room for; armour and clothes go on when nothing is worn there; the rest stays where it is ("No room for the rest") and no longer falls at your feet.
 
 The panel, its cells and the window beside it are as large as the screen allows for what you wear.
 

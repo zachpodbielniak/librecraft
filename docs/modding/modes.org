@@ -61,7 +61,7 @@ custom:
 A mode can have its own steps for new players: =guide: NAME= and =guides/NAME.yaml= in the mod; see [[file:../gameplay/guide.org::#writing][writing a guide]] (0.71).
 
 What you get:
-- Everything not named stays wilderness's, and through it survival's. =needs:= merges, so =water: true= and =warmth: true= stay. The =respawn_kit= mapping merges too, so the parent's items stay and yours are added. There is no way to take one of the parent's away; write a mode that extends the parent's own parent instead.
+- Everything not named stays wilderness's, and through it survival's. =needs:= merges, so =water: true= and =warmth: true= stay. The =respawn_kit= mapping merges too, so the parent's items stay and yours are added, and so do =start_kit= (given once, when somebody first joins, 0.119) and =train.start_cargo=. There is no way to take one of the parent's away; write a mode that extends the parent's own parent instead.
 - Lists (=spawns=, =factions=) replace the parent's.
 - =custom:= holds your own keys. The game ignores them and hands them to code (below) as a =YamlMapping=.
 
@@ -154,7 +154,7 @@ Override only what you need. Each default does what the mode's settings say, so 
 
 | Hook | When | Default |
 |------+------+---------|
-| =player_joined (self, ctx, first_time)= | a player comes into the world | tells the =intro=; gives a first-timer the =respawn_kit= |
+| =player_joined (self, ctx, first_time)= | a player comes into the world | tells the =intro=; gives a first-timer the =start_kit= (0.119) and the =respawn_kit= |
 | =player_died (self, ctx)= → =CraftDeathRule= | a player died; =craft_mode_context_get_cause()= says of what | the settings' =death.rule= |
 | =player_respawn (self, ctx)= | a player came back after dying | gives the =respawn_kit= |
 | =spawn_tick (self, ctx)= → =gboolean= | once a second for each region with players | the settings' =spawns= table, if any; =TRUE= means the game spawns no monsters there this second |

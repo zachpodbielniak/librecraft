@@ -226,6 +226,19 @@ hold(
 			bot_pump(w->bot, 150);
 			return;
 		}
+	/* (0.119) the first nine have what one begins with: it changes places with
+	 * one of them, by clicks, as this is the inventory of 36 slots */
+	for (i = 9; i < G_N_ELEMENTS(w->bot->inv); i++)
+		if (w->bot->inv[i].item == id && w->bot->inv[i].count > 0)
+		{
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_LEFT));
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 4u, (guint)CRAFT_CLICK_LEFT));
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", i, (guint)CRAFT_CLICK_LEFT));
+			BOT_WAIT(w->bot, w->bot->inv[4].item == id);
+			bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", 4u));
+			bot_pump(w->bot, 150);
+			return;
+		}
 	g_assert_not_reached();
 }
 

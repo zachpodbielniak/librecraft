@@ -204,6 +204,79 @@ test_founded(
 	g_assert_cmpuint(RAIL(w)->bases->len, ==, 1);
 }
 
+/* how many of @item lie in the cabinets of the car @s lives in; -1: no such car */
+static gint
+in_the_car(
+	World        *w,
+	CraftSession *s,
+	const gchar  *item,
+	gboolean     *warm
+){
+	CraftVehicle *v = g_hash_table_lookup(w->server->car_rooms, &s->spawn_vehicle);
+	CraftBlockEntity *cargo = (v != NULL) ? craft_vehicle_get_cargo(v) : NULL;
+	guint16 id = craft_item_registry_lookup(w->server->items, item);
+	gint n = 0;
+	guint i;
+
+	if (cargo == NULL)
+		return -1;
+	*warm = ((CraftCamper *)craft_vehicle_get_camper(v))->climate;
+	for (i = 0; i < craft_inventory_get_size(craft_block_entity_get_inventory(cargo)); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(craft_block_entity_get_inventory(cargo), i);
+
+		n += (!craft_item_stack_is_empty(st) && st->item == id) ? st->count : 0;
+	}
+	return n;
+}
+
+/* 1b. what one begins with (0.119): a pistol and a bat at hand, with rounds and
+ * torches, a heater that runs, and a long gun with eight rounds in the car.
+ * Once: who dies has the knife, and who joins the party finds no second one */
+static void
+test_outfit(
+	World         *w,
+	gconstpointer  data
+){
+#define HAS(NAME) bot_count(b, craft_item_registry_lookup(w->server->items, (NAME)))
+	Bot *b = w->bot;
+	Bot *other;
+	gboolean warm = FALSE;
+	guint i;
+
+	(void)data;
+	WAIT_FOR(b, 30, session(w, "Hero") != NULL && session(w, "Hero")->has_spawn && in_the_car(w, session(w, "Hero"), "lever_rifle", &warm) == 1);
+	g_assert_true(warm);
+	g_assert_cmpint(in_the_car(w, session(w, "Hero"), "round_44_fmj", &warm), ==, 8);
+	g_assert_cmpint(in_the_car(w, session(w, "Hero"), "winter_coat", &warm), ==, 1);
+	WAIT_FOR(b, 10, HAS("pistol") == 1 && HAS("round_9mm_fmj") == 20 && HAS("torch") == 6);
+	/* the bat in its slot, and nothing at one's feet */
+	g_assert_cmpuint(b->inv[3].item, ==, craft_item_registry_lookup(w->server->items, "baseball_bat"));
+	g_assert_cmpuint(HAS("pocket_knife"), ==, 1);
+	g_assert_false(bot_chat_contains(b, "fell at your feet"));
+	/* food, water and torches have a key */
+	for (i = 4; i < 9; i++)
+		if (b->inv[i].item == craft_item_registry_lookup(w->server->items, "torch"))
+			break;
+	g_assert_cmpuint(i, <, 9);
+	/* somebody else in the party: a kit of their own, and the car as it was */
+	other = bot_join(w->server, "Other");
+	say(b, "/party invite Other");
+	say(other, "/party join");
+	WAIT_FOR(other, 20, session(w, "Other")->has_spawn && session(w, "Other")->spawn_vehicle == session(w, "Hero")->spawn_vehicle);
+	g_assert_cmpint(in_the_car(w, session(w, "Hero"), "lever_rifle", &warm), ==, 1);
+	bot_free(other);
+	/* dead and back: what one had lies with the body, and no second pistol */
+	say(b, "/kill");
+	WAIT_FOR(b, 10, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	WAIT_FOR(b, 20, !b->dead && HAS("canned_beans") == 1);
+	bot_pump(b, 500);
+	g_assert_cmpuint(HAS("pistol"), ==, 0);
+	g_assert_cmpuint(HAS("torch"), ==, 0);
+#undef HAS
+}
+
 /* 2. a stranger has a train on another row; a friend shares the first */
 static void
 test_party(
@@ -282,6 +355,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/zombie-train/founded", World, NULL, setup, test_founded, teardown);
+	g_test_add("/zombie-train/outfit", World, NULL, setup, test_outfit, teardown);
 	g_test_add("/zombie-train/party", World, NULL, setup, test_party, teardown);
 	g_test_add("/zombie-train/restart", World, NULL, setup, test_restart, teardown);
 	g_test_add("/zombie-train/found-not-made", World, NULL, setup, test_found_not_made, teardown);

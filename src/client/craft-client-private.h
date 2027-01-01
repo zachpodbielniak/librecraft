@@ -132,6 +132,8 @@ typedef enum
 	CRAFT_PAD_NAV_MENU,
 	CRAFT_PAD_NAV_TURN,     /* turn the item held (the grid inventory) */
 	CRAFT_PAD_NAV_QUICK,    /* bind the item to a quick slot (the grid inventory) */
+	CRAFT_PAD_NAV_TAKE_ALL, /* everything out of the open container (0.119) */
+	CRAFT_PAD_NAV_USE,      /* eat, drink or put on what the pointer is on (0.119) */
 	CRAFT_N_PAD_NAV
 } CraftPadNav;
 
@@ -1240,6 +1242,8 @@ void     craft_look_symbol          (CraftLookSymbol symbol, gint x, gint y, gin
 gboolean craft_look_block           (CraftClient *self, guint16 block, gint x, gint y, gint size);
 void     craft_client_tooltip       (CraftClient *self, const CraftItemStack *st, const gchar *more);
 void     craft_client_tooltip_draw  (CraftClient *self, gint scale);
+const gchar *craft_client_use_word (CraftClient *self, const CraftItemDef *def);
+void         craft_client_use_hovered (CraftClient *self, guint slot);
 gint     craft_client_grid_scale    (CraftClient *self, gint *cell);
 void     craft_client_hands_draw_item (CraftClient *self, const CraftItemDef *def, const gdouble *at, gfloat turn, gfloat size);
 

@@ -971,7 +971,9 @@ opens_instead(
 	 * a machine one looks at is meant as far as the arm reaches: with a gun in
 	 * the hand they stayed shut from there, and nobody could know why */
 	{
-		const gchar *name = self->rv_has_target ? "door" : lrg_voxel_block_registry_get_name(self->registry, craft_parts_whole(self->parts, t->id));
+		/* (0.119: in a car only its doors are doors.  The heater on its wall did
+		 * nothing from the middle of the room for who had a pistol in hand) */
+		const gchar *name = lrg_voxel_block_registry_get_name(self->registry, self->rv_has_target ? t->id : craft_parts_whole(self->parts, t->id));
 
 		if (t->distance > ((name == NULL || strstr(name, "door") != NULL) ? 3.2 : 4.5))
 			return FALSE;

@@ -67,7 +67,8 @@ enum
 	CRAFT_GRID_PUT_GEAR = 10,
 	CRAFT_GRID_PUT_ARMOUR,
 	CRAFT_GRID_PUT_CASE,
-	CRAFT_GRID_PUT_DROP
+	CRAFT_GRID_PUT_DROP,
+	CRAFT_GRID_PUT_TOOLBAR      /* (0.119) @grid: 0 to 4, the keys 5 to 9 */
 };
 
 typedef struct
@@ -223,6 +224,7 @@ struct _CraftSession
 	guint             needs_ticks;   /* ticks to the next needs update */
 	gboolean          sick;          /* drank dirty water: food and thirst drain fast for a while */
 	guint             sick_seconds;
+	guint64              heater_told;     /* the tick they were told that the heater beside them is off (0.119) */
 	gboolean          track_started; /* a track layer was used once (0.48): */
 	gdouble           track_from[3]; /* where the track begins */
 	gdouble           joined_at[3];  /* (0.97) where they came into the world: a seat they left in is theirs again */
@@ -2146,6 +2148,8 @@ gboolean     craft_lying_load                (CraftServer       *self,
 void         craft_needs_session_tick        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
+gboolean     craft_needs_is_drink            (CraftServer       *self,
+                                              guint16            item);
 gboolean     craft_needs_drink               (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);

@@ -99,18 +99,17 @@ enum
 
 static GParamSpec *props[N_PROPS];
 
-/* gives the respawn kit through the context */
+/* gives a kit through the context */
 static void
 give_kit(
-	CraftWorldMode   *self,
+	const GPtrArray  *kit,
 	CraftModeContext *ctx
 ){
-	const CraftWorldModeSettings *s = craft_world_mode_get_settings(self);
 	guint i;
 
-	for (i = 0; s->respawn_kit != NULL && i < s->respawn_kit->len; i++)
+	for (i = 0; kit != NULL && i < kit->len; i++)
 	{
-		const CraftWorldModeKitItem *k = g_ptr_array_index(s->respawn_kit, i);
+		const CraftWorldModeKitItem *k = g_ptr_array_index(kit, i);
 
 		craft_mode_context_give(ctx, k->item, k->count);
 	}
@@ -126,8 +125,13 @@ default_player_joined(
 
 	if (s->intro != NULL && *s->intro != '\0')
 		craft_mode_context_tell(ctx, s->intro);
+	/* (the weapons of the first kit before the knife of the other: the better one
+	 * is what one has in hand, 0.119) */
 	if (first_time)
-		give_kit(self, ctx);
+	{
+		give_kit(s->start_kit, ctx);
+		give_kit(s->respawn_kit, ctx);
+	}
 }
 
 static CraftDeathRule
@@ -144,7 +148,7 @@ default_player_respawn(
 	CraftWorldMode   *self,
 	CraftModeContext *ctx
 ){
-	give_kit(self, ctx);
+	give_kit(craft_world_mode_get_settings(self)->respawn_kit, ctx);
 }
 
 /* what the city generator calls a spot: below ground first (0.69: "sewer",

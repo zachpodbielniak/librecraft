@@ -71,6 +71,7 @@ A mode is one YAML file: =data/modes/<name>.yaml=, or =modes/<name>.yaml= inside
 | =death.rule= | =drop=, =body=, =keep= | what dying does to what is carried: dropped, a [[file:inventory-grid.org::#bodies][body]] that keeps it, or kept |
 | =death.body_days= | days (3) | how long a body lasts |
 | =death.respawn_kit= | =item: count= | given on first joining and on every respawn |
+| =start_kit= | =item: count= | (0.119) given on first joining only, before the respawn kit: weapons in it get the weapon slots |
 | =needs.food=, =needs.water=, =needs.warmth= | =true=, =false= | hunger, [[file:needs.org][thirst and body warmth]] |
 | =needs.water_rate=, =needs.warmth_rate= | 0-100 (1) | how fast thirst comes and the body warms or cools |
 | =systems.monsters= | =true= | hostile mobs spawn |

@@ -292,6 +292,45 @@ craft_train_base_train(
 	return train_of_room(rail, b->room, b->who, index);
 }
 
+/*
+ * furnish:
+ *
+ * What a party's first car has in it (0.119): the heater on, and the mode's
+ * `train.start_cargo` in its cabinets.  Whoever began in the snow froze within
+ * minutes, beside a heater that was off and that nothing spoke of.
+ */
+static void
+furnish(
+	CraftServer  *self,
+	CraftVehicle *v
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+	CraftCamper *c = craft_vehicle_get_camper(v);
+	CraftBlockEntity *cargo = craft_vehicle_get_cargo(v);
+	guint i;
+
+	if (ms == NULL)
+		return;
+	if (c != NULL && ms->start_heater && craft_vehicle_get_spec(v)->climate)
+	{
+		c->climate = TRUE;
+		c->battery = craft_vehicle_get_spec(v)->battery;
+		craft_entity_mark_data_changed(CRAFT_ENTITY(v));
+	}
+	for (i = 0; cargo != NULL && ms->start_cargo != NULL && i < ms->start_cargo->len; i++)
+	{
+		const CraftWorldModeKitItem *k = g_ptr_array_index(ms->start_cargo, i);
+		CraftItemStack st = { 0, 0, 0, 0 };
+
+		st.item = craft_item_registry_lookup(self->items, k->item);
+		st.count = (guint16)MIN(k->count, 999u);
+		if (st.item == CRAFT_ITEM_NONE)
+			g_message("librecraft: world mode %s: train.start_cargo: there is no %s", ms->name, k->item);
+		else
+			craft_inventory_add(craft_block_entity_get_inventory(cargo), &st);
+	}
+}
+
 /* a bed of @v nobody of the party wakes in yet, else its aisle */
 static void
 pick_bed(
@@ -392,6 +431,7 @@ craft_train_base_global_tick(
 			b = g_new0(TrainBase, 1);
 			b->leads = craft_train_leads_new();
 			b->who = g_ascii_strdown(s->name, -1);
+			b->bare = TRUE;
 			b->row = free_row(rail);
 			g_ptr_array_add(rail->bases, b);
 			if (!clear_stop(self, b->row, &st) || set_down(self, rail, &st, s->name) == NULL)
@@ -405,9 +445,14 @@ craft_train_base_global_tick(
 			continue;
 		car = &g_array_index(t->cars, TrainCar, index);
 		b->room = car->room;
+		v = g_hash_table_lookup(self->car_rooms, &car->room);
+		if (b->bare && v != NULL && !craft_entity_is_removed(CRAFT_ENTITY(v)))
+		{
+			b->bare = FALSE;
+			furnish(self, v);
+		}
 		if (s->has_spawn)
 			continue;
-		v = g_hash_table_lookup(self->car_rooms, &car->room);
 		if (v == NULL || craft_entity_is_removed(CRAFT_ENTITY(v)))
 			continue;
 		pick_bed(self, v, s->spawn_cell);

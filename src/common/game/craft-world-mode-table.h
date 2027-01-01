@@ -130,6 +130,8 @@ typedef struct
  * @body_days: how many game days a body lasts
  * @respawn_kit: (element-type CraftWorldModeKitItem): what a player gets
  *   when they first join and each time they respawn
+ * @start_kit: (element-type CraftWorldModeKitItem): (0.119) what they get on
+ *   top of it the first time, and never again
  * @need_food: hunger
  * @need_water: thirst (0.54)
  * @need_warmth: body temperature (0.54)
@@ -160,6 +162,9 @@ typedef struct
  * @train_hints: (0.76) whether who is stuck at a hidden stop is helped after ten minutes
  * @start_train: (0.76) (array zero-terminated=1): the rolling stock a party starts with
  * @start_fuel: (0.76) how full its engine's tank is, 0 to 1
+ * @start_cargo: (element-type CraftWorldModeKitItem): (0.119) what lies in the
+ *   cabinets of the car they live in
+ * @start_heater: (0.119) whether its heater is on from the start
  * @town_classes: (0.77) (array zero-terminated=1): the settlements people live in
  *   (village, town, metro); empty for none
  * @town_resident: (0.77) (nullable): the kind of person who lives there (data/factions.yaml)
@@ -193,6 +198,9 @@ typedef struct
 	CraftDeathRule         death;
 	gdouble                body_days;
 	GPtrArray             *respawn_kit;
+	GPtrArray             *start_kit;
+	GPtrArray             *start_cargo;
+	gboolean               start_heater;
 	gboolean               need_food;
 	gboolean               need_water;
 	gboolean               need_warmth;

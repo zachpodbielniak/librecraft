@@ -1560,6 +1560,34 @@ pillar_of(
 }
 
 /**
+ * craft_control_hemmed: (skip)
+ * @c: a client in a world
+ *
+ * Whether what is set up here shuts the player in on all four sides (0.119).
+ * No way is dug through a machine or its pipes, so the only one out is over
+ * them.  One built its chemical works about the dip it stood in, and was there
+ * until the end.
+ *
+ * Returns: whether it does
+ */
+gboolean
+craft_control_hemmed(
+	CraftClient *c
+){
+	static const gint side[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+	gint x = (gint)floor(c->pos[0]);
+	gint y = (gint)floor(c->pos[1] + 0.05);
+	gint z = (gint)floor(c->pos[2]);
+	gint k;
+
+	for (k = 0; k < 4; k++)
+		if (!craft_control_keeps(c, lrg_voxel_world_get_voxel(c->world, x + side[k][0], y, z + side[k][1])) &&
+		    !craft_control_keeps(c, lrg_voxel_world_get_voxel(c->world, x + side[k][0], y + 1, z + side[k][1])))
+			return FALSE;
+	return TRUE;
+}
+
+/**
  * craft_control_pillars: (skip)
  * @c: a client in a world
  *
@@ -1579,10 +1607,14 @@ craft_control_pillars(
 	gint x = (gint)floor(c->pos[0]);
 	gint y = (gint)floor(c->pos[1] + 0.05);
 	gint z = (gint)floor(c->pos[2]);
-	gboolean walled = solid(c, x, y + 2, z) || solid(c, x, y + 3, z);
+	gboolean hemmed = craft_control_hemmed(c);
+	gboolean walled = hemmed || solid(c, x, y + 2, z) || solid(c, x, y + 3, z);
 	gint k;
 
-	if (has_pickaxe(c) || pillar_of(c) == NULL || c->swim_fluid != 0 || !solid(c, x, y - 1, z))
+	/* (between its own machines with a pickaxe too, but not up through one) */
+	if (hemmed && craft_control_keeps(c, lrg_voxel_world_get_voxel(c->world, x, y + 2, z)))
+		return FALSE;
+	if ((has_pickaxe(c) && !hemmed) || pillar_of(c) == NULL || c->swim_fluid != 0 || !solid(c, x, y - 1, z))
 		return FALSE;
 	if (!craft_control_dry_above(c, x, y, z))
 		return FALSE;

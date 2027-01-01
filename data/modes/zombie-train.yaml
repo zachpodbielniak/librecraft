@@ -37,3 +37,15 @@ train:
   # what a party starts with, front first, and how full its tank is
   start: [gasoline_railcar, living_car]
   start_fuel: 0.4
+  # (0.119) the heater of the living car runs from the start, on a full battery
+  start_heater: true
+  # and what is in its cabinets: a long gun with a handful of rounds, and
+  # something to go out into the snow in
+  start_cargo:
+    lever_rifle: 1
+    round_44_fmj: 8
+    winter_coat: 1
+    wool_hat: 1
+    torch: 8
+    canned_beans: 2
+    water_bottle: 2

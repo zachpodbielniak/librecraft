@@ -383,6 +383,8 @@ world_setup(
 	craft_config_set_int(w->config, "server.world.spawn_radius", 0, NULL);
 	craft_config_set_int(w->config, "server.world.autosave_interval", 0, NULL);
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", "survival", NULL);
+	/* (a storm burnt the workstation out that answers) */
+	craft_config_set_boolean(w->config, "server.weather.enabled", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
 	craft_config_set_int(w->config, "server.performance.tick_rate", 100, NULL);

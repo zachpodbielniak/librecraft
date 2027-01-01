@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (43)
+#define CRAFT_PROTOCOL_VERSION (44)
 
 /**
  * CRAFT_GRID_TIDY:
@@ -313,6 +313,8 @@ G_BEGIN_DECLS
  * @CRAFT_PACKET_MENU: server → client `(ssa(ssb))`: a window of things to
  *   choose: its title, a line or two, and for each row what is on its button,
  *   the command it says and whether it can be chosen (0.97)
+ * @CRAFT_PACKET_INV_USE: client → server `(u)`: eat, drink, use (medicine) or
+ *   put on what is in that inventory slot, without holding it (0.119)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -414,6 +416,7 @@ typedef enum
 	CRAFT_PACKET_USE_OFFHAND,
 	CRAFT_PACKET_HELD,
 	CRAFT_PACKET_MENU,
+	CRAFT_PACKET_INV_USE,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

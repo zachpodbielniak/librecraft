@@ -951,6 +951,54 @@ draw_trader(
 	return hover;
 }
 
+/**
+ * craft_client_use_word: (skip)
+ * @self: the client
+ * @def: an item
+ *
+ * Returns: (nullable): what using it out of the inventory does to it
+ *   ("eat", "drink", "use", "wear"); %NULL: nothing (0.119)
+ */
+const gchar *
+craft_client_use_word(
+	CraftClient        *self,
+	const CraftItemDef *def
+){
+	const CraftArmourSpec *a = (self->combat != NULL) ? craft_combat_table_armour(self->combat, def->id) : NULL;
+
+	if (def->heal > 0.0)
+		return "use";
+	if (g_str_has_suffix(def->name, "water_bottle") || strcmp(def->name, "soda") == 0 || strcmp(def->name, "milk_bucket") == 0)
+		return "drink";
+	if (def->kind == CRAFT_ITEM_KIND_FOOD)
+		return "eat";
+	return (a != NULL && a->slot != CRAFT_ARMOUR_OFFHAND) ? "wear" : NULL;
+}
+
+/**
+ * craft_client_use_hovered: (skip)
+ * @self: the client
+ * @slot: the inventory slot the pointer is on
+ *
+ * The U key or the pad's right stick pressed in: eats, drinks, uses or puts on
+ * what lies there, without a way through the hand (0.119).
+ */
+void
+craft_client_use_hovered(
+	CraftClient *self,
+	guint        slot
+){
+	const CraftItemDef *def = (slot < CRAFT_CLIENT_INV_SLOTS && !craft_item_stack_is_empty(&self->inv[slot]))
+	                          ? craft_item_registry_get(self->items, self->inv[slot].item) : NULL;
+
+	if (def == NULL || craft_client_use_word(self, def) == NULL || craft_ui_has_text() || self->palette_typing)
+		return;
+	if (!craft_ui_key_pressed(KEY_U) && !craft_ui_nav_pressed(CRAFT_PAD_NAV_USE))
+		return;
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_USE, "(u)", slot));
+	craft_client_audio_play(self, CRAFT_SOUND_CLICK, NULL);
+}
+
 /*
  * draw_container:
  *
@@ -1005,7 +1053,10 @@ draw_container(
 		/* (0.97) everything in it at once, as far as there is room */
 		if (used > 0)
 		{
-			gint w = MeasureText("Take all", 8 * scale) + 12 * scale;
+			/* (0.119: from anywhere in the window with one press) */
+			const gchar *key = craft_ui_pad_mode() ? craft_pad_role_label(self->pad, "stick-left-click") : "G";
+			gint kw = MeasureText(key, 7 * scale) + 5 * scale;
+			gint w = MeasureText("Take all", 8 * scale) + 12 * scale + kw;
 			Rectangle r = { (gfloat)(l->x0 + 9 * step - l->gap - w), (gfloat)(top - 15 * scale), (gfloat)w, (gfloat)(12 * scale) };
 			gboolean over = CheckCollisionPointRec(mouse, r);
 
@@ -1014,7 +1065,9 @@ draw_container(
 			if (over)
 				DrawRectangleRec(r, (Color){ 255, 255, 255, 40 });
 			DrawText("Take all", (gint)r.x + 6 * scale, (gint)r.y + 2 * scale, 8 * scale, RAYWHITE);
-			if (over && craft_ui_pressed(MOUSE_BUTTON_LEFT))
+			DrawText(key, (gint)(r.x + r.width) - kw, (gint)r.y + 3 * scale, 7 * scale, (Color){ 255, 220, 120, 255 });
+			if ((over && craft_ui_pressed(MOUSE_BUTTON_LEFT)) || craft_ui_nav_pressed(CRAFT_PAD_NAV_TAKE_ALL) ||
+			    (craft_ui_key_pressed(KEY_G) && !craft_ui_has_text() && !self->palette_typing))
 			{
 				for (i = 0; i < self->container_size; i++)
 					if (!craft_item_stack_is_empty(&self->container[i]))
@@ -1520,7 +1573,15 @@ craft_client_draw_inventory(
 			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)hover,
 			                                                IsKeyDown(KEY_LEFT_CONTROL) ? (guint)CRAFT_CLICK_THROW_ALL : (guint)CRAFT_CLICK_THROW));
 		if (!craft_item_stack_is_empty(st) && craft_item_stack_is_empty(&self->cursor))
-			craft_client_tooltip(self, st, NULL);
+		{
+			const CraftItemDef *def = craft_item_registry_get(self->items, st->item);
+			const gchar *use = (hover < 36 && !self->grid_on && def != NULL) ? craft_client_use_word(self, def) : NULL;
+
+			craft_client_tooltip(self, st, (use != NULL)
+			                     ? TextFormat("%s: %s", craft_ui_pad_mode() ? craft_pad_role_label(self->pad, "stick-right-click") : "U", use) : NULL);
+			if (use != NULL)
+				craft_client_use_hovered(self, (guint)hover);
+		}
 	}
 	/* in creative, dropping the cursor outside the panel deletes it (not over the grid panel, 0.55) */
 	else if (creative && craft_ui_pressed(MOUSE_BUTTON_LEFT) && !craft_item_stack_is_empty(&self->cursor) &&

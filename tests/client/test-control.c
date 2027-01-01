@@ -676,6 +676,30 @@ test_ground(void)
 		g_assert_true(craft_control_dry_above(client, 1, 11, 0));
 		fill(w, lrg_voxel_block_registry_lookup(client->registry, "water"), 0, 22, 0, 0, 22, 0);
 		g_assert_false(craft_control_dry_above(client, 0, 11, 0));
+		/* (0.119) in a dip with its own machines all round it goes up over them,
+		 * with a pickaxe as well: no way is dug through those.  Not while one
+		 * side is open, nor up through a pipe */
+		{
+			guint16 pipe = lrg_voxel_block_registry_lookup(client->registry, "pipe");
+
+			fill(w, LRG_VOXEL_AIR, -4, 11, -4, 4, 26, 4);
+			client->inv[3].item = pick;
+			client->inv[3].count = 1;
+			g_assert_false(craft_control_hemmed(client));
+			g_assert_false(craft_control_pillars(client));
+			fill(w, stone, -1, 11, -1, 1, 11, 1);
+			fill(w, pipe, -1, 12, -1, 1, 12, 1);
+			fill(w, LRG_VOXEL_AIR, 0, 11, 0, 0, 12, 0);
+			g_assert_true(craft_control_hemmed(client));
+			g_assert_true(craft_control_pillars(client));
+			lrg_voxel_world_set_voxel(w, 0, 13, 0, pipe);
+			g_assert_false(craft_control_pillars(client));
+			lrg_voxel_world_set_voxel(w, 0, 13, 0, LRG_VOXEL_AIR);
+			lrg_voxel_world_set_voxel(w, 1, 12, 0, LRG_VOXEL_AIR);
+			g_assert_false(craft_control_hemmed(client));
+			g_assert_false(craft_control_pillars(client));
+			fill(w, LRG_VOXEL_AIR, -1, 11, -1, 1, 13, 1);
+		}
 		memset(client->inv, 0, sizeof client->inv);
 		/* (0.100) a river beside a shaft: not straight on into it, but along the
 		 * river, and out over a ledge one can climb down */

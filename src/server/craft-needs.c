@@ -367,6 +367,19 @@ craft_needs_session_tick(
 			G_GNUC_FALLTHROUGH;
 		case CRAFT_NEEDS_STATE_COLD:
 			s->food = MAX(0.0, s->food - 0.02);
+			/* (0.119) in a car or a camper whose heater is off: nobody knows what
+			 * the grille on the wall is.  Once a minute, and not as it warms up */
+			if (!comfort && survival && (s->heater_told == 0 || region->ticks >= s->heater_told + 60u * tps))
+			{
+				CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
+
+				if (v != NULL && craft_vehicle_get_spec(v)->climate)
+				{
+					s->heater_told = MAX(region->ticks, 1u);
+					craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+					                                              "You are cold, and the heater in here is off: it is the grille on the wall. Use it."));
+				}
+			}
 			break;
 		case CRAFT_NEEDS_STATE_HEATSTROKE:
 			if (region->ticks / tps % 5 == 0)
@@ -443,6 +456,27 @@ fill_bottle(
 			return FALSE;
 	}
 	return FALSE;
+}
+
+/**
+ * craft_needs_is_drink: (skip)
+ * @self: the server
+ * @item: an item's id
+ *
+ * Returns: whether it is something to drink (data/needs.yaml)
+ */
+gboolean
+craft_needs_is_drink(
+	CraftServer *self,
+	guint16      item
+){
+	gboolean is;
+
+	load_data(self);
+	g_mutex_lock(&data_lock);
+	is = g_hash_table_contains(drink_by_item, GUINT_TO_POINTER((guint)item));
+	g_mutex_unlock(&data_lock);
+	return is;
 }
 
 /**

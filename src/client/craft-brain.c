@@ -195,6 +195,7 @@ struct _CraftBrain
 	guint            works_goes;  /* looks into the plant without rubber in it */
 	guint            works_tries; /* pieces of it that did not go where they belong, in a row */
 	gboolean         works_fed;   /* it had sulfur and coal for it */
+	gboolean         hemmed;      /* its own machines were in the way just now (0.119) */
 	gboolean         works_sour;  /* there is sulfur in the plant (0.118) */
 	gboolean         works_seen;  /* it has looked into it since the start */
 	guint            works_trips; /* walks back to it that did not get there */
@@ -783,6 +784,7 @@ on_completed(
 	}
 	if (b->key != NULL && g_strcmp0(b->key, "roam") == 0)
 		b->lost = ok ? 0 : b->lost + 1;
+	b->hemmed = !ok && why != NULL && g_str_has_prefix(why, "what is set up here is in the way");
 	if (ok && b->key != NULL && strcmp(b->key, "mine") == 0)
 		b->mine_failed = 0;
 	/* (it slept, and the morning is there: the first grey hour is no night to it
@@ -6325,12 +6327,16 @@ way_up(
 	gint x = (gint)floor(c->pos[0]);
 	gint z = (gint)floor(c->pos[2]);
 	gint top;
+	gint bench[3];
 
 	/* (the way it came is walked, not dug) */
 	if (trail_leads(b))
 		return SPENT;
-	/* (with the wood for another, that one does the rest) */
-	if (wood_carried(b) >= ((craft_control_count(b->control, "crafting_table") > 0) ? 2u : 6u))
+	/* (with the wood for another, that one does the rest.  A bench beside it is
+	 * as good as one in the bag, 0.119: it set its bench down for a furnace, had
+	 * too little wood for another one then, packed it up to climb out, had
+	 * enough again, and so on for a quarter of an hour) */
+	if (wood_carried(b) >= ((craft_control_count(b->control, "crafting_table") > 0 || craft_control_nearest(b->control, "crafting_table", 5, TRUE, bench)) ? 2u : 6u))
 		return SPENT;
 	for (top = MIN(c->max_y, (gint)c->pos[1] + 128); top > (gint)c->pos[1] && !blocked(c, x, top, z); top--)
 		;
@@ -8650,6 +8656,17 @@ craft_brain_frame(
 		if ((rule == CRAFT_BRAIN_RULE_STEP || rule == CRAFT_BRAIN_RULE_FIND_FOOD || rule == CRAFT_BRAIN_RULE_FETCH ||
 		     rule == CRAFT_BRAIN_RULE_LOOT || rule == CRAFT_BRAIN_RULE_ROAM) && b->work_phase == WORK_NONE)
 		{
+			/* (between its own machines: over them, 0.119) */
+			if (b->hemmed)
+			{
+				b->hemmed = FALSE;
+				if (craft_control_hemmed(c) && !resting(b, "over the machines"))
+				{
+					rest(b, "over the machines", RESTS / 6);
+					act(b, rule, NULL, "surface", NULL);
+					return;
+				}
+			}
 			/* (out of the night's hole before anything: from its bottom no way leads
 			 * to the table, and there is no room to put another down) */
 			if (b->pit != G_MININT && (c->pos[1] >= b->pit - 0.5 || craft_brain_deep_down(c) || ++b->pit_tries > 4))
@@ -8688,6 +8705,10 @@ craft_brain_frame(
 			act(b, CRAFT_BRAIN_RULE_HEAL, NULL, "dig", o);
 			return;
 		}
+		/* (with its bench, when it is not hurt yet: a second's work, and without it
+		 * it scratched itself up by hand once more, 0.119) */
+		if (c->health >= 12.0 && takes_along(b, CRAFT_BRAIN_RULE_HEAL, TRUE))
+			return;
 		rest(b, "smelt below", 4 * RESTS);
 		/* (in a house it is up already) */
 		rest(b, "bad air", RESTS / 6);

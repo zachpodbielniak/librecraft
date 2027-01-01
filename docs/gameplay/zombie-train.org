@@ -22,7 +22,7 @@
 | | |
 |-+-|
 | world | the =mainline= generator |
-| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop; on you a rig with a knife, water, beans and an empty canister for the pumps (0.97) |
+| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop; on you a rig with a knife, water, beans and an empty canister for the pumps (0.97), a pistol with 20 rounds, a baseball bat, six torches and two bandages (0.119). The car's heater runs on a full battery, and in its cabinets lie a lever rifle with eight rounds, a winter coat, a wool hat, torches, food and water. Once: after a death you have the first five, and your body the rest |
 | you wake | in a bed aboard, wherever the train is by then |
 | death | a body that keeps your things, as in zombie survival |
 | engines and cars | found, never crafted (only the [[#trolley][hand trolley]] can be built) |
@@ -144,6 +144,8 @@ When the tank is dry, build a hand trolley (planks, iron and a stick), set it on
 | =train.hints= | a word of help after ten minutes at a closed stop |
 | =train.start= | what a party starts with, front first |
 | =train.start_fuel= | how full its tank is, 0 to 1 |
+| =train.start_heater= | whether the heater of the car you live in runs from the start, on a full battery (0.119) |
+| =train.start_cargo= | what lies in its cabinets: =item: count= (0.119) |
 
 * How it works
 :PROPERTIES:

@@ -43,7 +43,7 @@ item_name(
 	return (def != NULL) ? def->name : NULL;
 }
 
-/* {"item", "count", "slot", "wear"}, or nothing for an empty stack */
+/* {"item", "count", "slot", "wear", "rounds", "jammed"}, or nothing for an empty stack */
 static void
 add_stack(
 	CraftClient          *c,
@@ -61,6 +61,13 @@ add_stack(
 	json_object_set_int_member(o, "count", st->count);
 	if (st->damage > 0)
 		json_object_set_int_member(o, "wear", st->damage);
+	/* (0.123) what is in a gun, and whether it fires at all */
+	if (c->combat != NULL && craft_combat_table_gun(c->combat, st->item) != NULL && craft_combat_table_gun(c->combat, st->item)->magazine > 0)
+	{
+		json_object_set_int_member(o, "rounds", craft_gun_data_count(st->data));
+		if (slot >= 0 && slot < (gint)G_N_ELEMENTS(c->jammed) && c->jammed[slot] == st->item)
+			json_object_set_boolean_member(o, "jammed", TRUE);
+	}
 	json_array_add_object_element(a, o);
 }
 

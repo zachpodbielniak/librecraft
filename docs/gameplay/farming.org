@@ -28,7 +28,7 @@ A hoe tills dirt or grass into farmland; a seed used on farmland plants it. Ever
 | pumpkins | pumpkin seeds | a pumpkin, 1-2 seeds | slow (0.20) | pie, seeds for oil |
 | berry bush | berries (on grass or dirt) | 2-3 berries, picked by hand | 0.20 | food, pigs; it grows back |
 
-The number is a crop's chance of a stage on a random tick, before the season, the weather, water and its farmland scale it. A berry bush is not broken to harvest: use it when it is ripe (empty-handed or with anything) and it drops its berries and goes back to its third stage.
+The number is a crop's chance of a stage on a random tick, before the season, the weather, water and its farmland scale it. A random tick comes about every three and a half minutes, so wheat on wet ground is ripe after about 20 minutes, one day of the game, and after about half an hour on dry ground (0.123; it was an hour and more before). That is in summer: spring is a little faster, autumn slower, and in winter it takes five times as long, so lay in wheat before or grow it under glass. Corn and cotton take about 27 minutes on wet ground, pumpkins about 35. Crops only grow while somebody is near enough for their chunk to be loaded. A berry bush is not broken to harvest: use it when it is ripe (empty-handed or with anything) and it drops its berries and goes back to its third stage.
 
 *Where to find seeds:* wild tall grass sometimes drops wheat seeds, corn, rapeseed and cotton seeds; ferns drop potatoes, berries and pumpkin seeds; cabin loot chests hold potatoes, corn, pumpkin and cotton seeds.
 

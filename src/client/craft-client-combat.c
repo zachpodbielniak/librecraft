@@ -113,6 +113,21 @@ shoot(
 }
 
 /**
+ * craft_client_gun_jammed: (skip)
+ * @self: a client
+ *
+ * Returns: whether the gun in the hand is jammed: only a reload or a cleaning
+ *   kit helps (0.123)
+ */
+gboolean
+craft_client_gun_jammed(
+	CraftClient *self
+){
+	return self->selected < G_N_ELEMENTS(self->jammed) && self->jammed[self->selected] != CRAFT_ITEM_NONE &&
+	       self->jammed[self->selected] == self->inv[self->selected].item;
+}
+
+/**
  * craft_client_combat_update: (skip)
  * @self: a client
  * @dt: seconds since the last frame
@@ -204,12 +219,14 @@ craft_client_combat_hud(
 		}
 	}
 	/* (at the controls the dashboard is written there) */
-	if ((armour > 0.0 || ballistic > 0.0) && self->vehicle == 0 && self->train == 0)
+	/* (a wool hat is no "Armour 0, against bullets 0") */
+	if ((armour >= 0.5 || ballistic >= 0.5) && self->vehicle == 0 && self->train == 0)
 	{
 		g_autofree gchar *text = g_strdup_printf("Armour %.0f, against bullets %.0f", armour, ballistic);
 
 		/* (0.97) over the line that says how warm one is and the bar of a suit's air */
-		if ((self->needs_flags & 2u) != 0)
+		/* (0.123: where one only gets thirsty the name is as high, and it stood in it) */
+		if ((self->needs_flags & 3u) != 0)
 			y -= 14 * scale;   /* (and over the name of what is held, which is higher there) */
 		/* (the same test as the gauge's own: aboard a ship on its way there is one too) */
 		if (self->o2_shown && craft_dimension_airless(craft_dimension_at(self->pos[0], self->pos[2])))
@@ -234,6 +251,16 @@ craft_client_combat_hud(
 		                                         craft_gun_data_fouling(data) > 120 ? "  (fouled)" : "");
 
 		DrawText(text, free_from, y - 10 * scale, 8 * scale, RAYWHITE);
+	}
+	/* (0.123) a jam, where one looks while nothing comes out: it was one line in
+	 * the chat, gone in a few seconds */
+	if (craft_client_gun_jammed(self) && self->reloading <= 0.0)
+	{
+		g_autofree gchar *text = craft_client_guide_text(self, "JAMMED: reload with {reload}");
+		gint w = MeasureText(text, 10 * scale);
+
+		DrawRectangle(cx - w / 2 - 4 * scale, self->height / 2 + 14 * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
+		DrawText(text, cx - w / 2, self->height / 2 + 16 * scale, 10 * scale, (Color){ 255, 120, 90, 255 });
 	}
 	/* a bow's draw, a reload */
 	if (self->drawing > 0.0 || self->reloading > 0.0)

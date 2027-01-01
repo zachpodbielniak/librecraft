@@ -671,6 +671,7 @@ craft_player_shelter(
 	s->shelter_wait = (seconds > 0) ? SHELTER_WAIT * tps : 0;
 	s->quiet_ticks = (seconds > 0) ? QUIET_AFTER * tps : 0;
 	s->shelter_clear = clear && seconds > 0;
+	s->fell = clear && seconds > 0;
 	memcpy(s->shelter_at, s->pos, sizeof(s->shelter_at));
 	if (seconds > 0 && clear)
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)",
@@ -741,8 +742,9 @@ craft_player_quiet_near(
  *
  * Whoever prowls round a respawn goes, so that the one who killed them there
  * does not do it again.  Those who belong there stay (a town's people, a
- * garrison, a patrol, sentinels, a boss, what hangs on a train), and so does what somebody else
- * nearby is fighting.
+ * garrison, a patrol, sentinels, a boss), and so does what somebody else
+ * nearby is fighting.  (0.123) What hangs on a train goes as well: it stayed,
+ * and killed the same player nine times in a minute and a half.
  */
 static void
 send_away(
@@ -758,7 +760,7 @@ send_away(
 		gdouble at[3];
 		gboolean theirs = FALSE;
 
-		if (!CRAFT_IS_MOB(e) || craft_entity_is_removed(e) || !craft_mob_is_hostile(CRAFT_MOB(e)) || craft_zombies_of_train(e) ||
+		if (!CRAFT_IS_MOB(e) || craft_entity_is_removed(e) || !craft_mob_is_hostile(CRAFT_MOB(e)) ||
 		    CRAFT_IS_SENTINEL(e) || CRAFT_IS_CINDER_COLOSSUS(e) || (CRAFT_IS_HUMAN(e) && craft_human_belongs(CRAFT_HUMAN(e))))
 			continue;
 		craft_entity_get_position(e, at);

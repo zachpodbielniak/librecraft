@@ -3,7 +3,7 @@
 #+categories: librecraft docs gameplay combat
 #+authors: Zach Podbielniak
 #+created: 2026-12-21T20:00:00-0500
-#+updated: 2026-12-21T20:00:00-0500
+#+updated: 2027-01-01T10:35:39-0500
 #+version: 0.41.0
 
 *[[file:../../index.org][Docs]]* > *[[file:index.org][Combat]]* > Bows and firearms
@@ -61,7 +61,10 @@ Each shot kicks the view up by the gun's recoil, and lands within its spread (de
 :PROPERTIES:
 :CUSTOM_ID: fouling
 :END:
-Black powder and cast lead foul a barrel; jacketed rounds and smokeless powder barely do. Past a fouling of 120 a gun may jam: the shot does not go off, and the next reload clears it. A *cleaning kit* (use it) cleans every gun in the hotbar; it has 20 uses. =server.combat.fouling= scales all of this (0 turns jams off).
+Black powder and cast lead foul a barrel; jacketed rounds and smokeless powder barely do. Past a fouling of 120 a gun may jam: the shot does not go off, and the next reload clears it, whether you have a round left for it or not. A red *JAMMED* under the crosshair names the key (0.123; it was a line in the chat). A jam is that one gun's: draw another and it fires, and the first stays jammed until you reload it. A *cleaning kit* (use it) cleans every gun in the hotbar; it has 20 uses. =server.combat.fouling= scales all of this (0 turns jams off).
+
+#+caption: A jam says what to press, where you look.
+[[file:../../images/m116-jam.png]]
 
 * Brass
 :PROPERTIES:

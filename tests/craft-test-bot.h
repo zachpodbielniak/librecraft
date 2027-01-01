@@ -41,6 +41,7 @@ typedef struct
 	guint            helds;
 	gdouble          ringing;      /* HEARING (0.94) */
 	guint            hearings;
+	guint16          jammed[9];    /* JAM (0.123): the gun in each key's slot */
 	guint            hordes;       /* HORDE packets: what follows the train */
 	gdouble          room_fumes;   /* GASES (0.94) */
 	gdouble          room_oxygen;
@@ -377,6 +378,16 @@ bot_pump(
 		case CRAFT_PACKET_HORDE:
 			b->hordes++;
 			break;
+		case CRAFT_PACKET_JAM:
+		{
+			guint slot;
+			guint16 gun;
+
+			g_variant_get(body, "(uq)", &slot, &gun);
+			g_assert_cmpuint(slot, <, G_N_ELEMENTS(b->jammed));
+			b->jammed[slot] = gun;
+			break;
+		}
 		case CRAFT_PACKET_HEARING:
 			g_variant_get(body, "(d)", &b->ringing);
 			b->hearings++;

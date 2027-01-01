@@ -3,7 +3,7 @@
 #+categories: librecraft docs gameplay
 #+authors: Zach Podbielniak
 #+created: 2026-12-25T23:00:00-0500
-#+updated: 2026-12-25T23:00:00-0500
+#+updated: 2027-01-01T10:35:39-0500
 #+version: 0.96.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Dying and coming back
@@ -44,8 +44,9 @@ Nobody gets to kill you again while you are still looking round (0.96):
 - *Nobody attacks you for 15 seconds.* Enemies do not see you, and bullets, claws and blasts do nothing. Falls, fire and hunger hurt as ever.
 - *The clock starts with your first step,* at the latest after a minute, so a world that loads slowly costs you nothing. Joining a server gives the same protection, but sends nobody away.
 - *It ends at once when you attack.* The chat tells you.
-- *Whoever prowled within 48 blocks of a respawn is gone.* Those who belong there stay: a town's people, a garrison and its leader, patrols, sentinels, the Colossus, what hangs on your train, and whatever another player nearby is fighting.
+- *Whoever prowled within 48 blocks of a respawn is gone.* Those who belong there stay: a town's people, a garrison and its leader, patrols, sentinels, the Colossus, and whatever another player nearby is fighting.
 - *Nothing hostile appears within 72 blocks* for another minute, and no horde comes for you.
+- *A horde at your train has had its fill* (0.123). When it killed everybody who was there, it drifts off: what hangs on the cars goes as well, and it has half the way to come again (five minutes on normal). Before this it stayed in the train you woke up in, and killed the same player nine times in a minute and a half.
 - *By the world's spawn nobody armed appears at all* (0.97): 96 blocks each way, however long you stand there. They may still walk in.
 
 =server.gameplay.spawn_protection= sets the seconds (15, 0 to 300). 0 turns all of this off.

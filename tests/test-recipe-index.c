@@ -262,6 +262,29 @@ test_data_bed(
 	}
 }
 
+/* (0.123) what is grown is grown: a nitre bed takes wheat, not the hay bale
+ * that nine wheat make */
+static void
+test_grown(
+	Data          *d,
+	gconstpointer  data
+){
+	g_autoptr(CraftRecipePlan) p = craft_recipe_index_plan(d->index, "nitre_bed", 1, NULL, NULL, NULL);
+	gboolean wheat = FALSE;
+	guint i;
+
+	(void)data;
+	g_assert_nonnull(p);
+	for (i = 0; i < p->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(p->raw, i);
+
+		g_assert_cmpstr(r->name, !=, "hay_bale");
+		wheat |= g_strcmp0(r->name, "wheat") == 0 && r->need == 1;
+	}
+	g_assert_true(wheat);
+}
+
 static void
 test_data_kinds(
 	Data          *d,
@@ -1140,6 +1163,7 @@ main(
 	g_test_add("/recipe-index/data/names", Data, NULL, data_setup, test_data_names, data_teardown);
 	g_test_add("/recipe-index/data/kinds", Data, NULL, data_setup, test_data_kinds, data_teardown);
 	g_test_add("/recipe-index/data/bed", Data, NULL, data_setup, test_data_bed, data_teardown);
+	g_test_add("/recipe-index/data/grown", Data, NULL, data_setup, test_grown, data_teardown);
 	g_test_add("/recipe-index/data/uses", Data, NULL, data_setup, test_data_uses, data_teardown);
 	g_test_add("/recipe-index/data/yields", Data, NULL, data_setup, test_yields, data_teardown);
 	g_test_add("/recipe-index/data/reachable", Data, NULL, data_setup, test_reachable, data_teardown);

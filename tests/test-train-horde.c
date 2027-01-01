@@ -693,6 +693,44 @@ test_arrives(
 	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "left them behind"));
 }
 
+/* (0.123) who was killed by it comes back to an empty track: what hung on the
+ * train is gone, and the next wave takes its time.  It killed the same player
+ * nine times in a minute and a half */
+static void
+test_has_its_fill(
+	World         *w,
+	gconstpointer  data
+){
+	guint k;
+
+	(void)data;
+	craft_config_set_int(w->config, "server.gameplay.spawn_protection", 3, NULL);
+	aboard(w);
+	say(w->bot, "/time set 6000");
+	say(w->bot, "/pursuit hard");
+	say(w->bot, "/pursuit now");
+	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "The horde is here"));
+	WAIT_FOR(w->bot, 40, zombies(w) >= 6);
+	/* they are at the cars, and inside */
+	set_hurt(w, "living_car", 99.9);
+	WAIT_FOR(w->bot, 60, session(w, "Hero")->health < 20.0 || session(w, "Hero")->dead);
+	if (!session(w, "Hero")->dead)
+		say(w->bot, "/kill");
+	WAIT_FOR(w->bot, 10, w->bot->dead);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	WAIT_FOR(w->bot, 10, !w->bot->dead);
+	WAIT_FOR(w->bot, 10, bot_chat_contains(w->bot, "had their fill"));
+	WAIT_FOR(w->bot, 10, zombies(w) == 0);
+	g_assert_cmpfloat(chase_of(w), <, 60.0);
+	/* past the protection itself, in a car that is still broken open */
+	for (k = 0; k < 20; k++)
+	{
+		bot_pump(w->bot, 1000);
+		g_assert_cmpuint(zombies(w), ==, 0);
+		g_assert_false(session(w, "Hero")->dead);
+	}
+}
+
 /* 4. steel and a wrench */
 static void
 test_mended(
@@ -1343,6 +1381,7 @@ main(
 	g_test_add("/train-horde/chosen", World, NULL, setup, test_chosen, teardown);
 	g_test_add("/train-horde/waits", World, NULL, setup, test_waits, teardown);
 	g_test_add("/train-horde/arrives", World, NULL, setup, test_arrives, teardown);
+	g_test_add("/train-horde/has-its-fill", World, NULL, setup, test_has_its_fill, teardown);
 	g_test_add("/train-horde/mended", World, NULL, setup, test_mended, teardown);
 	g_test_add("/train-horde/fitted", World, NULL, setup, test_fitted, teardown);
 	g_test_add("/train-horde/trolley", World, NULL, setup, test_trolley, teardown);

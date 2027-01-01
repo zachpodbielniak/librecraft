@@ -3420,11 +3420,12 @@ step_fight(
 		job->number[0] -= dt;
 		if (job->number[0] <= 0.0)
 		{
-			gboolean empty = gun->magazine > 0 && craft_gun_data_count(c->inv[c->selected].data) == 0;
+			/* (0.123: it pulled the trigger of a jammed gun for a quarter of an hour) */
+			gboolean empty = gun->magazine > 0 && (craft_gun_data_count(c->inv[c->selected].data) == 0 || craft_client_gun_jammed(c));
 
 			craft_control_action(c, empty ? CRAFT_KEY_RELOAD : CRAFT_KEY_USE, gun->automatic ? 0.3 : 0.0);
 			job->done++;
-			job->number[0] = empty ? 1.5 : 0.45;
+			job->number[0] = empty ? MAX(1.5, gun->reload_ticks / 20.0 + 0.1) : 0.45;
 		}
 		return CRAFT_JOB_GOES_ON;
 	}

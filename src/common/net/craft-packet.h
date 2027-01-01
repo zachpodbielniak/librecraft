@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (44)
+#define CRAFT_PROTOCOL_VERSION (45)
 
 /**
  * CRAFT_GRID_TIDY:
@@ -317,6 +317,8 @@ G_BEGIN_DECLS
  *   the command it says and whether it can be chosen (0.97)
  * @CRAFT_PACKET_INV_USE: client → server `(u)`: eat, drink, use (medicine) or
  *   put on what is in that inventory slot, without holding it (0.119)
+ * @CRAFT_PACKET_JAM: server → client `(uq)`: the gun (its item) in that slot of
+ *   the keys is jammed until it is reloaded or cleaned; 0: it is not (0.123)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -419,6 +421,7 @@ typedef enum
 	CRAFT_PACKET_HELD,
 	CRAFT_PACKET_MENU,
 	CRAFT_PACKET_INV_USE,
+	CRAFT_PACKET_JAM,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

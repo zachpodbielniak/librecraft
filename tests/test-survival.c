@@ -848,8 +848,8 @@ test_furnace(
 	BOT_WAIT(b, b->container[CRAFT_FURNACE_INPUT].item == beef && b->container[CRAFT_FURNACE_INPUT].count == 2);
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (guint)slot_of(b, coal), (guint)CRAFT_CLICK_SHIFT));
 	/* the coal is lit at once (taken from the fuel slot) and the fire shows */
-	BOT_WAIT(b, b->container_burn > 0.0 && b->container[CRAFT_FURNACE_FUEL].count == 0);
-	g_assert_cmpuint(bot_count(b, coal), ==, 0);
+	/* (the bag is another packet, a moment later) */
+	BOT_WAIT(b, b->container_burn > 0.0 && b->container[CRAFT_FURNACE_FUEL].count == 0 && bot_count(b, coal) == 0);
 	/* the block itself shows it: lit bit 1 (the furnace_lit variant), and
 	 * the facing it was placed with stays */
 	BOT_WAIT(b, b->last_change[0] == x && b->last_change[1] == 65 && b->last_change[2] == z &&

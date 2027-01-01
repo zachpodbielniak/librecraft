@@ -31,7 +31,10 @@
 #define GARAGE_WIDTH  (12)   /* columns to either side that move with a garage door */
 #define GARAGE_HEIGHT (8)
 
-#define RANDOM_TICKS_PER_CHUNK (3)
+/* (0.123: 3, which a block of 16 x 16 x 16 has elsewhere.  A chunk here is eight
+ * of those: wheat took an hour to ripen, and a sapling as long) */
+#define RANDOM_TICKS_PER_CHUNK (8)
+#define AIR_TICKS_PER_CHUNK    (3)     /* of those, how many clean the air: as ever */
 #define GROWING_TICKS          (10)    /* ticks between two looks for chunks with something that grows */
 #define GROWING_LOOKS          (64u)   /* chunks looked through in one */
 #define NIGHT_START            (13000)
@@ -1046,7 +1049,7 @@ craft_nature_random_ticks(
 			if (what == 0)
 				continue;
 			/* leaves and grass clean the air of their column a little (0.47) */
-			if ((what & 2u) != 0 && self->pollution != NULL)
+			if ((what & 2u) != 0 && n < AIR_TICKS_PER_CHUNK && self->pollution != NULL)
 				craft_pollution_absorb(self, cx * CRAFT_CHUNK_SIZE + (gint)lx, cz * CRAFT_CHUNK_SIZE + (gint)lz);
 			if ((what & 1u) != 0)
 			{

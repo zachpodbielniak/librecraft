@@ -44,11 +44,15 @@
 #define FLEES_AT     (8.0)                   /* this badly hurt, it leaves a fight (0.106) */
 #define BLEEDING     (9.0)                   /* this badly hurt it does nothing but heal, */
 #define MENDED       (15.0)                  /* ... up to here */
+#define AIR_GOES     (0.6)                   /* with less of its air left it goes up before all else */
 #define FETCH_LEGS   (14)                    /* legs towards what it lost, and then it may lie there */
 #define STARVING     (6.0)                   /* with nothing to eat, nothing else is done from here on */
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
 #define RUBBER_WANTED (3)                   /* pieces of rubber: a robot's chassis */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
+
+/* how many plants it grows at once of what it needs */
+#define PLOTS (6)
 
 struct _CraftBrain
 {
@@ -252,6 +256,9 @@ struct _CraftBrain
 	gint64           bitten;      /* until when what is about counts as having got at it */
 	GArray          *grounds;     /* (owned) (element-type gdouble) pairs: where it saw animals */
 	guint            hunts;       /* legs walked in a row for something to eat */
+	gint             plots[PLOTS][3]; /* the farmland it tilled (0.123) */
+	guint            plots_n;
+	gint64           sows_until;  /* seeds are worth keeping until then */
 };
 
 /* a step, understood */
@@ -1605,6 +1612,11 @@ not_wanted(
 		if (strstr(b->read, g_strdelimit(what, "_", ' ')) != NULL)
 			return NULL;
 	}
+	/* (nor the seeds for its field, and the hoe: it picked seeds and threw them
+	 * away for an hour and a half, 0.123) */
+	if (def != NULL && g_get_monotonic_time() < b->sows_until && (g_str_has_suffix(def->name, "_seeds") || def->tool == CRAFT_TOOL_HOE) &&
+	    craft_control_count(b->control, def->name) <= 64)
+		return NULL;
 	return (def != NULL && g_strcmp0(def->name, b->getting) == 0 && craft_control_count(b->control, def->name) <= 64) ? NULL : def;
 }
 
@@ -3241,10 +3253,195 @@ obtain(
 	CraftBrainRule  rule,
 	const gchar    *item,
 	guint           count
+);
+
+/* ground to till: earth under the open sky with nothing on it, by water where
+ * there is some */
+static gboolean
+ground_to_till(
+	CraftBrain *b,
+	gint       *cell
+){
+	CraftClient *c = b->control->client;
+	gint lake[3];
+	gdouble best = G_MAXDOUBLE;
+	guint pass;
+
+	for (pass = craft_control_nearest(b->control, "water", 24, TRUE, lake) ? 0 : 1; pass < 2 && best == G_MAXDOUBLE; pass++)
+	{
+		const gint reach = (pass == 0) ? 4 : 10;
+		gint at[3];
+		gint x;
+		gint y;
+		gint z;
+
+		for (x = 0; x < 3; x++)
+			at[x] = (pass == 0) ? lake[x] : (gint)floor(c->pos[x]);
+		for (x = at[0] - reach; x <= at[0] + reach; x++)
+			for (z = at[2] - reach; z <= at[2] + reach; z++)
+				for (y = at[1] + ((pass == 0) ? 1 : 3); y >= at[1] - ((pass == 0) ? 0 : 4); y--)
+				{
+					const gchar *name = lrg_voxel_block_registry_get_name(c->registry, lrg_voxel_world_get_voxel(c->world, x, y, z));
+					gdouble d = hypot(hypot(x + 0.5 - c->pos[0], z + 0.5 - c->pos[2]), 2.0 * (y + 1 - c->pos[1]));
+					guint i;
+					gboolean taken = FALSE;
+
+					if (d >= best || d < 1.2 || name == NULL || (strcmp(name, "dirt") != 0 && !(g_str_has_suffix(name, "grass") && blocked(c, x, y, z))))
+						continue;
+					for (i = 1; i <= 8 && !taken; i++)
+						taken = lrg_voxel_world_get_voxel(c->world, x, y + (gint)i, z) != LRG_VOXEL_AIR;
+					for (i = 0; i < b->plots_n && !taken; i++)
+						taken = b->plots[i][0] == x && b->plots[i][1] == y && b->plots[i][2] == z;
+					if (taken)
+						continue;
+					best = d;
+					cell[0] = x;
+					cell[1] = y;
+					cell[2] = z;
+				}
+	}
+	return best < G_MAXDOUBLE;
+}
+
+/*
+ * farms:
+ * @e: a crop's entry
+ * @want: how much of it is missing
+ * @growing: (out): it is sown, and takes its time
+ *
+ * One act at a small field of its own (0.123): what is ripe is cut, what is
+ * tilled is sown, and ground is tilled while there is seed for it.  Seed is the
+ * plan's to find, like anything else.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+farms(
+	CraftBrain             *b,
+	CraftBrainRule          rule,
+	const CraftRecipeEntry *e,
+	guint                   want,
+	gboolean               *growing
+){
+	CraftClient *c = b->control->client;
+	const guint16 crop = lrg_voxel_block_registry_lookup(c->registry, e->station);
+	const guint16 tilled = lrg_voxel_block_registry_lookup(c->registry, "farmland");
+	const gchar *seed = (e->inputs->len > 0) ? ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name : NULL;
+	const CraftItemDef *hoe = NULL;
+	JsonObject *o;
+	guint alive = 0;
+	gint bare = -1;
+	gint cell[3];
+	guint i;
+
+	*growing = FALSE;
+	if (crop == LRG_VOXEL_AIR || tilled == LRG_VOXEL_AIR || seed == NULL)
+		return FALSE;
+	b->sows_until = g_get_monotonic_time() + 10 * 60 * (gint64)G_USEC_PER_SEC;
+	/* 1. how the field does */
+	for (i = 0; i < b->plots_n; i++)
+	{
+		const gint *p = b->plots[i];
+
+		/* (out of sight it is taken to grow) */
+		if (!lrg_voxel_world_has_chunk(c->world, p[0] >> CRAFT_CHUNK_SHIFT, p[1] >> CRAFT_CHUNK_SHIFT, p[2] >> CRAFT_CHUNK_SHIFT))
+			alive++;
+		else if (lrg_voxel_world_get_voxel(c->world, p[0], p[1] + 1, p[2]) == crop)
+		{
+			if (lrg_voxel_world_get_state(c->world, p[0], p[1] + 1, p[2]) >= 3)
+			{
+				o = json_object_new();
+				json_object_set_double_member(o, "x", p[0]);
+				json_object_set_double_member(o, "y", p[1] + 1);
+				json_object_set_double_member(o, "z", p[2]);
+				json_object_set_double_member(o, "seconds", 40.0);
+				act(b, rule, NULL, "dig", o);
+				return TRUE;
+			}
+			alive++;
+		}
+		else if (lrg_voxel_world_get_voxel(c->world, p[0], p[1], p[2]) == tilled)
+			bare = (gint)i;
+		else
+		{
+			/* (trodden, or gone) */
+			b->plots_n--;
+			memmove(b->plots[i], b->plots[i + 1], (b->plots_n - i) * sizeof(b->plots[0]));
+			i--;
+		}
+	}
+	*growing = alive > 0;
+	/* 2. seed into what is tilled */
+	if (alive >= CLAMP(want, 1u, (guint)PLOTS) || craft_control_count(b->control, seed) == 0 || resting(b, "field"))
+		return FALSE;
+	if (craft_brain_deep_down(c) || under_ground(c))
+	{
+		climb(b, rule, NULL);
+		return TRUE;
+	}
+	if (bare >= 0)
+	{
+		o = with_string("with", seed);
+		json_object_set_double_member(o, "x", b->plots[bare][0]);
+		json_object_set_double_member(o, "y", b->plots[bare][1]);
+		json_object_set_double_member(o, "z", b->plots[bare][2]);
+		act(b, rule, "field", "use", o);
+		return TRUE;
+	}
+	/* 3. or ground for it */
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS && hoe == NULL; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && def->tool == CRAFT_TOOL_HOE)
+			hoe = def;
+	}
+	if (hoe == NULL)
+		return !resting(b, "make wooden_hoe") && obtain(b, rule, "wooden_hoe", 1);
+	if (b->plots_n >= PLOTS || !ground_to_till(b, cell))
+	{
+		rest(b, "field", RESTS / 3);
+		return FALSE;
+	}
+	memcpy(b->plots[b->plots_n++], cell, sizeof(cell));
+	o = with_string("with", hoe->name);
+	json_object_set_double_member(o, "x", cell[0]);
+	json_object_set_double_member(o, "y", cell[1]);
+	json_object_set_double_member(o, "z", cell[2]);
+	act(b, rule, "field", "use", o);
+	return TRUE;
+}
+
+/* whether only time is missing: nothing else of a plan is, but the seed of what
+ * grows already */
+static gboolean
+only_waits(
+	const CraftRecipePlan *plan,
+	const gchar           *sown
+){
+	guint i;
+
+	for (i = 0; i < plan->raw->len; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+		if (r->need > r->have && strcmp(r->name, sown) != 0)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+static gboolean
+obtain(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *item,
+	guint           count
 ){
 	CraftClient *c = b->control->client;
 	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
 	g_autoptr(CraftRecipePlan) plan = NULL;
+	const gchar *sown = NULL;
 	guint i;
 
 	if (c->recipe_index == NULL)
@@ -3500,12 +3697,44 @@ obtain(
 		if (r->need > r->have && strcmp(r->name, item) != 0 && g_str_has_suffix(r->name, "_canister") && at_the_refinery(b, rule, r->name))
 			return TRUE;
 	}
+	/* (0.123) what has to be grown: a field of its own, and everything else while
+	 * that takes its time.  It picked the seeds, over and over, and waited for
+	 * wheat to come out of them */
+	for (i = 0; i < plan->raw->len && sown == NULL && !c->grid_on; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+		GPtrArray *ways = (r->need > r->have) ? craft_recipe_index_making(c->recipe_index, r->name) : NULL;
+		guint k;
+
+		for (k = 0; ways != NULL && k < ways->len && sown == NULL; k++)
+		{
+			const CraftRecipeEntry *e = g_ptr_array_index(ways, k);
+			const gchar *seed = (e->kind == CRAFT_RECIPE_KIND_GROW && e->inputs->len > 0) ? ((CraftRecipePart *)g_ptr_array_index(e->inputs, 0))->name : NULL;
+			gboolean growing;
+
+			if (seed == NULL || strcmp(seed, r->name) == 0)
+				continue;
+			if (farms(b, rule, e, r->need - r->have, &growing))
+				return TRUE;
+			if (growing)
+				sown = r->name;
+			else if (craft_control_count(b->control, seed) == 0 && dig_for(b, rule, item, seed, 8))
+				return TRUE;
+		}
+	}
+	if (sown != NULL && only_waits(plan, sown))
+	{
+		/* (beside it: nothing grows where nobody is) */
+		if (!walks_to(b, rule, b->plots[0][0] + 0.5, b->plots[0][2] + 0.5, 12.0))
+			waits(b, rule);
+		return TRUE;
+	}
 	/* 2. what is missing for that */
 	for (i = 0; i < plan->raw->len; i++)
 	{
 		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
 
-		if (r->need <= r->have)
+		if (r->need <= r->have || g_strcmp0(r->name, sown) == 0)
 			continue;
 		/* (wood it carries, of whatever tree, before another tree: with two logs of
 		 * birch in the bag it wanted oak for the bench, and starved, 0.99) */
@@ -3561,7 +3790,7 @@ obtain(
 	{
 		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
 
-		if (r->need <= r->have)
+		if (r->need <= r->have || g_strcmp0(r->name, sown) == 0)
 			continue;
 		if (mine_towards(b, rule, r->name))
 			return TRUE;
@@ -7447,8 +7676,14 @@ nearest_gunman(
 	{
 		const CraftClientEntity *e = v;
 		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), e->pos[1] - c->pos[1]);
+		g_autofree gchar *key = NULL;
 
 		if (d >= *away || !is_gunman(e) || !craft_control_sees(c, e))
+			continue;
+		/* (0.123: one it could not hit from the water kept it there, dying of
+		 * thirst, for a quarter of an hour; who hits it is another matter) */
+		key = g_strdup_printf("foe %u", e->id);
+		if (resting(b, key) && g_get_monotonic_time() >= b->hurt_until)
 			continue;
 		best = e->id;
 		*away = d;
@@ -8748,6 +8983,20 @@ arms_itself(
 	return FALSE;
 }
 
+/* what is spoken of raw in the step stays raw (0.123): two raw beef for the
+ * nitre bed went into the furnace for supper, every time.  How many that is */
+#define STAYS_RAW (4)
+
+static gint
+stays_raw(
+	CraftBrain         *b,
+	const CraftItemDef *def
+){
+	g_autofree gchar *words = g_strdelimit(g_strdup(def->name), "_", ' ');
+
+	return (b->read != NULL && strstr(b->read, words) != NULL) ? STAYS_RAW : 0;
+}
+
 /*
  * cooks:
  *
@@ -8785,7 +9034,7 @@ cooks(
 		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
 
 		if (craft_item_registry_cooked(c->items, def) != NULL && (raw == NULL || def->food > raw->food) &&
-		    craft_control_count(b->control, def->name) >= (gint)least)
+		    craft_control_count(b->control, def->name) - stays_raw(b, def) >= (gint)MAX(least, 1u))
 			raw = def;
 	}
 	done = craft_item_registry_cooked(c->items, raw);
@@ -8804,7 +9053,7 @@ cooks(
 		sets_down(b, rule, "place furnace", "furnace");
 		return TRUE;
 	}
-	n = (guint)craft_control_count(b->control, raw->name);
+	n = (guint)(craft_control_count(b->control, raw->name) - stays_raw(b, raw));
 	o = with_string("item", done->name);
 	json_object_set_int_member(o, "count", CLAMP(n, 1u, 6u));
 	act(b, rule, "cook", "smelt", o);
@@ -9472,6 +9721,10 @@ craft_brain_frame(
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
 		    !(b->hid && away >= 1.8 && craft_brain_shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
+		/* (0.123: nor wait, dig or walk on with its head under water) */
+		else if (c->air < AIR_GOES && b->doing != NULL && !g_str_has_prefix(b->doing, "flee") && !resting(b, "air") &&
+		         g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
+			craft_control_drop(b->control, "its air is going");
 		/* (nor does it work on in smoke: its head aches before it is hurt) */
 		else if (c->room_bad >= AIR_BAD && b->doing != NULL && !g_str_has_prefix(b->doing, "heal") && !resting(b, "bad air") &&
 		         (strstr(b->doing, ": smelt ") != NULL || strstr(b->doing, ": wait ") != NULL || strstr(b->doing, ": craft ") != NULL))
@@ -9507,7 +9760,9 @@ craft_brain_frame(
 			/* (without one it runs while it is shot at, and goes its way otherwise:
 			 * it ran to and fro before somebody who had not seen it, for ten
 			 * minutes.  Who has only a knife is an enemy like any other) */
-			if (shoots && (armed || g_get_monotonic_time() < b->hurt_until) && !resting(b, "gunman"))
+			/* (nor does it die of thirst in front of somebody who does not hit it) */
+			if (shoots && (armed || g_get_monotonic_time() < b->hurt_until) && !resting(b, "gunman") &&
+			    !(s.water <= 4.0 && far_ >= 12.0 && g_get_monotonic_time() >= b->hurt_until))
 			{
 				foe = who;
 				s.foe = MIN(far_, 8.0);
@@ -9546,6 +9801,43 @@ craft_brain_frame(
 			return;
 		}
 		s.foe = -1.0;
+	}
+	/* (0.123) under water with its air going: up, and out of the hole it shut
+	 * itself into.  It dug through to the lake beside it for something to do by
+	 * night, and sat there until it was drowned */
+	if (c->air < AIR_GOES && !s.dead && !s.window && c->mode == CRAFT_GAME_MODE_SURVIVAL && !resting(b, "air"))
+	{
+		const gint x = (gint)floor(c->pos[0]);
+		const gint y = (gint)floor(c->pos[1] + 0.1);
+		const gint z = (gint)floor(c->pos[2]);
+		gint up;
+
+		rest(b, "air", G_USEC_PER_SEC);
+		b->hid = FALSE;
+		for (up = 2; up < 4 && !blocked(c, x, y + up, z); up++)
+			;
+		if (up < 4)
+		{
+			const guint16 id = lrg_voxel_world_get_voxel(c->world, x, y + up, z);
+			const CraftItemDef *with = tool_for(c, lrg_voxel_block_registry_get_name(c->registry, id));
+			JsonObject *o = json_object_new();
+
+			json_object_set_double_member(o, "x", x);
+			json_object_set_double_member(o, "y", y + up);
+			json_object_set_double_member(o, "z", z);
+			json_object_set_double_member(o, "seconds", 12.0);
+			if (with != NULL)
+				json_object_set_string_member(o, "with", with->name);
+			act(b, CRAFT_BRAIN_RULE_FLEE, NULL, "dig", o);
+		}
+		else
+		{
+			JsonObject *o = with_string("key", "jump");
+
+			json_object_set_double_member(o, "seconds", 2.5);
+			act(b, CRAFT_BRAIN_RULE_FLEE, NULL, "key", o);
+		}
+		return;
 	}
 	s.medicine = !resting(b, "heal") && carried_one(c, is_medicine) != NULL;
 	s.drink = !resting(b, "drink") && carried_one(c, is_drink) != NULL;
@@ -9802,6 +10094,25 @@ craft_brain_frame(
 				act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "click", with_string("text", "Take all"));
 				return;
 			}
+		/* (0.123) the toolbox by the siding is empty: what was in it lies with a
+		 * body of its own, however often it died over there.  It opened the box
+		 * thirteen times, twice, and the wrench lay forty blocks off */
+		if (b->at_siding && b->car_boxed && !b->car_mended && hypot(b->siding[0] + 66.0 - c->pos[0], b->siding[1] + 14.0 - c->pos[2]) < 8.0 &&
+		    c->body_marks != NULL && c->body_marks->len > 0)
+		{
+			for (i = 0; i + 2 < c->body_marks->len; i += 3)
+			{
+				g_autofree gchar *mark = g_strdup_printf("mark %.0f %.0f", floor(g_array_index(c->body_marks, gdouble, i)), floor(g_array_index(c->body_marks, gdouble, i + 2)));
+
+				g_hash_table_remove(b->rests, mark);
+			}
+			note(b, "the toolbox is empty: what was in it is with what it lost");
+			g_hash_table_remove(b->rests, "fetch");
+			b->deaths = 0;
+			b->fetches = 0;
+			b->car_goes = 0;
+			rest(b, "siding", 90 * G_USEC_PER_SEC);
+		}
 	}
 	s.loot = !s.window && box_near(b, cell);
 	/* the drive is over, or the tank is empty: out of the cab, or walking would

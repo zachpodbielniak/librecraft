@@ -889,6 +889,29 @@ say(
 	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", text));
 }
 
+/* whether the gun in a key's slot is the one that jammed there */
+static gboolean
+is_jammed(
+	const CraftSession *s,
+	guint               slot,
+	guint16             item
+){
+	return slot < G_N_ELEMENTS(s->jammed) && item != CRAFT_ITEM_NONE && s->jammed[slot] == item;
+}
+
+/* a gun jams, or (CRAFT_ITEM_NONE) is clear again; their client is told */
+static void
+set_jam(
+	CraftSession *s,
+	guint         slot,
+	guint16       item
+){
+	if (slot >= G_N_ELEMENTS(s->jammed) || s->jammed[slot] == item)
+		return;
+	s->jammed[slot] = item;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_JAM, "(uq)", slot, item));
+}
+
 /**
  * craft_combat_shoot: (skip)
  * @self: the server
@@ -971,16 +994,23 @@ craft_combat_shoot(
 			s->ready_tick = region->ticks + spec->fire_ticks;
 			return;
 		}
-		/* a fouled barrel jams now and then: a reload clears it */
-		if (foul > JAM_FROM && g_random_double() < (gdouble)(foul - JAM_FROM) / 400.0 * self->fouling)
+		/* a fouled barrel jams now and then: a reload clears it.  (0.123) That gun
+		 * and no other: whoever drew a pistol because of it had one that did
+		 * nothing either, and was not told why */
+		if (is_jammed(s, s->selected, gun.item))
 		{
-			say(s, "Jammed! Reload to clear it.");
-			s->jammed = TRUE;
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", "gun_click", s->pos[0], s->pos[1] + 1.5,
+			                                              s->pos[2], 1.0));
 			s->ready_tick = region->ticks + spec->fire_ticks;
 			return;
 		}
-		if (s->jammed)
+		if (foul > JAM_FROM && g_random_double() < (gdouble)(foul - JAM_FROM) / 400.0 * self->fouling)
+		{
+			say(s, "Jammed! Reload to clear it.");
+			set_jam(s, s->selected, gun.item);
+			s->ready_tick = region->ticks + spec->fire_ticks;
 			return;
+		}
 		ammo = craft_combat_table_ammo(self->combat, craft_gun_data_round(gun.data));
 		if (ammo == NULL)
 			return;
@@ -1072,13 +1102,15 @@ craft_combat_reload(
 ){
 	const CraftItemStack *gun = craft_inventory_get(s->inventory, s->selected);
 	const CraftGunSpec *spec = craft_item_stack_is_empty(gun) ? NULL : craft_combat_table_gun(self->combat, gun->item);
+	gboolean jammed;
 
 	(void)region;
 	if (spec == NULL || spec->magazine == 0 || s->dead || s->reload_ticks > 0)
 		return;
-	if (!s->jammed && craft_gun_data_count(gun->data) >= spec->magazine)
+	jammed = is_jammed(s, s->selected, gun->item);
+	if (!jammed && craft_gun_data_count(gun->data) >= spec->magazine)
 		return;
-	if (find_round(self, s, spec->calibre, craft_gun_data_round(gun->data)) < 0 && !s->jammed &&
+	if (find_round(self, s, spec->calibre, craft_gun_data_round(gun->data)) < 0 && !jammed &&
 	    s->mode == CRAFT_GAME_MODE_SURVIVAL)
 	{
 		say(s, "No rounds for it.");
@@ -1104,7 +1136,7 @@ finish_reload(
 	guint foul;
 	gint slot;
 
-	s->jammed = FALSE;
+	set_jam(s, s->reload_slot, CRAFT_ITEM_NONE);
 	if (spec == NULL)
 		return;
 	round = craft_gun_data_round(gun.data);
@@ -1184,8 +1216,8 @@ craft_combat_clean(
 			continue;
 		gun.data = craft_gun_data_make(craft_gun_data_round(gun.data), craft_gun_data_count(gun.data), 0);
 		craft_inventory_set(s->inventory, i, &gun);
+		set_jam(s, i, CRAFT_ITEM_NONE);
 	}
-	s->jammed = FALSE;
 	s->inv_dirty = TRUE;
 	return TRUE;
 }

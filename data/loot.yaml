@@ -244,6 +244,8 @@ tables:
       - { item: scuba_tank, weight: 1, min: 1, max: 1 }
       - { item: wetsuit, weight: 1, min: 1, max: 1 }
       - { item: iron_ingot, weight: 8, min: 2, max: 8 }
+      # (0.123) the guide sends whoever wants a base core here, and there was none
+      - { item: steel_ingot, weight: 8, min: 2, max: 5 }
       - { item: copper_wire, weight: 8, min: 4, max: 16 }
       - { item: coal, weight: 8, min: 4, max: 16 }
       - { item: duct_tape, weight: 5, min: 1, max: 3 }
@@ -279,7 +281,7 @@ tables:
       - { item: jerry_can, weight: 3, min: 1, max: 1 }
       - { item: siphon_hose, weight: 3, min: 1, max: 1 }
       - { item: crowbar, weight: 2, min: 1, max: 1 }
-      - { item: steel_ingot, weight: 5, min: 1, max: 3 }
+      - { item: steel_ingot, weight: 7, min: 2, max: 4 }
       - { item: wrench, weight: 5, min: 1, max: 1 }
       - { item: iron_ingot, weight: 4, min: 1, max: 3 }
   wreck:

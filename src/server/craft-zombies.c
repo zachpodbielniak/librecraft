@@ -93,19 +93,6 @@ craft_mob_is_zombie(
 	       CRAFT_IS_ZOMBIE_SCREAMER(entity) || CRAFT_IS_ZOMBIE_CRAWLER(entity);
 }
 
-/**
- * craft_zombies_of_train: (skip)
- * @entity: an entity
- *
- * Returns: whether it is a zombie that hangs on a train (0.96)
- */
-gboolean
-craft_zombies_of_train(
-	CraftEntity *entity
-){
-	return craft_mob_is_zombie(entity) && mind_of(entity)->train.on;
-}
-
 static ZombieMind *
 mind_of(
 	CraftEntity *e

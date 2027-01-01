@@ -77,6 +77,9 @@ struct _CraftTrainHorde
 	guint   second;       /* ticks since the last second's work */
 };
 
+/* how close a horde is after it killed whoever was there (of 100) */
+#define FED (50.0)
+
 /* how each pursuit goes: seconds till they are there, blocks that shake off
  * all of it, how big and how hard */
 static const struct
@@ -855,6 +858,7 @@ chase(
 	gdouble yaw;
 	guint members = 0;
 	guint near = 0;
+	gboolean fell = FALSE;
 	guint left;
 	guint i;
 
@@ -872,11 +876,26 @@ chase(
 		if (craft_train_base_of(self, rail, s) != b)
 			continue;
 		members++;
-		if (s->mode == CRAFT_GAME_MODE_SURVIVAL && fabs(s->pos[0] - pos[0]) < 120.0 && fabs(s->pos[2] - pos[2]) < 120.0)
+		if (s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead || fabs(s->pos[0] - pos[0]) >= 120.0 || fabs(s->pos[2] - pos[2]) >= 120.0)
+			continue;
+		/* (0.123) who just came back into the world is let be for a while */
+		if (s->quiet_ticks == 0 && s->shelter_ticks == 0)
 			near++;
+		fell = fell || s->fell;
+		s->fell = FALSE;
 	}
 	if (members == 0)
 		return;
+	/* (0.123) it killed them and nobody else stands there: it has had its fill
+	 * and falls back.  Its waves came on over whoever woke up in the train with
+	 * a pocket knife, nine deaths in a minute and a half */
+	if (fell && near == 0 && b->chase > FED)
+	{
+		b->chase = FED;
+		if (b->here)
+			tell_party(self, rail, b, "They have had their fill and drift off down the line. They will be back.", NULL);
+		b->here = FALSE;
+	}
 
 	/* 1. closer while it stands, further while it goes */
 	if (t->speed > 1.0)

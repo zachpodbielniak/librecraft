@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft control ai jev
 #+created: 2026-12-25T21:30:00-0500
-#+updated: 2027-01-01T07:24:14-05:00
-#+version: 0.122.0
+#+updated: 2027-01-01T10:35:39-0500
+#+version: 0.123.0
 
 * What it does
 In a game started with =--control=, =librecraftctl brain do=start= lets the player play by itself, in any mode. It:
@@ -124,6 +124,10 @@ $ librecraftctl brain lines=4
 | step | a part of what it makes is a canister out of a refinery (0.122) | fetches it from its own refinery: lubricant for an engine |
 | step | the chemical plant waits for its ethylene (0.122) | looks into its refinery: one that is full of something stands still, and a few canisters of that make it run again |
 | step | its refinery or its pump is gone (0.122) | builds them anew where they stood; and puts a lightning rod up beside them when it has three copper |
+| step | something has to be grown (0.123) | makes a hoe, tills a few cells by water, sows what seed it finds in the grass, does everything else meanwhile, and waits beside its field when only that is missing |
+| step | the toolbox by the hidden car is empty (0.123) | goes back for its body: what was in the box lies there |
+| flee | its head is under water and the air is going (0.123) | breaks off what it does, opens what is over it and swims up |
+| fight | a gunman it could not hit in 25 seconds (0.123) | lets them be for a minute, unless they hit it; and goes to drink first when it is nearly dying of thirst |
 | step | metal is missing, in a mode with a grid (0.122) | searches the boxes about before it mines any |
 | step | a research the step names (0.120) | knows it by its name as well as by its id ("engines" is =vehicles=), and when it is not open yet goes for what comes before it; it gathered flint, leather and seeds for other research for an hour and a half |
 | step | every way down leads into water or an old shaft of its own (0.120) | looks for ore at least 72 blocks from there for ten minutes, and does not go back there in between, not even to its machines |

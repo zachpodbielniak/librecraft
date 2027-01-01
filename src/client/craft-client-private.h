@@ -594,6 +594,7 @@ struct _CraftClient
 	gdouble                 drawing;         /* a bow's draw, 0..1 */
 	gdouble                 reloading;       /* seconds of a reload left */
 	gdouble                 reload_total;
+	guint16                 jammed[CRAFT_INVENTORY_HOTBAR]; /* the gun that is jammed in each key's slot (0.123) */
 	CraftItemStack          cursor;
 	CraftItemStack          output;
 	guint                   grid_size;
@@ -1517,6 +1518,7 @@ void     craft_client_combat_load       (CraftClient *self);
 gboolean craft_client_combat_update     (CraftClient *self,
                                          gdouble      dt);
 gdouble  craft_client_combat_reach      (CraftClient *self);
+gboolean craft_client_gun_jammed        (CraftClient *self);
 void     craft_client_combat_hud        (CraftClient *self,
                                          gint         scale);
 void     craft_client_draw_projectile   (CraftClient       *self,

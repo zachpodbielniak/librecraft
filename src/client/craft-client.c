@@ -749,6 +749,7 @@ reset_session(
 	self->flying = FALSE;
 	self->selected = 0;
 	memset(self->inv, 0, sizeof self->inv);
+	memset(self->jammed, 0, sizeof self->jammed);
 	memset(self->grid, 0, sizeof self->grid);
 	memset(&self->cursor, 0, sizeof self->cursor);
 	memset(&self->output, 0, sizeof self->output);
@@ -1948,6 +1949,16 @@ pump_packets(
 			craft_client_ears_state(self, ringing);
 			break;
 		}
+		case CRAFT_PACKET_JAM:
+		{
+			guint slot;
+			guint16 item;
+
+			g_variant_get(body, "(uq)", &slot, &item);
+			if (slot < G_N_ELEMENTS(self->jammed))
+				self->jammed[slot] = item;
+			break;
+		}
 		case CRAFT_PACKET_RADIATION:
 			g_variant_get(body, "(ddb)", &self->rad_rate, &self->rad_dose, &self->rad_geiger);
 			if (!isfinite(self->rad_rate) || !isfinite(self->rad_dose))
@@ -2131,6 +2142,7 @@ pump_packets(
 				                         &self->armour[i].damage, &self->armour[i].data); i++)
 					;
 				memset(self->inv, 0, sizeof(self->inv));
+				memset(self->jammed, 0, sizeof(self->jammed));
 				memset(self->grid, 0, sizeof(self->grid));
 				g_variant_iter_init(&iter, inv);
 				for (i = 0; i < G_N_ELEMENTS(self->inv) && g_variant_iter_next(&iter, "(qqqu)", &self->inv[i].item, &self->inv[i].count,

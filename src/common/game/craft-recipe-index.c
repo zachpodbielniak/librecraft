@@ -2156,6 +2156,15 @@ choose(
 			best_depth = d;
 		}
 	}
+	/* (0.123: nor when it is grown or dug.  Three wheat for a nitre bed were "a
+	 * hay bale", which is nine wheat) */
+	for (i = 0; scan && best == NULL && making != NULL && i < making->len && i < MAX_WAYS; i++)
+	{
+		const CraftRecipeEntry *e = g_ptr_array_index(making, i);
+
+		if (e->kind == CRAFT_RECIPE_KIND_GROW || e->kind == CRAFT_RECIPE_KIND_DROP)
+			scan = FALSE;
+	}
 	for (i = 0; scan && best == NULL && making != NULL && i < making->len && i < MAX_WAYS; i++)
 	{
 		const CraftRecipeEntry *e = g_ptr_array_index(making, i);

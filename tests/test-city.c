@@ -690,6 +690,50 @@ test_loot_tables(
 	}
 }
 
+/* (0.123) what the haul-or-nothing guide sends people to warehouses and garages
+ * for is there, and often enough: a warehouse had no steel at all, and nobody
+ * found five ingots in 166 boxes */
+static void
+test_core_parts(
+	void
+){
+	static const struct { const gchar *table; const gchar *item; gdouble least; } wants[] = {
+		{ "warehouse", "steel_ingot", 0.8 }, { "garage", "steel_ingot", 0.6 }, { "warehouse", "iron_ingot", 0.8 },
+		{ "warehouse", "copper_wire", 0.8 }, { "garage", "car_battery", 0.15 }
+	};
+	g_autoptr(YamlParser) parser = yaml_parser_new();
+	g_autoptr(GError) error = NULL;
+	g_autofree gchar *path = g_build_filename(craft_get_data_dir(), "loot.yaml", NULL);
+	YamlMapping *tables;
+	guint i;
+
+	g_assert_true(yaml_parser_load_from_file(parser, path, &error));
+	g_assert_no_error(error);
+	tables = yaml_mapping_get_mapping_member(yaml_node_get_mapping(yaml_parser_get_root(parser)), "tables");
+	for (i = 0; i < G_N_ELEMENTS(wants); i++)
+	{
+		YamlMapping *t = yaml_mapping_get_mapping_member(tables, wants[i].table);
+		YamlSequence *entries = yaml_mapping_get_sequence_member(t, "entries");
+		YamlSequence *rolls = yaml_mapping_get_sequence_member(t, "rolls");
+		gdouble all = 0.0;
+		gdouble of = 0.0;
+		guint k;
+
+		for (k = 0; k < yaml_sequence_get_length(entries); k++)
+		{
+			YamlMapping *e = yaml_sequence_get_mapping_element(entries, k);
+			gdouble weight = (gdouble)yaml_mapping_get_int_member(e, "weight");
+
+			all += weight;
+			if (g_strcmp0(yaml_mapping_get_string_member(e, "item"), wants[i].item) == 0)
+				of += weight * (gdouble)(yaml_mapping_get_int_member(e, "min") + yaml_mapping_get_int_member(e, "max")) / 2.0;
+		}
+		of = of / all * (gdouble)(yaml_sequence_get_int_element(rolls, 0) + yaml_sequence_get_int_element(rolls, 1)) / 2.0;
+		g_test_message("%s in a box of a %s: %.2f", wants[i].item, wants[i].table, of);
+		g_assert_cmpfloat(of, >=, wants[i].least);
+	}
+}
+
 /* ── on a server: a shelf filled on first opening, a door ─────────────── */
 
 typedef struct
@@ -907,6 +951,7 @@ main(
 	g_test_add("/city/reach/line", Fixture, "mainline2 777", fixture_setup, test_reach, fixture_teardown);
 	g_test_add("/city/ways-in/line", Fixture, "mainline2 777", fixture_setup, test_ways_in, fixture_teardown);
 	g_test_add_func("/city/loot-tables", test_loot_tables);
+	g_test_add_func("/city/core-parts", test_core_parts);
 	g_test_add("/city/server", World, NULL, world_setup, test_server, world_teardown);
 	return g_test_run();
 }

@@ -60,7 +60,9 @@ world_setup(
 	craft_config_set_string(w->config, "server.gameplay.default_gamemode", "survival", NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_monsters", FALSE, NULL);
 	craft_config_set_boolean(w->config, "server.gameplay.spawn_animals", FALSE, NULL);
-	if (data != NULL)
+	if (g_strcmp0(data, "foul") == 0)
+		craft_config_set_double(w->config, "server.combat.fouling", 10.0, NULL);
+	else if (data != NULL)
 		craft_config_set_double(w->config, "server.gameplay.tinnitus", 0.0, NULL);
 	w->blocks = craft_blocks_load(NULL, NULL);
 	w->items = craft_item_registry_load(w->blocks, NULL, NULL);
@@ -313,6 +315,54 @@ test_off(
 	g_assert_cmpuint(w->bot->hearings, ==, 0);
 }
 
+/* a jam (0.123) is that gun's: the other one fires, the client is told of it,
+ * and a reload clears it */
+static void
+test_jam(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint pistol;
+	gint revolver;
+	guint left;
+	guint k;
+
+	(void)data;
+	arm(w, "revolver", "round_38_cast_rn");
+	revolver = slot_with(b, ITEM("revolver"));
+	arm(w, "pistol", "round_9mm_fmj");
+	pistol = slot_with(b, ITEM("pistol"));
+	for (k = 0; k < 120 && b->jammed[pistol] == CRAFT_ITEM_NONE; k++)
+	{
+		if (craft_gun_data_count(b->inv[pistol].data) == 0)
+		{
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RELOAD, "()"));
+			BOT_WAIT(b, craft_gun_data_count(b->inv[pistol].data) > 0);
+		}
+		shoot(w, 1, 300);
+	}
+	g_assert_cmpuint(b->jammed[pistol], ==, ITEM("pistol"));
+	g_assert_true(bot_chat_contains(b, "Jammed"));
+	/* it does nothing more */
+	left = craft_gun_data_count(b->inv[pistol].data);
+	shoot(w, 3, 300);
+	g_assert_cmpuint(craft_gun_data_count(b->inv[pistol].data), ==, left);
+	/* the other one is as good as ever, and that changes nothing for this one */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)revolver));
+	bot_pump(b, 60);
+	k = craft_gun_data_count(b->inv[revolver].data);
+	shoot(w, 1, 300);
+	BOT_WAIT(b, craft_gun_data_count(b->inv[revolver].data) == k - 1);
+	g_assert_cmpuint(b->jammed[revolver], ==, CRAFT_ITEM_NONE);
+	g_assert_cmpuint(b->jammed[pistol], ==, ITEM("pistol"));
+	/* a reload clears it */
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)pistol));
+	bot_pump(b, 60);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RELOAD, "()"));
+	BOT_WAIT(b, b->jammed[pistol] == CRAFT_ITEM_NONE);
+}
+
 int
 main(
 	int    argc,
@@ -323,6 +373,7 @@ main(
 	g_test_add("/ears-server/muffs", World, NULL, world_setup, test_muffs, world_teardown);
 	g_test_add("/ears-server/blast", World, NULL, world_setup, test_blast, world_teardown);
 	g_test_add("/ears-server/claim", World, NULL, world_setup, test_claim, world_teardown);
+	g_test_add("/ears-server/jam", World, "foul", world_setup, test_jam, world_teardown);
 	g_test_add("/ears-server/off", World, "off", world_setup, test_off, world_teardown);
 	return g_test_run();
 }

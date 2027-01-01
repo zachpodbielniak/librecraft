@@ -255,6 +255,7 @@ struct _CraftSession
 	gdouble           shelter_at[3];  /* where they came in */
 	gboolean          shelter_clear;  /* who prowled there is sent away */
 	guint             quiet_ticks;    /* nothing hostile appears round them */
+	gboolean          fell;           /* they come back from dying: the horde that did it has had its fill (0.123) */
 	/* combat (0.41, craft-combat-server.c) */
 	CraftInventory   *armour;        /* (owned) head, chest, legs, feet, off hand */
 	gboolean          grid_on;       /* the grid inventory (0.55): inventory has CRAFT_GRID_PLAYER_SLOTS */
@@ -271,7 +272,7 @@ struct _CraftSession
 	guint             reload_slot;   /* the hotbar slot of the gun being reloaded */
 	guint16           reload_item;   /* the gun's item when the reload began (a swap cancels it) */
 	guint64           ready_tick;    /* the held gun may fire from this region tick */
-	gboolean          jammed;
+	guint16           jammed[CRAFT_INVENTORY_HOTBAR]; /* the gun that is jammed in each key's slot, 0: none (0.123) */
 	const gchar      *ground_of;     /* (interned) (nullable) whose ground it is on (0.77) */
 	guint64           theft_at;      /* the tick a resident last saw it steal (0.77) */
 	gboolean          inv_dirty;
@@ -702,7 +703,6 @@ gboolean     craft_train_horde_zombie     (CraftEntity     *e,
                                            CraftTrainCling *c,
                                            gdouble          strength);
 void         craft_train_horde_global_tick (CraftServer    *self);
-gboolean     craft_zombies_of_train       (CraftEntity     *entity);
 void         craft_zombies_send           (CraftServer     *self,
                                            CraftTickRegion *region,
                                            gdouble          x,

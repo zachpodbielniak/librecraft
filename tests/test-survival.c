@@ -2226,6 +2226,60 @@ test_dawn(
 	g_assert_true(g_hash_table_contains(b->entities, GUINT_TO_POINTER(summoned)));
 }
 
+/* how many of the night's own the bot sees */
+static guint
+count_nightly(
+	Bot *b
+){
+	return bot_count_kind(b, "zombie") + bot_count_kind(b, "spider") + bot_count_kind(b, "scrap_golem");
+}
+
+/*
+ * a wood by day is no cave (0.118): nothing comes out from under the leaves at
+ * noon, and what the night left there goes in the morning.  Under a roof of
+ * stone they come at any hour: there the same wait brings some, so that the
+ * first half says something
+ */
+static void
+test_woods_by_day(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	g_autofree gchar *leaves = g_strdup_printf("/fill %d 90 %d %d 90 %d oak_leaves", w->x - 42, w->z - 42, w->x + 42, w->z + 42);
+	g_autofree gchar *stone = g_strdup_printf("/fill %d 90 %d %d 90 %d stone", w->x - 42, w->z - 42, w->x + 42, w->z + 42);
+	gint i;
+
+	(void)data;
+	/* (the roof well over their heads: what is looked for is the highest free
+	 * place up to sixteen blocks over the player, and that was on top of it) */
+	command(w, "/gamemode creative Hero");
+	command(w, "/difficulty normal");
+	command(w, "/time set 14000");
+	command(w, leaves);
+	BOT_WAIT(b, bot_block(b, w->x + 30, 90, w->z + 30) > 0);
+	/* a night in the wood */
+	for (i = 0; i < 300 && count_nightly(b) < 3; i++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(count_nightly(b), >=, 3);
+	/* morning: they go */
+	command(w, "/time set 1000");
+	for (i = 0; i < 150 && count_nightly(b) > 0; i++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(count_nightly(b), ==, 0);
+	/* and none come all day */
+	for (i = 0; i < 60; i++)
+	{
+		bot_pump(b, 200);
+		g_assert_cmpuint(count_nightly(b), ==, 0);
+	}
+	/* in the dark of a hall they do */
+	command(w, stone);
+	for (i = 0; i < 300 && count_nightly(b) == 0; i++)
+		bot_pump(b, 200);
+	g_assert_cmpuint(count_nightly(b), >, 0);
+}
+
 /* how many wild animals the bot sees */
 static guint
 count_animals(
@@ -5598,6 +5652,7 @@ main(
 	g_test_add("/survival/recipe-fill", World, NULL, world_setup, test_recipe_fill, world_teardown);
 	g_test_add("/survival/mobs", World, NULL, world_setup, test_mobs, world_teardown);
 	g_test_add("/survival/game-comes", World, "animals", world_setup, test_game_comes, world_teardown);
+	g_test_add("/survival/woods-by-day", World, "monsters", world_setup, test_woods_by_day, world_teardown);
 	g_test_add("/survival/peaceful", World, NULL, world_setup, test_peaceful, world_teardown);
 	g_test_add("/survival/death", World, NULL, world_setup, test_death, world_teardown);
 	g_test_add("/survival/lost-waits", World, NULL, world_setup, test_lost_waits, world_teardown);

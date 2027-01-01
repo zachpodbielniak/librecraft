@@ -1850,7 +1850,7 @@ is_barren(
  * spawn_mobs:
  *
  * Once a second: monsters in the dark (at night under the open sky, or
- * anywhere without sky) away from lights, 24 to 40 blocks from a player;
+ * anywhere under a roof or in the rock; trees are none, 0.118) away from lights, 24 to 40 blocks from a player;
  * animals on grass by day, and a few sheep and chickens in dry and cold
  * country.  The cap for monsters grows with the region's players, that for
  * animals holds for the country about each player.
@@ -1897,8 +1897,9 @@ spawn_mobs(
 			if (!CRAFT_IS_MOB(e) || !craft_mob_get_nightly(CRAFT_MOB(e)) || craft_entity_is_removed(e))
 				continue;
 			craft_entity_get_position(e, at);
+			/* (among trees as well, 0.118: a wood kept its pack all day) */
 			craft_mob_in_the_sun(CRAFT_MOB(e), &ctx, day_tick < SUN_UP_UNTIL &&
-			                     open_to_sky(self, region, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2])));
+			                     under_trees(self, region, (gint)floor(at[0]), (gint)floor(at[1]), (gint)floor(at[2])));
 		}
 	}
 	for (i = 0; i < players; i++)
@@ -1978,7 +1979,10 @@ spawn_mobs(
 						continue;
 				}
 				if (!self->spawn_monsters || self->level->difficulty == CRAFT_DIFFICULTY_PEACEFUL ||
-				    count_mobs(region, TRUE) >= 8 * players || (sky && !night) || emits_light_near(self, region, x, y, z) ||
+				    count_mobs(region, TRUE) >= 8 * players ||
+				    /* (the shade of a tree is no dark, 0.118: they came out of every
+				     * wood at noon, one after another, for as long as one stood there) */
+				    (!night && (sky || under_trees(self, region, x, y, z))) || emits_light_near(self, region, x, y, z) ||
 				    craft_vehicles_light_tower_near(region, x, y, z))
 					continue;
 				{

@@ -62,6 +62,7 @@ A fraction whose tank is full (4000 mB inside the column) stops the column: give
   2. Two combustion generators for its 15 kW, joined to it by /industrial cable/: AC wire carries 30 A, and this is 62. Coal in both; with one of them out it stands still, and its window says /Waiting: enough power/.
   3. A second pipe from the cracker to the chemical plant, clear of the first, and a generator for its 10 kW.
   4. Sulfur into the plant. Ethylene that is there before the sulfur becomes plastic: take that out, as no rubber is made while it lies in the way. Without sulfur it goes on making plastic, for network cable.
+  5. When it stops, look at the coal first: pump, refinery, cracker and plant all stand still without it, and the plant's window only says /Waiting: more ethylene/.
 
 [[file:../../images/m110-rubber-works.png]]
 

@@ -1,0 +1,176 @@
+#+title: GPLstone
+#+description: Signals between blocks: dust, levers, buttons, plates and sensors, repeaters, gates and comparators, what listens to them, computers and mods
+#+categories: librecraft docs gameplay
+#+authors: Zach Podbielniak
+#+created: 2027-01-01T14:05:12-0500
+#+updated: 2027-01-01T14:05:12-0500
+#+version: 0.124.0
+
+*[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > GPLstone
+
+GPLstone (0.124) lets blocks tell each other things without a program: a button opens a door, a full chest stops a machine, a step on a plate lights the hall. It is called so because it is free, as in freedom.
+
+[[file:../images/m117-gplstone-door.png]]
+
+Two levers, an AND gate, a door and two lamps: only both levers together open it.
+
+* Your first circuit
+:PROPERTIES:
+:CUSTOM_ID: first
+:END:
+1. Research /GPLstone/ at a research desk, after /Ironworking/: 8 copper ingots and 16 cobblestone.
+2. Craft dust: cobblestone, a copper ingot and coal (or charcoal) give eight.
+3. Set down a *lever*, a few blocks of *dust* from it, and a door or a *GPLstone lamp* at the end.
+4. Use the lever. The dust glows and the door opens. Use it again and it shuts.
+
+* Signals
+:PROPERTIES:
+:CUSTOM_ID: signals
+:END:
+A signal is a number from 0 (off) to 15. Most things only ask whether it is more than 0.
+
+- *Dust* carries it in all six directions, also straight up a wall, and needs nothing to lie on. It loses one with each block, so it reaches fifteen. The brighter it is, the stronger.
+- *Whatever touches* the dust or the lever gets the signal. It does not go through solid blocks.
+
+* What makes a signal
+:PROPERTIES:
+:CUSTOM_ID: sources
+:END:
+| Block | Its signal |
+|-------+------------|
+| Lever | 15 while it is on; use it to switch |
+| Button | 15 for a second |
+| Pressure plate | 15 while a player, an animal, a monster, a robot or a dropped item is on it, and half a second more |
+| Motion sensor | 1 to 15 for anybody within 6 blocks, the nearer the stronger. Things lying about do not count |
+| Block of GPLstone | always 15 |
+| Comparator | how full something is, see [[#comparator][below]] |
+| GPLstone port | what a [[#computers][computer]] sets |
+
+* What changes one
+:PROPERTIES:
+:CUSTOM_ID: logic
+:END:
+[[file:../images/m117-gplstone-parts.png]]
+
+These three look one way. *The signal runs away from you* as you set one down: in at the side towards you, out at the far side, the one with the knob that lights up.
+
+- *Repeater:* any signal comes out as 15 again, 0.1 s late. Use it for 0.2, 0.3 and 0.4 s. Nothing goes back through it.
+- *Gate:* three inputs, left, right and towards you. Use it to go on to the next kind; the chat says what it does and the name is on it.
+
+| Gate | On while |
+|------+----------|
+| NOT | none of its inputs is on. A new gate is this one |
+| AND | every input something is joined to is on |
+| OR | any input is on |
+| XOR | one or all three are on. Two levers at it are the two switches of a staircase |
+| LATCH (/LAT/) | its left input switched it on, until its right one switches it off |
+
+*A clock* is a NOT gate whose output runs round into its own input: it goes on and off for ever, slower with repeaters in the loop.
+
+** Comparators
+:PROPERTIES:
+:CUSTOM_ID: comparator
+:END:
+- *It reads what stands at its input:* a chest or any other box, a machine's slots, a tank, the charge of a battery. Empty is 0, full is 15. It looks twice a second.
+- *It compares:* the signal passes, unless the stronger of its two sides is stronger still.
+- *It subtracts,* once you use it: what comes out is the input less the stronger side.
+
+* What listens
+:PROPERTIES:
+:CUSTOM_ID: listens
+:END:
+| Block | What it does with a signal |
+|-------+----------------------------|
+| Doors: wooden, reinforced, airlock, garage | open with one, shut when it ends. They wait for whoever stands in them |
+| GPLstone lamp | shines, without electricity |
+| TNT | is lit |
+| Points lever | sets the points to turn off; without a signal, straight on. With a train on them it waits |
+| Furnaces, workshop machines, inserters, sorters, conveyor drives, pumpjacks, refineries, chemical plants, pumps and valves, sprinklers, turrets, racks, coolers, life support | run with one and stand still without |
+| Electric lamps, switches, breakers, generators, batteries | the same: a switch is open without a signal |
+
+- *A machine obeys only what touches it.* As soon as dust, a lever or anything else of GPLstone stands against it, it stands still until there is a signal. Take that away and it runs by itself again.
+- *A door opened by hand* stays so until the signal changes. One held open by a signal cannot be shut by hand.
+
+* Things to build
+:PROPERTIES:
+:CUSTOM_ID: ideas
+:END:
+- *Stop when it is full:* chest, comparator, NOT gate, dust to the inserter that fills it. The comparator is on from the first item, so compare with a lever's signal run down a few blocks of dust at its side to choose how full.
+- *A door for feet:* a plate on each side of it.
+- *A light in the hall:* a motion sensor and a lamp.
+- *A call for the robots:* a comparator at the coal chest into a port, and a program that sends one when it falls under 4.
+- *Points for a siding:* a button, a latch and the points lever.
+
+* Computers
+:PROPERTIES:
+:CUSTOM_ID: computers
+:END:
+A *GPLstone port* beside a [[file:../computers/index.org][computer]], or beside a network adapter on its cable, joins the two:
+
+| Method | What it does |
+|--------+--------------|
+| =getInput()= | the strongest signal at the port, 0 to 15 |
+| =setOutput(n)= | gives 0 to 15, or =true= and =false= for 15 and 0, to everything that touches it |
+| =getOutput()= | what was set last. It is kept when the computer is off and when the world is saved |
+
+A computer that touches it gets the event =gplstone= with the side and the signal whenever that changes:
+
+#+begin_src lua
+-- the lamp on the right follows the lever on the left
+while true do
+  local _, side, signal = os.pullEvent("gplstone")
+  if side == "west" then peripheral.call("east", "setOutput", signal > 0) end
+end
+#+end_src
+
+Dust beside the computer itself does nothing: it does not switch it off.
+
+* Claims
+:PROPERTIES:
+:CUSTOM_ID: claims
+:END:
+A signal does not enter somebody's [[file:claims.org][claim]], hideout or rented place from outside: a lever at your fence opens nothing behind it, dust is not joined across the border, and no comparator reads a chest from there. Out of a claim signals do go, and between two claims of one owner. Breaking GPLstone at the border switches nothing on or off inside, and a garage door does not roll up its neighbour's.
+
+* Recipes
+:PROPERTIES:
+:CUSTOM_ID: recipes
+:END:
+| Makes | Of |
+|-------+----|
+| 8 dust | cobblestone, a copper ingot, coal or charcoal |
+| Block | 9 dust, and back |
+| Lever | a stick over dust over cobblestone |
+| Button | dust over cobblestone |
+| Pressure plate | 2 cobblestone over 2 dust |
+| Repeater | dust, copper ingot, dust over 3 cobblestone |
+| Gate | dust over dust, iron ingot, dust over 3 cobblestone |
+| Comparator | the same with glass for the iron |
+| Motion sensor | 3 glass over dust, iron ingot, dust over 3 cobblestone |
+| Lamp | glass with dust at its four sides |
+| Port | dust, circuit board, dust over 3 iron ingots |
+
+* Mods
+:PROPERTIES:
+:CUSTOM_ID: mods
+:END:
+- *Data:* a mod's =gplstone.yaml= adds to the game's =data/gplstone.yaml=. =obeys= lists kinds of block entities a signal switches on and off; =swaps= lists pairs of blocks, =without= a signal and =with= one.
+- *C:* a =CraftBlockEntityClass= may set =signal_out= (the signal it gives; call =craft_gplstone_wake()= when that changes), =signal_in= (what it does with the one it gets, in place of being switched) and =signal_full= (how full it is, for comparators).
+
+* How it works
+:PROPERTIES:
+:CUSTOM_ID: inside
+:END:
+- *Where it is kept:* in the block states (=src/server/craft-gplstone.c= has the bits), which are saved with the chunks. What is to happen later, a button springing back, is a block tick and is saved too. There is nothing new in the save format.
+- *When:* once a tick, on the thread of the region. A change wakes what stands around it. Dust is worked out from the strongest piece down, and only within fifteen blocks of the change, since nothing further off can owe its signal to it.
+- *Loops* cannot hang a tick: gates and repeaters always answer in a later one. A region looks at about 40 000 pieces of dust a tick; what is left waits for the next. Clicks are sent only to who is within 48 blocks.
+- *Looks:* every strength and setting is drawn as a block of its own (=gplstone_*_look*=), joined in =craft_blocks_load()=. Tiles and icons come from =tools/craft-draw-gplstone.py=.
+- *Tests:* =tests/test-gplstone.c=.
+
+* Not yet
+:PROPERTIES:
+:CUSTOM_ID: limits
+:END:
+- No pistons: nothing moves blocks.
+- Levers and buttons stand on the floor and do not hang on walls.
+- No ore: dust is only crafted.
+- Trains and vehicles do not press plates; a motion sensor sees vehicles.

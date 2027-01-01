@@ -58,6 +58,17 @@ static const struct
 	{ RAIL_BROKEN_MOTOR,    "motor",    { "spark_plug", "car_battery" }, { 2, 1 } }
 };
 
+/* how far from its car a toolbox stands, and how long until it is full again */
+#define RESTOCK_REACH (30.0)
+#define RESTOCK_TICKS (12000u)
+#define RESTOCK_TIMES (6u)
+
+typedef struct
+{
+	guint64 at;
+	guint   times;
+} Restock;
+
 /* how far a stop with a lock is */
 typedef struct
 {
@@ -969,6 +980,152 @@ craft_train_repair(
 	g_free(t->status);
 	t->status = g_strdup("standing");
 	craft_rail_tell(s, "The %s is yours. Drive your train up to it slowly, under 3 blocks a second, to couple it on.", rs->label);
+}
+
+/* a car still broken and nobody's, near @pos */
+static Train *
+broken_near(
+	CraftRailway  *rail,
+	const gdouble *pos,
+	TrainCar     **out
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+		gdouble at[3];
+		gdouble yaw;
+		guint i;
+
+		for (i = 0; t->site != 0 && i < t->cars->len; i++)
+		{
+			TrainCar *car = &g_array_index(t->cars, TrainCar, i);
+
+			if (car->broken == 0)
+				continue;
+			craft_train_car_pose(rail, t, i, at, &yaw);
+			if (hypot(at[0] - pos[0], at[2] - pos[2]) > RESTOCK_REACH || fabs(at[1] - pos[1]) > 12.0)
+				continue;
+			*out = car;
+			return t;
+		}
+	}
+	return NULL;
+}
+
+/**
+ * craft_train_sites_wants: (skip)
+ * @rail: the railway (locked)
+ * @pos: (array fixed-size=3): a place
+ * @item: an item
+ *
+ * Returns: whether a broken car by @pos is to be mended with @item
+ */
+gboolean
+craft_train_sites_wants(
+	CraftRailway  *rail,
+	const gdouble *pos,
+	const gchar   *item
+){
+	TrainCar *car = NULL;
+	guint i;
+
+	if (broken_near(rail, pos, &car) == NULL)
+		return FALSE;
+	for (i = 0; i < G_N_ELEMENTS(faults); i++)
+		if ((car->broken & faults[i].bit) != 0 && (g_strcmp0(faults[i].item[0], item) == 0 || g_strcmp0(faults[i].item[1], item) == 0))
+			return TRUE;
+	return FALSE;
+}
+
+/**
+ * craft_train_sites_restock: (skip)
+ * @self: the server
+ * @region: the region of who opens it
+ * @s: who opens it
+ * @x: block X of a toolbox
+ * @y: block Y
+ * @z: block Z
+ *
+ * What mends a hidden car lay once in the toolbox beside it: who died with
+ * it, or used it up, had a car there that could never be had (0.124).  An
+ * empty one holds again what its car still lacks, ten minutes after it was
+ * last looked into.
+ *
+ * Only a box that stood there before anybody came, only what they do not
+ * carry, and only %RESTOCK_TIMES times: it is no mine of steel
+ * (Fix: CWE-799).
+ */
+void
+craft_train_sites_restock(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	CraftRailway *rail = self->railway;
+	CraftBlockEntity *box = craft_region_block_entity_at(region, x, y, z);
+	CraftInventory *inv = (box != NULL) ? craft_block_entity_get_inventory(box) : NULL;
+	const gdouble pos[3] = { x + 0.5, y, z + 0.5 };
+	const guint64 now = craft_server_get_level_time(self);
+	Restock *last;
+	TrainCar *car = NULL;
+	Train *t;
+	guint slot = 0;
+	guint i;
+	guint k;
+
+	if (rail == NULL || inv == NULL || craft_block_entity_get_owner(box) != NULL)
+		return;
+	g_rec_mutex_lock(&rail->lock);
+	t = broken_near(rail, pos, &car);
+	if (t != NULL)
+	{
+		if (rail->restocked == NULL)
+			rail->restocked = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_free);
+		last = g_hash_table_lookup(rail->restocked, GUINT_TO_POINTER(t->id));
+		for (i = 0; i < craft_inventory_get_size(inv) && craft_item_stack_is_empty(craft_inventory_get(inv, i)); i++)
+			;
+		if (last == NULL || i < craft_inventory_get_size(inv))
+		{
+			guint times = (last != NULL) ? last->times : 0;
+
+			last = g_new(Restock, 1);
+			last->at = now;
+			last->times = times;
+			g_hash_table_replace(rail->restocked, GUINT_TO_POINTER(t->id), last);
+		}
+		else if (now >= last->at + RESTOCK_TICKS && last->times < RESTOCK_TIMES)
+		{
+			CraftItemStack st = { craft_item_registry_lookup(self->items, "wrench"), 1, 0, 0 };
+
+			if (carries(self, s, "wrench") == 0)
+				craft_inventory_set(inv, slot++, &st);
+			for (i = 0; i < G_N_ELEMENTS(faults); i++)
+				for (k = 0; (car->broken & faults[i].bit) != 0 && k < 2 && faults[i].item[k] != NULL && slot < craft_inventory_get_size(inv); k++)
+				{
+					guint have = carries(self, s, faults[i].item[k]);
+
+					if (have >= faults[i].count[k])
+						continue;
+					st.item = craft_item_registry_lookup(self->items, faults[i].item[k]);
+					st.count = (guint16)(faults[i].count[k] - have);
+					craft_inventory_set(inv, slot++, &st);
+				}
+			if (slot > 0)
+			{
+				last->at = now;
+				last->times++;
+				craft_block_entity_changed(box);
+			}
+		}
+	}
+	g_rec_mutex_unlock(&rail->lock);
 }
 
 /**

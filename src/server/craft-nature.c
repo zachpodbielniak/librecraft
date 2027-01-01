@@ -756,6 +756,10 @@ toggle_garage_door(
 
 			if (!loaded(region, cx, y, cz) || lrg_voxel_world_get_voxel(region->world, cx, y, cz) != id)
 				break;
+			/* Fix: CWE-862: one's own column at a border does not roll up the
+			 * neighbour's (0.124) */
+			if (!craft_claims_link_allows(self, x, z, cx, cz))
+				break;
 			if (id == shut)
 			{
 				while (top - y < GARAGE_HEIGHT && loaded(region, cx, top + 1, cz) && lrg_voxel_world_get_voxel(region->world, cx, top + 1, cz) == shut)
@@ -779,6 +783,38 @@ toggle_garage_door(
 			}
 		}
 	}
+}
+
+/**
+ * craft_nature_swing_door: (skip)
+ * @self: the server
+ * @region: the region
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ *
+ * Opens or shuts a door of any kind, a garage door too (0.124: by hand or
+ * by a signal).
+ */
+void
+craft_nature_swing_door(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	guint16 id = lrg_voxel_world_get_voxel(region->world, x, y, z);
+
+	if (id == block(self, "garage_door") || id == block(self, "garage_door_open"))
+	{
+		gboolean up = id == block(self, "garage_door");
+
+		toggle_garage_door(self, region, x, y, z);
+		craft_region_sound_near(region, up ? "door_open" : "door_close", x + 0.5, y + 0.5, z + 0.5);
+	}
+	else
+		craft_nature_toggle_door(self, region, x, y, z);
 }
 
 /* ── trees from saplings ─────────────────────────────────────────────── */
@@ -1179,10 +1215,7 @@ craft_nature_use_block(
 	/* a garage door, all of it (0.97) */
 	if (id == block(self, "garage_door") || id == block(self, "garage_door_open"))
 	{
-		gboolean up = id == block(self, "garage_door");
-
-		toggle_garage_door(self, region, x, y, z);
-		craft_region_sound(self, region, up ? "door_open" : "door_close", x + 0.5, y + 0.5, z + 0.5);
+		craft_nature_swing_door(self, region, x, y, z);
 		return TRUE;
 	}
 

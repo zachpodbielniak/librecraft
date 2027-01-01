@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs index
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-19T15:30:00-0500
-#+version: 0.1.2
+#+updated: 2027-01-01T14:05:12-0500
+#+version: 0.124.0
 
 librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. These documents describe how to build and run it, how it is put together, and where it is going. Each topic is a directory with its own index.
 
@@ -19,6 +19,7 @@ librecraft is a voxel sandbox game in gnu89 C on GLib/GObject and libregnum. The
 | [[file:gameplay/index.org][Gameplay]] | modes, controls, commands, and the planned survival and industry systems |
 | [[file:gameplay/fluids.org][Fluids]] | water, lava and crude oil as simulated volumes: flow, pressure, buckets, swimming, breath, burns, buoyancy, how the server runs and sends them |
 | [[file:gameplay/dying.org][Dying and coming back]] | bodies, looting, ailments that end, protection after a respawn |
+| [[file:gameplay/gplstone.org][GPLstone]] | signals between blocks: levers, sensors, gates, comparators, and what listens |
 | [[file:gameplay/hands.org][Your hands]] | what you hold, the off hand, light from held torches and flashlights |
 | [[file:gameplay/combat/hearing.org][Hearing]], [[file:gameplay/gases.org][gases]], [[file:gameplay/diving.org][diving]] | loud guns and ringing ears, sound in rooms; fumes and coal gas; long trips under water |
 | [[file:gameplay/menus.org][Menus]] | the title menu: worlds (create, rename, back up, delete), servers, settings, the pause menu |

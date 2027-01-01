@@ -1749,6 +1749,9 @@ handle_use_block(
 		return;
 	id = lrg_voxel_world_get_voxel(region->world, x, y, z);
 	name = lrg_voxel_block_registry_get_name(self->registry, id);
+	/* the toolbox by a hidden car is never empty for good (0.124) */
+	if (g_strcmp0(name, "toolbox") == 0)
+		craft_train_sites_restock(self, region, s, x, y, z);
 
 	/* a portal igniter on a portal frame */
 	if (craft_portals_ignite(self, region, s, x, y, z))
@@ -1820,6 +1823,9 @@ handle_use_block(
 		return;
 	}
 	if (g_strcmp0(name, "vending_machine") == 0 && craft_economy_vending_own(self, s, craft_region_block_entity_at(region, x, y, z)))
+		return;
+	/* a lever, a button, a gate to set (0.124) */
+	if (craft_gplstone_use(self, region, s, x, y, z))
 		return;
 	/* a points lever (0.48) */
 	if (craft_railway_use_block(self, region, s, name, x, y, z))

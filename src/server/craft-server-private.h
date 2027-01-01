@@ -386,6 +386,8 @@ typedef struct _CraftJobs CraftJobs;             /* craft-jobs.c (0.78) */
 typedef struct _CraftRent CraftRent;             /* craft-rent.c (0.78) */
 typedef struct _CraftEconomy CraftEconomy;       /* craft-economy.c (0.50) */
 
+typedef struct _CraftGplstone CraftGplstone;     /* craft-gplstone.c (0.124) */
+
 struct _CraftTickRegion
 {
 	guint64        ways_tick;     /* (0.94) the tick after which ways were counted (craft-ears.c) */
@@ -420,6 +422,8 @@ struct _CraftTickRegion
 	guint32        rng;           /* per-region randomness */
 	CraftPowerGrid *power;        /* (owned) (nullable) its electricity (craft-power-grid.c) */
 	GHashTable     *belts;        /* (owned) (nullable) running belt key → (speed << 32 | last tick marked) */
+	gint            gpl_budget;   /* dust it may still look at in this tick */
+	GHashTable     *gpl_waking;   /* (owned) (nullable) cells whose GPLstone is to be looked at; empty between ticks (craft-gplstone.c) */
 	GHashTable     *fires;        /* (owned) (nullable) block key set of its fires (craft-weather-tick.c) */
 	guint           spill_ticks;  /* ticks counted towards the next spill pass (craft-spills.c) */
 	guint           pollution_ticks; /* towards the next POLLUTION packets (craft-pollution.c) */
@@ -1014,6 +1018,7 @@ struct _CraftServer
 	CraftProcessingTable   *processing;        /* (owned) data/processing.yaml (0.41) */
 	gboolean                firearms;          /* server.combat.firearms */
 	gdouble                 fouling;           /* server.combat.fouling */
+	CraftGplstone          *gplstone;          /* (owned) what blocks are to a signal (craft-gplstone.c, 0.124) */
 	CraftHearingTable      *hearing;           /* (owned) data/hearing.yaml (0.94) */
 	CraftGases             *gases;             /* (owned) craft-gases.c (0.94) */
 	gdouble                 tinnitus;          /* server.gameplay.tinnitus */
@@ -1940,6 +1945,16 @@ gboolean     craft_hideout_may_place         (CraftServer       *self,
                                               gint               y,
                                               gint               z,
                                               guint16            id);
+gboolean     craft_hideout_link_allows       (CraftServer       *self,
+                                              gint               ax,
+                                              gint               az,
+                                              gint               bx,
+                                              gint               bz);
+void         craft_region_sound_near         (CraftTickRegion   *region,
+                                              const gchar       *name,
+                                              gdouble            x,
+                                              gdouble            y,
+                                              gdouble            z);
 void         craft_hideout_block_changed     (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               x,
@@ -2208,6 +2223,42 @@ void         craft_space_door_opened         (CraftServer       *self,
                                               gint               x,
                                               gint               y,
                                               gint               z);
+/* craft-gplstone.c (0.124) */
+gboolean     craft_gplstone_init             (CraftServer       *self,
+                                              GError           **error);
+void         craft_gplstone_clear            (CraftServer       *self);
+void         craft_gplstone_region_tick      (CraftServer       *self,
+                                              CraftTickRegion   *region);
+void         craft_gplstone_settle           (CraftServer       *self,
+                                              CraftTickRegion   *region);
+gboolean     craft_gplstone_block_tick       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_gplstone_block_changed    (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint16            old_id,
+                                              guint16            new_id);
+void         craft_gplstone_wake             (CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              guint              was);
+gboolean     craft_gplstone_use              (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
+void         craft_nature_swing_door         (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void         craft_nature_toggle_door        (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               gint               x,
@@ -2402,6 +2453,12 @@ void         craft_railway_through           (CraftServer       *self,
 gboolean     craft_railway_dismount          (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
+void         craft_train_sites_restock       (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              CraftSession      *s,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z);
 void         craft_railway_block_changed     (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               gint               x,

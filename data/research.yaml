@@ -53,6 +53,10 @@ nodes:
   - { id: steel, name: "Steel", era: iron, requires: [iron], samples: { iron_ingot: 8, coal: 8 }, seconds: 60,
       unlocks: [steel_ingot, steel_pickaxe, steel_axe, steel_shovel, steel_sword, steel_spear, steel_war_hammer,
                 steel_knife, steel_shield, steel_helmet, steel_chestplate, steel_leggings, steel_boots, sprinkler] }
+  # signals (0.124): what switches the rest
+  - { id: gplstone, name: "GPLstone", era: iron, requires: [iron], samples: { copper_ingot: 8, "cobblestone": 16 }, seconds: 40,
+      unlocks: [gplstone_dust, gplstone_block, gplstone_lever, gplstone_button, gplstone_plate, gplstone_repeater, gplstone_gate,
+                gplstone_comparator, gplstone_sensor, gplstone_lamp, gplstone_port] }
   # railways (0.48): steam on iron rails first, engines and electrics later
   - { id: railways, name: "Railways", era: iron, requires: [steel], samples: { steel_ingot: 8, "#planks": 8 }, seconds: 60,
       unlocks: [railway_track, track_layer, ballast, trestle, train_station, rail_signal, points_lever, water_tower,

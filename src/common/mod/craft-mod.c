@@ -396,6 +396,7 @@ static const struct
 	{ "rolling-stock.yaml", "train cars", FALSE, TRUE },
 	{ "car-rooms.yaml", "car rooms", FALSE, TRUE },
 	{ "models.yaml", "models", FALSE, FALSE },
+	{ "gplstone.yaml", "what listens to GPLstone", FALSE, TRUE },
 	{ "buildings", "buildings", TRUE, FALSE },
 	{ "sites", "places along the line", TRUE, FALSE }
 };

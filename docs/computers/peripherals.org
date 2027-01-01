@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs computers peripherals
 #+created: 2026-12-21T18:30:00-0500
-#+updated: 2026-12-21T18:30:00-0500
-#+version: 0.39.0
+#+updated: 2027-01-01T14:05:12-0500
+#+version: 0.124.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Computers]]* > Peripherals
 
@@ -95,6 +95,8 @@ while true do
 end
 #+end_src
 
+Before 0.124 a Lua program got the side of a touch and =nil= for where it was.
+
 ** Bundled programs
 - =clock [monitor]= shows how long the computer has run, large on a monitor.
 - =mon MONITOR TEXT...= writes a line; =mon MONITOR touch= prints touches.
@@ -122,6 +124,12 @@ for _, n in ipairs({ 12, 16, 19, 24 }) do
   sleep(0.25)
 end
 #+end_src
+
+* GPLstone ports
+:PROPERTIES:
+:CUSTOM_ID: gplstone
+:END:
+A *GPLstone port* (0.124) reads and sets the signals of [[file:../gameplay/gplstone.org::#computers][GPLstone]]: =getInput()=, =setOutput(0-15, true or false)=, =getOutput()=, and the event =gplstone= (side, signal) for computers that touch it.
 
 * Radios, antenna masts and relays
 :PROPERTIES:

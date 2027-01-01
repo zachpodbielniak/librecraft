@@ -1,0 +1,23 @@
+# What listens to GPLstone besides doors, TNT and points (0.124;
+# docs/gameplay/gplstone.org).  A mod's gplstone.yaml adds to both lists.
+#
+# obeys: kinds of block entities (what peripheral.getType() says) that a
+# signal switches on, and its end off, while something gives them one.
+# Nothing joined to them leaves them as they are.
+obeys:
+  - furnace
+  - processor
+  - logistic
+  - pumpjack
+  - refinery
+  - plant
+  - power_unit
+  - net_unit
+  - sprinkler
+  - sentry_turret
+  - rack
+  - cooler
+  - life_support
+# swaps: a block that is another one while it has a signal
+swaps:
+  - { without: gplstone_lamp, with: gplstone_lamp_open }

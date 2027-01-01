@@ -13,6 +13,7 @@
  */
 
 #include "librecraft.h"
+#include "server/craft-server-private.h"
 #include "craft-test-bot.h"
 
 #include <string.h>
@@ -189,6 +190,10 @@ test_zones(
 	Bot *b = w->bot;
 
 	(void)data;
+	/* (0.124) nothing reaches in from beside it, an inserter, a computer or a signal; out it may */
+	g_assert_false(craft_claims_link_allows(w->server, w->x + 13, w->z, w->x + 12, w->z));
+	g_assert_true(craft_claims_link_allows(w->server, w->x + 12, w->z, w->x + 13, w->z));
+	g_assert_true(craft_claims_link_allows(w->server, w->x + 11, w->z, w->x + 12, w->z));
 	place(w, "base_core", w->x + 4, w->y, w->z);
 	BOT_WAIT(b, bot_chat_contains(b, "You have a hideout already"));
 	g_assert_cmpint(bot_block(b, w->x + 4, w->y, w->z), ==, 0);

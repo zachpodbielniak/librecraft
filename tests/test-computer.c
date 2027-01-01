@@ -145,14 +145,14 @@ test_events(
 	g_autoptr(GError) error = NULL;
 	g_autofree gchar *filter = NULL;
 	g_autofree gchar *message = NULL;
-	const gchar *src = "local e, a, b = coroutine.yield('ping')\n"
-	                   "if e ~= 'ping' or a ~= 42 or b ~= 'x' then error('got ' .. tostring(e) .. tostring(a), 0) end\n";
+	const gchar *src = "local e, a, b, c = coroutine.yield('ping')\n"
+	                   "if e ~= 'ping' or a ~= 42 or b ~= 'x' or c ~= 7 then error('got ' .. tostring(e) .. tostring(a), 0) end\n";
 
 	(void)data;
 	g_assert_true(craft_computer_vm_boot(vm, f->computer, src, &error));
 	g_assert_cmpint(craft_computer_vm_resume(vm, NULL, 100000, &filter, NULL), ==, CRAFT_COMPUTER_VM_WAITING);
 	g_assert_cmpstr(filter, ==, "ping");
-	g_assert_cmpint(craft_computer_vm_resume(vm, g_variant_new_parsed("('ping', [<42.0>, <'x'>])"), 100000, NULL, &message),
+	g_assert_cmpint(craft_computer_vm_resume(vm, g_variant_new_parsed("('ping', [<42.0>, <'x'>, <int64 7>])"), 100000, NULL, &message),
 	                ==, CRAFT_COMPUTER_VM_HALTED);
 	g_assert_null(message);
 }

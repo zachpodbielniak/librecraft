@@ -1043,6 +1043,22 @@ craft_train_horde_mend(
 			craft_rail_tell(s, "%s: %.0f%% damaged. Mending it takes a steel ingot for each quarter.", rs->label, car->hurt);
 			return;
 		}
+		/* (0.124: two ingots are all that is found beside a hidden car, and a
+		 * click on one's own train ate them) */
+		if (self->railway != NULL && craft_train_sites_wants(self->railway, s->pos, "steel_ingot"))
+		{
+			guint have = 0;
+			guint k;
+
+			for (k = 0; k < craft_inventory_get_size(s->inventory); k++)
+				if (craft_inventory_get(s->inventory, k)->item == steel)
+					have += craft_inventory_get(s->inventory, k)->count;
+			if (have <= 2)
+			{
+				craft_rail_tell(s, "Keep your steel: the broken car beside you needs two for its wheels. This is your own %s.", rs->label);
+				return;
+			}
+		}
 		{
 			CraftItemStack st = *craft_inventory_get(s->inventory, i);
 

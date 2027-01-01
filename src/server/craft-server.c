@@ -1285,6 +1285,8 @@ open_world(
 	if (self->combat == NULL)
 		return FALSE;
 	/* how loud it all is (0.94) */
+	if (!craft_gplstone_init(self, error))
+		return FALSE;
 	if (!craft_ears_init(self, error))
 		return FALSE;
 	if (!craft_gases_init(self, error))
@@ -5511,6 +5513,7 @@ craft_server_finalize(
 		craft_combat_table_set_default(NULL);
 	g_clear_object(&self->combat);
 	craft_ears_clear(self);
+	craft_gplstone_clear(self);
 	craft_gases_free(self);
 	if (self->processing != NULL && craft_processing_table_get_default() == self->processing)
 		craft_processing_table_set_default(NULL);

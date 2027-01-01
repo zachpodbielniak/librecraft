@@ -548,6 +548,39 @@ craft_hideout_keep_out(
 }
 
 /**
+ * craft_hideout_link_allows: (skip)
+ * @self: the server
+ * @ax: block X of what reaches over
+ * @az: block Z of it
+ * @bx: block X of what it reaches
+ * @bz: block Z of it
+ *
+ * Fix: CWE-862 (missing authorization): an inserter, a computer or a signal
+ * set down just outside a hideout worked what stands inside it (0.124).
+ *
+ * Returns: whether B lies in no hideout, or A in the same one
+ */
+gboolean
+craft_hideout_link_allows(
+	CraftServer *self,
+	gint         ax,
+	gint         az,
+	gint         bx,
+	gint         bz
+){
+	const Hideout *to;
+	gboolean ok;
+
+	if (!enabled(self) || (ax == bx && az == bz))
+		return TRUE;
+	g_mutex_lock(&self->hideout->lock);
+	to = zone_at(self->hideout, bx, bz, NULL, NULL, NULL);
+	ok = to == NULL || zone_at(self->hideout, ax, az, NULL, NULL, NULL) == to;
+	g_mutex_unlock(&self->hideout->lock);
+	return ok;
+}
+
+/**
  * craft_hideout_may_build: (skip)
  * @self: the server
  * @s: a player

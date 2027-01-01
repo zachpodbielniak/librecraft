@@ -163,6 +163,7 @@ craft_railway_free(
 	g_clear_pointer(&rail->horde, craft_train_horde_free);
 	craft_rolling_stock_table_free(rail->stock);
 	g_clear_pointer(&rail->missing_cars, g_hash_table_unref);
+	g_clear_pointer(&rail->restocked, g_hash_table_unref);
 	g_rec_mutex_clear(&rail->lock);
 	g_free(rail);
 	self->railway = NULL;

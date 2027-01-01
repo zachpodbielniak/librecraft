@@ -181,6 +181,7 @@ typedef struct
 
 struct _CraftRailway
 {
+	GHashTable             *restocked;    /* (owned) (nullable) train id → the time its toolbox was last seen to (0.124) */
 	GHashTable             *missing_cars; /* (nullable) name → how many: saved cars nothing here is (a mod gone, 0.81) */
 	GRecMutex                lock;
 	CraftRollingStockTable  *stock;     /* (owned) */
@@ -295,6 +296,9 @@ void         craft_train_sites_save       (CraftRailway   *rail,
                                            GString        *out);
 void         craft_train_sites_load       (CraftRailway   *rail,
                                            YamlSequence   *list);
+gboolean     craft_train_sites_wants      (CraftRailway            *rail,
+                                           const gdouble           *pos,
+                                           const gchar             *item);
 void         craft_train_repair           (CraftServer             *self,
                                            CraftTickRegion         *region,
                                            CraftSession            *s,

@@ -853,6 +853,8 @@ craft_block_entity_new_for_block(
 	}
 	if (g_strcmp0(block, "computer") == 0)
 		return craft_computer_new(items);
+	if (g_strcmp0(block, "gplstone_port") == 0)
+		return craft_gplstone_port_new();
 	if (g_strcmp0(block, "trade_stall") == 0)
 		return craft_trade_stall_new();
 	/* disk drives, monitors, speakers, radios, adapters (0.39) */

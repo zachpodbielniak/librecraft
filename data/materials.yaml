@@ -456,3 +456,16 @@ materials:
   # (as the wagon walls they stand for: what is locked in stays locked in)
   container_red: { hardness: -1, resistance: 1200 }
   container_green: { hardness: -1, resistance: 1200 }
+  # GPLstone (0.124): comes off by hand
+  gplstone_dust: { hardness: 0, resistance: 0.1 }
+  gplstone_lever: { hardness: 0.3, resistance: 1 }
+  gplstone_button: { hardness: 0.3, resistance: 1 }
+  gplstone_plate: { hardness: 0.3, resistance: 1 }
+  gplstone_sensor: { hardness: 0.3, resistance: 1 }
+  gplstone_repeater: { hardness: 0.3, resistance: 1 }
+  gplstone_gate: { hardness: 0.3, resistance: 1 }
+  gplstone_comparator: { hardness: 0.3, resistance: 1 }
+  gplstone_block: { hardness: 1.5, resistance: 1 }
+  gplstone_port: { hardness: 1.5, resistance: 1 }
+  gplstone_lamp: { hardness: 1.5, resistance: 1 }
+  gplstone_lamp_open: { hardness: 1.5, resistance: 1, drops: [{ item: gplstone_lamp }] }

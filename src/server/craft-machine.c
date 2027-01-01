@@ -839,6 +839,14 @@ craft_tank_dispose(
 	G_OBJECT_CLASS(craft_tank_parent_class)->dispose(object);
 }
 
+/* for a comparator (0.124) */
+static gdouble
+craft_tank_signal_full(
+	CraftBlockEntity *entity
+){
+	return (gdouble)craft_tank_get_contents(entity, NULL) / TANK_CAPACITY;
+}
+
 static void
 craft_tank_class_init(
 	CraftTankClass *klass
@@ -847,6 +855,7 @@ craft_tank_class_init(
 
 	G_OBJECT_CLASS(klass)->dispose = craft_tank_dispose;
 	be->kind = "tank";
+	be->signal_full = craft_tank_signal_full;
 	be->tick = craft_tank_tick;
 	be->save = craft_tank_save;
 	be->load = craft_tank_load;

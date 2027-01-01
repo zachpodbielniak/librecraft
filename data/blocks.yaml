@@ -11,7 +11,7 @@
 # connects: the networks a pipe, cable or machine joins; with reaches: true
 # it is a pipe or cable, drawn reaching for every neighbour on one of its networks (0.82).  0 mains
 # current, 1 direct current, 2 high voltage, 3 pipes, 4 pipelines, 5 items,
-# 6 data.  Looks only: what really connects is up to the server.
+# 6 data, 7 GPLstone.  Looks only: what really connects is up to the server.
 # light-opacity (0-15), collidable, smooth, roughness, metallic, tiles,
 # variants, facing, shape (cube|cross: two crossed quads, for plants),
 # fluid (a simulated fluid: its amount and flow live in the block state;
@@ -28,7 +28,7 @@
 atlas:
   path: "textures/blocks.png"
   tiles-x: 8
-  tiles-y: 88
+  tiles-y: 92
 blocks:
   # ── terrain ───────────────────────────────────────────────────────────
   - name: stone
@@ -3903,3 +3903,348 @@ blocks:
     tiles: {all: 701}
     color: "#296547"
     metallic: 0.4
+  # ── added in 0.124 (GPLstone, docs/gameplay/gplstone.org) ─────────────────
+  # a signal of 0-15 in the low bits of the state; the *_look* blocks are
+  # only what a state is drawn as (craft_blocks_load() joins them)
+  - name: gplstone_dust
+    tiles: {all: 704}
+    color: "#1a4a3a"
+    light-opacity: 0
+    collidable: false
+    fluid-passable: false
+    connects: [7]
+    reaches: true
+    boxes:
+      - [6, 0, 6, 10, 1, 10]
+  - name: gplstone_dust_look1
+    tiles: {all: 705}
+    color: "#22805c"
+    light-opacity: 0
+    collidable: false
+    fluid-passable: false
+    connects: [7]
+    reaches: true
+    boxes:
+      - [6, 0, 6, 10, 1, 10]
+  - name: gplstone_dust_look2
+    tiles: {all: 706}
+    color: "#30be82"
+    light-opacity: 0
+    collidable: false
+    fluid-passable: false
+    connects: [7]
+    reaches: true
+    boxes:
+      - [6, 0, 6, 10, 1, 10]
+  - name: gplstone_dust_look3
+    tiles: {all: 707}
+    color: "#78ffbe"
+    light-opacity: 0
+    collidable: false
+    fluid-passable: false
+    connects: [7]
+    reaches: true
+    boxes:
+      - [6, 0, 6, 10, 1, 10]
+  - name: gplstone_lever
+    tiles: {top: 708, side: 708, bottom: 735}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 0, 4, 12, 3, 12, 735]
+      - [7, 3, 7, 9, 12, 9]
+  - name: gplstone_lever_look
+    tiles: {top: 709, side: 709, bottom: 735}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [4, 0, 4, 12, 3, 12, 735]
+      - [7, 3, 7, 9, 12, 9]
+  - name: gplstone_button
+    tiles: {top: 710, side: 710, bottom: 735}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    boxes:
+      - [4, 0, 4, 12, 2, 12, 735]
+      - [6, 2, 6, 10, 4, 10]
+  - name: gplstone_button_look
+    tiles: {top: 711, side: 711, bottom: 735}
+    color: "#969ca3"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    boxes:
+      - [4, 0, 4, 12, 2, 12, 735]
+      - [6, 2, 6, 10, 4, 10]
+  - name: gplstone_plate
+    tiles: {top: 712, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    boxes:
+      - [1, 0, 1, 15, 1, 15]
+  - name: gplstone_plate_look
+    tiles: {top: 713, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    collidable: false
+    connects: [7]
+    boxes:
+      - [1, 0, 1, 15, 1, 15]
+  - name: gplstone_sensor
+    tiles: {top: 714, side: 714, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [3, 0, 3, 13, 4, 13, 735]
+      - [5, 4, 5, 11, 10, 11]
+  - name: gplstone_sensor_look
+    tiles: {top: 715, side: 715, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    boxes:
+      - [3, 0, 3, 13, 4, 13, 735]
+      - [5, 4, 5, 11, 10, 11]
+  - name: gplstone_repeater
+    tiles: {top: 716, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [7, 2, 1, 9, 3, 12]
+  - name: gplstone_repeater_look
+    tiles: {top: 717, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [7, 2, 1, 9, 3, 12]
+  - name: gplstone_comparator
+    tiles: {top: 718, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_comparator_look
+    tiles: {top: 719, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate
+    tiles: {top: 720, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look1
+    tiles: {top: 721, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look2
+    tiles: {top: 722, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look3
+    tiles: {top: 723, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look4
+    tiles: {top: 724, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look5
+    tiles: {top: 725, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look6
+    tiles: {top: 726, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look7
+    tiles: {top: 727, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look8
+    tiles: {top: 728, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_gate_look9
+    tiles: {top: 729, side: 735, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [7]
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [1, 0, 1, 15, 2, 15]
+      - [6, 2, 12, 10, 4, 16]
+      - [6, 2, 0, 10, 3, 3, 705]
+      - [0, 2, 6, 3, 3, 10, 705]
+      - [13, 2, 6, 16, 3, 10, 705]
+  - name: gplstone_block
+    tiles: {all: 730}
+    color: "#30be82"
+    emission: 5
+    connects: [7]
+  - name: gplstone_port
+    tiles: {top: 731, side: 731, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [6, 7]
+    boxes:
+      - [2, 0, 2, 14, 10, 14]
+  - name: gplstone_port_look
+    tiles: {top: 732, side: 732, bottom: 735}
+    color: "#5c6168"
+    light-opacity: 0
+    fluid-passable: false
+    connects: [6, 7]
+    boxes:
+      - [2, 0, 2, 14, 10, 14]
+  - name: gplstone_lamp
+    tiles: {all: 733}
+    color: "#605846"
+    connects: [7]
+  - name: gplstone_lamp_open
+    tiles: {all: 734}
+    color: "#faecbe"
+    emission: 15
+    connects: [7]

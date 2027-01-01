@@ -36,6 +36,15 @@ G_DECLARE_DERIVABLE_TYPE(CraftBlockEntity, craft_block_entity, CRAFT, BLOCK_ENTI
  *   furnace: 1); after each tick the region writes it into the world and
  *   tells clients, which draw the block's variant for it.  %NULL: 0
  *
+ * @signal_out: (nullable): the GPLstone signal it gives to what touches it,
+ *   0 to 15, or -1 for none (0.124); call craft_gplstone_wake() when it
+ *   becomes another
+ * @signal_in: (nullable): what it does with the signal it gets, in place of
+ *   being switched on and off by it; @region is its tick region, @signal the
+ *   strongest, @joined how many blocks give it one
+ * @signal_full: (nullable): how full it is, 0 to 1, for a comparator; %NULL:
+ *   by what lies in its slots
+ *
  * The base of every block entity: the state a block carries beyond its
  * id.  A block entity belongs to its block's tick region, is created when
  * its block is placed and destroyed (dropping its contents) when the
@@ -71,8 +80,15 @@ struct _CraftBlockEntityClass
 	                      const gchar      *id,
 	                      const gchar      *arg);
 
+	gint     (*signal_out)  (CraftBlockEntity *self);
+	void     (*signal_in)   (CraftBlockEntity *self,
+	                         gpointer          region,
+	                         guint             signal,
+	                         guint             joined);
+	gdouble  (*signal_full) (CraftBlockEntity *self);
+
 	/*< private >*/
-	gpointer _reserved[5];
+	gpointer _reserved[2];
 };
 
 gboolean

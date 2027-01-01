@@ -93,6 +93,7 @@
 #include "server/craft-computer.h"
 #include "server/craft-ai.h"
 #include "server/craft-peripherals.h"
+#include "server/craft-gplstone.h"
 #include "server/craft-robot.h"
 #include "server/craft-processors.h"
 #include "server/craft-farming.h"

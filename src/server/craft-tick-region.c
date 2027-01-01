@@ -371,6 +371,36 @@ craft_region_sound(
 }
 
 /**
+ * craft_region_sound_near: (skip)
+ * @region: the region
+ * @name: a sound
+ * @x: where, world X
+ * @y: world Y
+ * @z: world Z
+ *
+ * craft_region_sound() for what wiring can set off without end: only those
+ * within earshot of a click or a door are sent it (0.124).
+ */
+void
+craft_region_sound_near(
+	CraftTickRegion *region,
+	const gchar     *name,
+	gdouble          x,
+	gdouble          y,
+	gdouble          z
+){
+	guint i;
+
+	for (i = 0; i < region->sessions->len; i++)
+	{
+		CraftSession *s = g_ptr_array_index(region->sessions, i);
+
+		if (fabs(s->pos[0] - x) < 48.0 && fabs(s->pos[1] - y) < 48.0 && fabs(s->pos[2] - z) < 48.0)
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_SOUND, "(sdddd)", name, x, y, z, 1.0));
+	}
+}
+
+/**
  * craft_region_spawn_item: (skip)
  * @self: the server
  * @region: the region
@@ -2226,6 +2256,8 @@ craft_tick_region_tick(
 		if (s->kick == NULL)
 			craft_player_tick(self, region, s);
 	}
+	/* (what was built or blown up since: nothing waits while regions are made anew) */
+	craft_gplstone_settle(self, region);
 	lrg_voxel_world_end_batch(region->world);
 	phase_done(region, CRAFT_TICK_PHASE_PLAYERS, &mark);
 	update_players(self, region);

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-21T21:30:00-0500
-#+version: 0.7.0
+#+updated: 2027-01-01T14:05:12-0500
+#+version: 0.124.0
 
 * Modes
 :PROPERTIES:
@@ -143,6 +143,7 @@ Dungeons, mineshafts, desert pyramids, ruined cabins, abandoned oil derricks, ru
 - *The endless line* (0.75): a world whose railway never ends, with a stop every kilometre or so to loot, track to clear and hidden sidings to open. See [[file:../world/mainline.org][The endless line]] and the guide [[file:guides/line.org][What's along the line]].
 - *Train cars you live in* (0.74): living, workshop, armoured, greenhouse, generator and deck cars, with rooms you walk about and build in while the train runs, power and water shared along it, and a bed whose spawn point follows the train. See [[file:train-cars.org][Train cars you live in]].
 - *Pollution* (0.47): what burns and every refinery puts smoke in the air of its 32 × 32 column, which spreads, drifts east and clears; smog, acid rain that slows crops and wears farmland, bad air that slows healing; smoke scrubbers, plants and clean power keep it down; an air quality monitor (a computer peripheral); the portal's Air page. See [[file:pollution.org][Pollution]].
+- *GPLstone* (0.124): signals between blocks, with levers, plates, sensors, gates and comparators; doors, lamps, machines, TNT, points and computers listen. See [[file:gplstone.org][GPLstone]].
 - *Hearing* (0.94): shots and blasts make ears ring, indoors most; ear protection, plain and electronic; sound that goes round corners and is dull behind walls. See [[file:combat/hearing.org][Hearing]].
 - *Gases in rooms* (0.94): fumes, thin air and coal gas; a door helps. See [[file:gases.org][Gases in rooms]].
 - *The game plays itself* (0.97): =librecraftctl brain do=start= in a game started with =--control=. See [[file:../control/brain.org][The brain]].

@@ -116,6 +116,7 @@ craft_region_blocks_free(
 	g_clear_pointer(&region->power, craft_power_grid_free);
 	g_clear_pointer(&region->belts, g_hash_table_unref);
 	g_clear_pointer(&region->fires, g_hash_table_unref);
+	g_clear_pointer(&region->gpl_waking, g_hash_table_unref);
 	g_clear_pointer(&region->stalls, g_hash_table_unref);
 	g_clear_pointer(&region->stall_scans, g_hash_table_unref);
 	g_hash_table_foreach(region->block_entities, disconnect_entity, region);
@@ -619,6 +620,9 @@ craft_region_block_changed(
 	/* and the rest of a wrecked car (0.120) */
 	craft_wrecks_block_changed(self, region, x, y, z, old_id, new_id);
 
+	/* what has to do with GPLstone (0.124) */
+	craft_gplstone_block_changed(self, region, x, y, z, old_id, new_id);
+
 	/* 3. a plant standing on a block that went (or turned soft) breaks */
 	if (!lrg_voxel_block_registry_is_collidable(self->registry, new_id))
 		craft_nature_support(self, region, x, y, z);
@@ -837,7 +841,7 @@ craft_region_tick_blocks(
 		g_hash_table_remove(region->tick_index, &key);
 		g_sequence_remove(first);
 		/* a fire burns on; anything else is fluid waking */
-		if (!craft_weather_fire_tick(self, region, t.x, t.y, t.z))
+		if (!craft_gplstone_block_tick(self, region, t.x, t.y, t.z) && !craft_weather_fire_tick(self, region, t.x, t.y, t.z))
 			lrg_voxel_fluid_sim_wake_cell(craft_region_fluids(self, region), t.x, t.y, t.z);
 	}
 	craft_fluids_tick(self, region);
@@ -846,6 +850,9 @@ craft_region_tick_blocks(
 	craft_space_region_tick(self, region);
 	craft_ships_region_tick(self, region);
 	craft_cooling_region_tick(self, region);
+
+	/* (0.124) signals before what they switch */
+	craft_gplstone_region_tick(self, region);
 
 	/* 2. electricity first: devices tick knowing what they got */
 	craft_power_region_tick(self, region);

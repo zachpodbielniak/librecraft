@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame grass spills pollution railway nuclear economy moon camp city_a city_b city_c city_d hideout camper train_cars train_sites boards ship mars space mars_base tall racks)
+readonly BLOCK_SHEETS=(terrain wood_ores building industry nature stone plants crafted power_a power_b power_c power_d weather decor computing munitions crops farm kitchen endgame grass spills pollution railway nuclear economy moon camp city_a city_b city_c city_d hideout camper train_cars train_sites boards ship mars space mars_base tall racks gplstone)
 readonly TILE=32
 
 usage () {

@@ -290,6 +290,7 @@ test_first_kit(
 	gint y;
 	gint z;
 	guint n = 0;
+	guint round;
 
 	(void)data;
 	g_assert_true(first_stock(w, &st));
@@ -311,6 +312,38 @@ test_first_kit(
 					n++;
 				}
 	g_assert_cmpuint(n, ==, 1);
+	/* (0.124) who loses it is not without the car for good: empty now, and ten
+	 * minutes later what the car lacks is in it again */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
+	WAIT_FOR(w->bot, 5, g_strcmp0(w->bot->container_kind, "chest") == 0);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+	bot_pump(w->bot, 200);
+	{
+		CraftInventory *inv = craft_block_entity_get_inventory(craft_region_block_entity_at(session(w, "Hero")->region, at[0], at[1], at[2]));
+
+		for (i = 0; i < craft_inventory_get_size(inv); i++)
+			craft_inventory_set(inv, i, NULL);
+	}
+	for (round = 0; round < 2; round++)
+	{
+		guint full = 0;
+
+		if (round == 1)
+		{
+			g_mutex_lock(&w->server->level_lock);
+			w->server->level->time += 12100;
+			g_mutex_unlock(&w->server->level_lock);
+		}
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
+		WAIT_FOR(w->bot, 5, g_strcmp0(w->bot->container_kind, "chest") == 0);
+		bot_pump(w->bot, 200);
+		for (i = 0; i < 27; i++)
+			if (w->bot->container[i].item != 0)
+				full++;
+		g_assert_cmpuint(full, ==, round == 0 ? 0 : 4);
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
+		bot_pump(w->bot, 200);
+	}
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
 	WAIT_FOR(w->bot, 5, g_strcmp0(w->bot->container_kind, "chest") == 0);
 	bot_pump(w->bot, 200);
@@ -323,6 +356,11 @@ test_first_kit(
 		}
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_CLOSE_WINDOW, "(u)", 0));
 	bot_pump(w->bot, 200);
+	/* (and one's own train does not eat the steel for it) */
+	g_rec_mutex_lock(&w->server->railway->lock);
+	g_assert_true(craft_train_sites_wants(w->server->railway, session(w, "Hero")->pos, "steel_ingot"));
+	g_assert_false(craft_train_sites_wants(w->server->railway, session(w, "Hero")->pos, "spark_plug"));
+	g_rec_mutex_unlock(&w->server->railway->lock);
 	/* (they may land in the backpack: swapped with the first in the hotbar) */
 	for (i = 9; i < 36; i++)
 		if (w->bot->inv[i].item == craft_item_registry_lookup(w->server->items, "wrench"))

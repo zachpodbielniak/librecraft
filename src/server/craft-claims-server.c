@@ -467,6 +467,9 @@ craft_claims_link_allows(
 	/* nothing is piped out of (or into) a rented place (0.78) */
 	if (self != NULL && !craft_rent_same(self, ax, az, bx, bz))
 		return FALSE;
+	/* nor of a hideout (0.124) */
+	if (self != NULL && !craft_hideout_link_allows(self, ax, az, bx, bz))
+		return FALSE;
 	if (self == NULL || self->claims == NULL || !self->claims_enabled)
 		return TRUE;
 	cb = craft_claim_set_at(self->claims, bx, bz);

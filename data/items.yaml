@@ -544,3 +544,15 @@ items:
   # the two lights carried most: an icon that looks like them
   - { name: torch, block-item: true, icon: 475 }
   - { name: lamp, block-item: true, icon: 476 }
+  # 0.124 (docs/gameplay/gplstone.org)
+  - { name: gplstone_dust, block-item: true, icon: 477 }
+  - { name: gplstone_lever, block-item: true, icon: 478 }
+  - { name: gplstone_button, block-item: true, icon: 479 }
+  - { name: gplstone_plate, block-item: true, icon: 480 }
+  - { name: gplstone_sensor, block-item: true, icon: 481 }
+  - { name: gplstone_repeater, block-item: true, icon: 482 }
+  - { name: gplstone_gate, block-item: true, icon: 483 }
+  - { name: gplstone_comparator, block-item: true, icon: 484 }
+  - { name: gplstone_block, block-item: true, icon: 485 }
+  - { name: gplstone_port, block-item: true, icon: 486 }
+  - { name: gplstone_lamp, block-item: true, icon: 487 }

@@ -13,6 +13,82 @@
 
 #include "librecraft.h"
 
+/* the network of blocks.yaml's `connects:` that GPLstone dust runs on */
+#define GPLSTONE_NETWORK (1u << 7)
+
+/*
+ * join_gplstone:
+ *
+ * What GPLstone looks like (0.124): each signal of dust, each setting of a
+ * gate, what is on and what is off; and what dust reaches for: machines and
+ * what they stand on, doors, TNT and points (craft-gplstone.c).
+ */
+static void
+join_gplstone(
+	LrgVoxelBlockRegistry *registry
+){
+	static const struct
+	{
+		const gchar *name;
+		const gchar *look;
+		guint        mask;     /* drawn as @look in every state with any of these bits */
+		guint        states;
+	} looks[] = {
+		{ "gplstone_lever", "gplstone_lever_look", 1, 2 },
+		{ "gplstone_button", "gplstone_button_look", 1, 2 },
+		{ "gplstone_plate", "gplstone_plate_look", 1, 2 },
+		{ "gplstone_port", "gplstone_port_look", 1, 2 },
+		{ "gplstone_sensor", "gplstone_sensor_look", 15, 16 },
+		{ "gplstone_repeater", "gplstone_repeater_look", 1, 8 },
+		{ "gplstone_comparator", "gplstone_comparator_look", 15, 32 }
+	};
+	static const gchar *const listens[] = {
+		"door", "door_open", "reinforced_door", "reinforced_door_open", "airlock_door", "airlock_door_open", "garage_door", "garage_door_open",
+		"tnt", "points_lever", "computer", NULL
+	};
+	static const gchar *const runs[] = { "cable", "dc_wire", "industrial_cable", "hv_line", "item_pipe", NULL };
+	guint16 dust = lrg_voxel_block_registry_lookup(registry, "gplstone_dust");
+	guint16 gate = lrg_voxel_block_registry_lookup(registry, "gplstone_gate");
+	guint n = lrg_voxel_block_registry_get_count(registry);
+	guint state;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(looks); i++)
+	{
+		guint16 id = lrg_voxel_block_registry_lookup(registry, looks[i].name);
+		guint16 look = lrg_voxel_block_registry_lookup(registry, looks[i].look);
+
+		for (state = 1; id != 0 && look != 0 && state < looks[i].states; state++)
+			if ((state & looks[i].mask) != 0)
+				lrg_voxel_block_registry_set_variant(registry, id, (guint16)state, look);
+	}
+	for (state = 1; dust != 0 && state < 16; state++)
+	{
+		g_autofree gchar *name = g_strdup_printf("gplstone_dust_look%u", 1u + (state - 1u) / 5u);
+		guint16 look = lrg_voxel_block_registry_lookup(registry, name);
+
+		if (look != 0)
+			lrg_voxel_block_registry_set_variant(registry, dust, (guint16)state, look);
+	}
+	for (state = 1; gate != 0 && state < 10; state++)
+	{
+		g_autofree gchar *name = g_strdup_printf("gplstone_gate_look%u", state);
+		guint16 look = lrg_voxel_block_registry_lookup(registry, name);
+
+		if (look != 0)
+			lrg_voxel_block_registry_set_variant(registry, gate, (guint16)state, look);
+	}
+	for (i = 1; i < n; i++)
+	{
+		const gchar *name = lrg_voxel_block_registry_get_name(registry, (guint16)i);
+		guint32 on = lrg_voxel_block_registry_get_connects(registry, (guint16)i);
+
+		/* (machines: what takes current or items; not the wires and pipes to them) */
+		if (name != NULL && !g_strv_contains(runs, name) && (on & GPLSTONE_NETWORK) == 0 && ((on & 0x23u) != 0 || g_strv_contains(listens, name)))
+			lrg_voxel_block_registry_set_connects(registry, (guint16)i, on | GPLSTONE_NETWORK, FALSE);
+	}
+}
+
 /**
  * craft_blocks_load:
  * @data_dir: (nullable): the data directory, or %NULL for craft_get_data_dir()
@@ -74,6 +150,7 @@ craft_blocks_load(
 				lrg_voxel_block_registry_set_variant(registry, farmland, (guint16)state, salted);
 		}
 	}
+	join_gplstone(registry);
 	return g_steal_pointer(&registry);
 }
 

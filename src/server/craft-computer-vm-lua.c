@@ -1525,6 +1525,9 @@ push_event_cb(
 			lua_pushnumber(L, g_variant_get_uint32(v));
 		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT32))
 			lua_pushnumber(L, g_variant_get_int32(v));
+		/* (0.124: where a screen was touched came as nothing at all) */
+		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_INT64))
+			lua_pushnumber(L, (lua_Number)g_variant_get_int64(v));
 		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BOOLEAN))
 			lua_pushboolean(L, g_variant_get_boolean(v));
 		else if (g_variant_is_of_type(v, G_VARIANT_TYPE_BYTESTRING))

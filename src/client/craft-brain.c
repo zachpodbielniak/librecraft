@@ -1587,7 +1587,7 @@ least_worth(
 		    strstr(def->name, "pack") != NULL || strstr(def->name, "rig") != NULL ||
 		    g_str_has_prefix(def->name, "round_") || g_str_has_prefix(def->name, "shell_") || (b->read != NULL && strstr(b->read, low) != NULL))
 			continue;
-		if (is_drink(def) && (drinks += c->inv[i].count) <= 3)
+		if (is_drink(def) && (drinks += c->inv[i].count) <= 6)
 			continue;
 		if (is_meal(def) && (meals += c->inv[i].count) <= 3)
 			continue;
@@ -8091,6 +8091,8 @@ typedef struct
 	gdouble z;
 	gdouble within;
 	guint   train;
+	gdouble was;      /* before @train was taken for it */
+	guint   other;
 } Loose;
 
 static void
@@ -8108,8 +8110,19 @@ loose_car(
 
 	(void)yaw;
 	(void)speed;
+	/* (0.124) what is found stands alone: its own train stood in the siding too,
+	 * and a hundred and ninety times it took the wrench to that, which costs the
+	 * steel the other one's wheels are mended with */
+	if (car == 1 && train == l->train)
+	{
+		l->train = l->other;
+		l->within = l->was;
+		return;
+	}
 	if (kind == NULL || kind->traction != CRAFT_TRACTION_NONE || car != 0 || d >= l->within)
 		return;
+	l->was = l->within;
+	l->other = l->train;
 	l->within = d;
 	l->train = train;
 }
@@ -8155,7 +8168,7 @@ brings_car(
 ){
 	CraftClient *c = b->control->client;
 	const guint16 ballast = lrg_voxel_block_registry_lookup(c->registry, "ballast");
-	Loose loose = { x, z, 3.0, 0 };
+	Loose loose = { x, z, 3.0, 0, 0.0, 0 };
 	Ride ride = { c, 0, G_MAXDOUBLE, 0 };
 	JsonObject *o;
 	gint mx;
@@ -8302,7 +8315,7 @@ brings_car(
 	/* 3. the car: what mends it lies beside it */
 	if (!b->car_mended)
 	{
-		Loose car = { mx + 70.0, mz + 10.0, 12.0, 0 };
+		Loose car = { mx + 70.0, mz + 10.0, 12.0, 0, 12.0, 0 };
 
 		if (said_last(b, "is yours. Drive your train up to it", NULL))
 		{
@@ -8422,7 +8435,7 @@ leaves_siding(
 	}
 	/* (on foot while the train is still in there: into it first) */
 	{
-		Loose loose = { mx + 70.0, mz + 10.0, 50.0, 0 };
+		Loose loose = { mx + 70.0, mz + 10.0, 50.0, 0, 0.0, 0 };
 		Ride ride = { c, 0, G_MAXDOUBLE, 0 };
 
 		craft_client_trains_foreach(c, nearest_engine, &ride);

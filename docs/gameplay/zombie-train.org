@@ -98,6 +98,8 @@ Hold a part and use the engine or car.  The train must stand, and must have a *w
 | Window shutter | cars | -20 % damage |
 | Spike rail | both | hurts what climbs, throws it off at lower speed |
 
+*Lost the parts?* The toolbox beside a car that is still broken fills again (0.124): ten minutes after it was last opened an empty one holds a wrench and what the car still lacks, as far as you do not carry it, six times at most. And mending your own train does not take the last two steel ingots while such a car beside you needs them for its wheels.
+
 Parts are in the toolboxes of freight yards, engine sheds, roundhouses and bunkers, and in military lockers.  They can also be crafted.
 
 * Engines

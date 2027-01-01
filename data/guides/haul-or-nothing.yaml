@@ -43,7 +43,7 @@ chapters:
         goal: { place: [hideout_stash, chest] }
       - id: stations
         title: Build a station
-        text: "The generator runs the others. The workbench makes rounds, the medstation heals, the scav box sends someone out for you. Each one's window says what its next level needs."
+        text: "An intel desk takes only paper and planks; a workbench iron, planks and a crafting table. The generator runs the others, the medstation heals. Each one's window says what its next level needs."
         goal: { place: [hideout_generator, hideout_workbench, medstation, water_collector, hideout_kitchen, scav_box, intel_desk] }
       - id: village
         title: Find a friendly village

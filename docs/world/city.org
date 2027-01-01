@@ -3,8 +3,8 @@
 #+categories: librecraft docs world
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T20:30:00-0500
-#+updated: 2026-12-23T11:00:00-0500
-#+version: 0.67.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][World]]* > The city world generator
 
@@ -162,11 +162,29 @@ Trees, plants, surface features (boulders, lakes, spikes) and surface structures
 :END:
 - *Streets* run both ways every =pitch= blocks (44) from the centre to the edge: asphalt seven wide (=road=) with a sidewalk two wide each side (=sidewalk=). The avenues through the centre carry a solid yellow line, the other streets white dashes; towns and cities paint crosswalks at every crossing. The paint is turned for streets running north-south (=road_line_yellow_ns=, =road_line_white_ns=, =crosswalk_ew=: the first kinds run east-west).
 - *Street furniture* on the sidewalks' outer edge: a street light every 12 blocks, traffic lights at the corners of town and city crossings (stop signs in villages), now and then a fire hydrant or a mailbox.
-- *Wrecked cars* stand on a third of the streets between two crossings (=wrecks: 0.35=): four long and two wide, tyres, body panels (red or rusted), glass, and a =car_trunk= with the =wreck= loot table.
+- *Wrecked cars* stand on a third of the streets between two crossings (=wrecks: 0.35=), in car parks and garages: saloons (red, blue, rusty, a taxi) and pickups (white, green), four blocks long and two wide. Since 0.120 they are models; see [[#wrecks][Wrecks]].
 - *Zones* by distance from the centre (as a part of the reach, block by block): metros downtown within 0.4, shops to 0.7, homes beyond; towns downtown within 0.25, shops to 0.6, homes beyond. Most towns and cities (three in four) give one quadrant's outer blocks (beyond 0.6) to industry. Villages are all =village=.
 - *Lots.* Each square between streets (33 × 33 inside the sidewalks) has two rows of lots, the northern row facing the street to its north and the southern the street to its south: one or two lots a row downtown, two in shops and villages, three in suburbs. An industrial square is one lot. A rural crossroads has up to four corner lots (zone =crossroads=), a farmstead one (zone =farm=).
 - *Ground.* Lots downtown, in shops, at crossroads are paved (=parking_lot=), industrial and compound ones cracked asphalt (=cracked_asphalt=); homes have lawns.
 - *Walls* (0.57): a village has a palisade just outside its outer sidewalks (log posts every three blocks with fence between, two and three high), a compound concrete four high with chain-link on top, sandbag nests flanking its gates and a tower at each corner (five across, eight high, sandbags round the top and a floodlight). Both are open where the avenues (and highways) go through.
+
+** Wrecks
+:PROPERTIES:
+:CUSTOM_ID: wrecks
+:END:
+[[file:../images/m113-cars.png]]
+
+The same street in 0.119 and in 0.120.
+
+- *Search it* from behind: use any of the four cells at its back, and the boot opens (=wreck_trunk=, loot table =wreck=).
+- *Siphon it* from any side with a siphon hose and a jerry can. A wreck has one tank with 4 to 30 litres of gasoline, by where it stands. What does not fit into the can stays in the tank.
+- *Take it apart:* break any part of it and all of it goes. It leaves two or three iron ingots, often a tire, sometimes glass, and what was in the boot.
+- *In creative* each of the six is a block: its front looks at whoever places it, and it needs four by two free cells.
+
+How it works:
+- One block stands for the car, at its front left wheel: =car_wreck_red=, =_blue=, =_rust=, =_taxi=, =pickup_wreck_white=, =_green=. It is drawn as the model. =wreck_body=, =wreck_tail=, =wreck_cabin=, =wreck_boot= and =wreck_trunk= fill the other 13 cells and are never drawn (=src/common/world/craft-wreck.c=).
+- The generators still place what a car was until 0.119, a heap of cubes on tyres lying flat, because terrain that is out is never changed (=tests/test-golden.c=). The server puts a wreck in its place when the chunks it is in are loaded (=src/server/craft-wrecks.c=). So worlds from before have them too, with what was in the trunk. A heap somebody took a piece of stays as it is.
+- State bits 10 to 14 of the car's own block count the litres taken.
 
 * Buildings
 :PROPERTIES:

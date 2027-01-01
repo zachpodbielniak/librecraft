@@ -55,7 +55,7 @@ If the camper is somewhere nobody has loaded the world (you drove it far away an
 
 * 7. Fuel on the road
 - *Jerry cans* hold 20 L. Use one on a vehicle to pour it in. Sneak and use it to draw fuel out of a vehicle, for example to move the truck's diesel into the motorhome.
-- *Siphoning*: hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car's body or trunk. Up to 6 L of gasoline comes out of each block, once. City streets are lined with wrecks.
+- *Siphoning*: hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car, from any side. Each has 4 to 30 L of gasoline in its tank; what does not fit into the can stays there. City streets are lined with wrecks.
 - Engines burn a little while they *idle*: get out when you stop for long.
 
 * 8. Make it yours

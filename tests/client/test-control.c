@@ -1019,12 +1019,90 @@ test_pretty(void)
 	g_assert_cmpstr(craft_client_item_label(client, CRAFT_ITEM_NONE), ==, "");
 }
 
+/* (0.120) what the desk is asked for is what the guide means, in every guide
+ * and whatever it is called inside; not open yet, then what comes before it */
+static void
+test_study(void)
+{
+	static const gchar *const guides[] = { "survival", "zombie-survival", "zombie-train", "haul-or-nothing", NULL };
+	g_autoptr(GError) error = NULL;
+	g_autoptr(LrgVoxelBlockRegistry) blocks = craft_blocks_load(NULL, &error);
+	g_autoptr(CraftItemRegistry) items = NULL;
+	g_autoptr(CraftResearchTable) table = NULL;
+	g_autoptr(GHashTable) tags = NULL;
+	g_autofree guint8 *done = NULL;
+	g_autofree gchar *dir = g_build_filename(craft_get_data_dir(), "guides", NULL);
+	const gchar *dirs[2] = { NULL, NULL };
+	guint n_nodes;
+	guint asked = 0;
+	guint i;
+	guint k;
+
+	g_assert_no_error(error);
+	items = craft_item_registry_load(blocks, NULL, &error);
+	g_assert_no_error(error);
+	tags = craft_item_tags_load(items, NULL, &error);
+	g_assert_no_error(error);
+	table = craft_research_table_load(craft_get_data_dir(), items, &error);
+	g_assert_no_error(error);
+	dirs[0] = dir;
+	n_nodes = craft_research_table_get_count(table);
+	done = g_new0(guint8, n_nodes);
+	for (i = 0; guides[i] != NULL; i++)
+	{
+		CraftGuide *guide = craft_guide_load(dirs, guides[i], tags, &error);
+
+		g_assert_no_error(error);
+		for (k = 0; k < guide->steps->len; k++)
+		{
+			const CraftGuideStep *step = g_ptr_array_index(guide->steps, k);
+			const CraftResearchNode *n;
+			guint j;
+
+			if (step->goal != CRAFT_GUIDE_GOAL_RESEARCH || !g_str_has_prefix(step->title, "Research ") || g_strv_length(step->names) != 1)
+				continue;
+			/* everything else is known: only the one it means is left */
+			memset(done, 1, n_nodes);
+			for (j = 0; j < n_nodes; j++)
+				if (strcmp(craft_research_table_get(table, j)->id, step->names[0]) == 0)
+					done[j] = 0;
+			/* and one that anybody would have open beside it, and nothing waits for */
+			for (j = 0; j < n_nodes; j++)
+				if (strcmp(craft_research_table_get(table, j)->id, "archery") == 0)
+					done[j] = 0;
+			n = craft_brain_study(table, done, step->title);
+			g_assert_nonnull(n);
+			if (strcmp(n->id, step->names[0]) != 0)
+				g_error("%s: \"%s\" is %s, and it would study %s", guides[i], step->title, step->names[0], n->id);
+			asked++;
+		}
+		craft_guide_unref(guide);
+	}
+	g_assert_cmpuint(asked, >, 10);
+	/* nothing known: on the way to engines, not just anything */
+	memset(done, 0, n_nodes);
+	for (k = 0; k < 24; k++)
+	{
+		const CraftResearchNode *n = craft_brain_study(table, done, "Research engines");
+
+		g_assert_nonnull(n);
+		g_assert_true(craft_research_node_available(n, done));
+		g_assert_cmpstr(n->id, !=, "archery");
+		g_assert_cmpstr(n->id, !=, "husbandry");
+		done[n->index] = 1;
+		if (strcmp(n->id, "vehicles") == 0)
+			break;
+	}
+	g_assert_cmpuint(k, <, 24);
+}
+
 int
 main(
 	int   argc,
 	char *argv[]
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/control/study", test_study);
 	g_test_add_func("/client/control/decide", test_decide);
 	g_test_add_func("/client/control/words", test_words);
 	g_test_add_func("/client/control/samples", test_samples);

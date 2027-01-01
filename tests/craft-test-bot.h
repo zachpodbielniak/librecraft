@@ -41,6 +41,7 @@ typedef struct
 	guint            helds;
 	gdouble          ringing;      /* HEARING (0.94) */
 	guint            hearings;
+	guint            hordes;       /* HORDE packets: what follows the train */
 	gdouble          room_fumes;   /* GASES (0.94) */
 	gdouble          room_oxygen;
 	gdouble          room_gas;
@@ -370,6 +371,9 @@ bot_pump(
 		case CRAFT_PACKET_HELD:
 			g_variant_get(body, "(uqq)", &b->held_by, &b->held[0], &b->held[1]);
 			b->helds++;
+			break;
+		case CRAFT_PACKET_HORDE:
+			b->hordes++;
 			break;
 		case CRAFT_PACKET_HEARING:
 			g_variant_get(body, "(d)", &b->ringing);

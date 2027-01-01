@@ -79,6 +79,8 @@ typedef enum
  *   file's own size and place (one unit is one block)
  * @height: blocks it is high, 1 or 2
  * @range: how far it is drawn, in blocks
+ * @shell: (nullable) (element-type guint16): other blocks that are not drawn
+ *   either, because this model stands where they are (0.120)
  * @moving: what moves
  * @glow: when its glowing parts shine
  *
@@ -97,6 +99,7 @@ typedef struct
 	gfloat            fill;
 	guint             height;
 	gfloat            range;
+	GArray           *shell;
 	CraftModelMoving  moving;
 	CraftModelGlow    glow;
 } CraftModelDef;

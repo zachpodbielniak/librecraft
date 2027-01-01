@@ -14,7 +14,7 @@ chapters:
         title: Search a building
         text: "Press {use} on shelves, desks, lockers and car trunks. Homes and warehouses have bags; garages have car batteries. {reload} loads your pistol, but a shot is heard fifty blocks away."
         goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
-                      car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel], count: 5 }
+                      car_trunk, wreck_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel], count: 5 }
       - id: bag
         title: Find a bag
         text: "A backpack is how much you can bring home. Put it on in the inventory: its grid opens beside your pockets."

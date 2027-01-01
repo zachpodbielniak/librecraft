@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development models
 #+created: 2026-12-24T18:00:00-0500
-#+updated: 2026-12-24T21:00:00-0500
-#+version: 0.83.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 * Models
 :PROPERTIES:
@@ -36,6 +36,7 @@ models:
 | =height= | 1 | blocks it is high. A block with a =NAME_top= needs 2; the boxes of both are then not drawn |
 | =range= | 96 | blocks from which on it is not drawn, measured flat |
 | =moving= | =none= | =rock=: it nods while the machine runs |
+| =shell= | none | a list of other blocks that are not drawn either: what fills the rest of a thing longer than its block, such as a wrecked car (0.120) |
 | =glow= | =running= | when its glowing parts shine: =running=, while the block's state says it runs or is lit; =always=, for signs and screens |
 
 The file is read when the client starts. An unknown key, block or value, a missing =file:=, two entries for one block or a height that does not fit the block is refused, with the entry's name in the message; every block is then drawn as boxes. A model file that is not there leaves only its own block as boxes.
@@ -46,7 +47,7 @@ Shops' fridges, shelves and lockers in generated towns keep in their state what 
 :PROPERTIES:
 :CUSTOM_ID: list
 :END:
-109 blocks. The nine oldest came from Meshy: =pumpjack=, =refinery=, =combustion_generator=, =tank=, =work_light=, =sentry_turret=, =reactor_core=, =steam_turbine=, =centrifuge=. The others are text files:
+115 blocks. The nine oldest came from Meshy: =pumpjack=, =refinery=, =combustion_generator=, =tank=, =work_light=, =sentry_turret=, =reactor_core=, =steam_turbine=, =centrifuge=. The others are text files:
 
 | Group | Blocks | Names |
 |-------+--------+-------|
@@ -55,7 +56,7 @@ Shops' fridges, shelves and lockers in generated towns keep in their state what 
 | Power | 17 | =gas_turbine=, =solar_panel=, =wind_turbine=, =lead_acid_battery=, =lithium_battery=, =solid_state_battery=, =transformer=, =substation=, =inverter=, =rectifier=, =dc_converter=, =charge_controller=, =breaker=, =fuse=, =power_switch=, =daylight_sensor=, =power_meter= |
 | Kitchen and home | 8 | =electric_stove=, =kitchen_cabinet=, =chest_freezer=, =smoker=, =still=, =table_lamp=, =hideout_kitchen=, =water_collector= |
 | Shops and offices | 9 | =vending_machine=, =bank_terminal=, =food_shelf=, =snack_shelf=, =gun_rack=, =checkout_counter=, =locker=, =office_desk=, =medstation= |
-| Street | 8 | =traffic_light=, =street_light=, =floodlight=, =fire_hydrant=, =mailbox=, =dumpster=, =traffic_cone=, =car_tyre= |
+| Street | 14 | =traffic_light=, =street_light=, =floodlight=, =fire_hydrant=, =mailbox=, =dumpster=, =traffic_cone=, =car_tyre=, =car_wreck_red=, =car_wreck_blue=, =car_wreck_rust=, =car_wreck_taxi=, =pickup_wreck_white=, =pickup_wreck_green= |
 | Workshop and laboratory | 19 | =rolling_mill=, =bullet_press=, =reloading_press=, =oil_press=, =electric_furnace=, =arc_furnace=, =ore_crusher=, =chem_reactor=, =casting_pot=, =research_desk=, =scrubber=, =air_quality_monitor=, =hideout_workbench=, =hideout_generator=, =emergency_generator=, =radio=, =radio_relay=, =intel_desk=, =toolbox= |
 | Space | 12 | =life_support=, =electrolyser=, =fusion_reactor=, =sabatier_reactor=, =return_capsule=, =mission_control=, =ship_helm=, =ship_life_support=, =ship_water_recycler=, =security_core=, =supply_locker=, =chip_etcher= |
 

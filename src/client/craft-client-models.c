@@ -356,6 +356,7 @@ craft_client_models_load(
 	for (i = 0; i < craft_model_table_get_count(self->model_table); i++)
 	{
 		Entry *entry = g_new0(Entry, 1);
+		guint j;
 
 		entry->def = craft_model_table_get(self->model_table, i);
 		g_ptr_array_add(self->models->entries, entry);
@@ -364,6 +365,8 @@ craft_client_models_load(
 		lrg_voxel_block_registry_set_render_mode(self->registry, entry->def->id, LRG_VOXEL_RENDER_INVISIBLE);
 		if (entry->def->top != 0)
 			lrg_voxel_block_registry_set_render_mode(self->registry, entry->def->top, LRG_VOXEL_RENDER_INVISIBLE);
+		for (j = 0; entry->def->shell != NULL && j < entry->def->shell->len; j++)
+			lrg_voxel_block_registry_set_render_mode(self->registry, g_array_index(entry->def->shell, guint16, j), LRG_VOXEL_RENDER_INVISIBLE);
 		icon_load(self, entry);
 	}
 }

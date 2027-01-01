@@ -135,9 +135,40 @@ test_table(void)
 				g_assert_cmpfloat(hi[k] - lo[k], >, 0.0f);
 			continue;
 		}
+		/* (0.120) a thing of several cells lies in those, and fills them: the
+		 * model of a car has to lie the way the server lays its parts */
+		if (def->shell != NULL)
+		{
+			CraftWreckBlocks wreck;
+			CraftWreckCell cells[CRAFT_WRECK_CELLS];
+			gint from[3] = { 0, 0, 0 };
+			gint to[3] = { 0, 0, 0 };
+			guint j;
+
+			g_assert_true(craft_wreck_blocks_init(&wreck, registry));
+			g_assert_true(craft_wreck_is_look(&wreck, def->id));
+			craft_wreck_lay(&wreck, def->id, 0, 0, cells);
+			for (j = 0; j < CRAFT_WRECK_CELLS; j++)
+			{
+				from[0] = MIN(from[0], cells[j].dx);
+				from[2] = MIN(from[2], cells[j].dz);
+				to[0] = MAX(to[0], cells[j].dx);
+				to[1] = MAX(to[1], cells[j].dy);
+				to[2] = MAX(to[2], cells[j].dz);
+			}
+			for (k = 0; k < 3; k++)
+			{
+				/* (the floor is 0 upwards, the middle of the block 0 sideways) */
+				gfloat off = (k == 1) ? 0.0f : 0.5f;
+
+				g_assert_cmpfloat(lo[k], >=, (gfloat)from[k] - off - 0.06f);
+				g_assert_cmpfloat(hi[k], <=, (gfloat)to[k] + 1.0f - off + 0.06f);
+				g_assert_cmpfloat(hi[k] - lo[k], >, (gfloat)(to[k] - from[k] + 1) * 0.7f);
+			}
+		}
 		/* its own size: within its block, a good part of its height (what
 		 * hangs on a wall begins higher than the floor, see test_fits) */
-		if (def->block != NULL)
+		else if (def->block != NULL)
 		{
 			g_assert_cmpfloat(lo[1], >=, -0.01f);
 			g_assert_cmpfloat(hi[1], <=, (gfloat)def->height + 0.001f);
@@ -218,6 +249,9 @@ test_fits(void)
 		/* the nine from elsewhere are fitted by fill: */
 		if (def->id == 0 || def->fill > 0.0f)
 			continue;
+		/* (and what has several cells is measured against those in test_table) */
+		if (def->shell != NULL)
+			continue;
 		baked++;
 		g_test_message("%s", def->name);
 		g_assert_nonnull(def->far);
@@ -272,6 +306,9 @@ test_refused(void)
 		{ "models:\n  - {block: fridge, file: tank.glb}\n", "_top" },
 		{ "models:\n  - {block: tank, file: tank.glb, moving: dance}\n", "moving" },
 		{ "models:\n  - {block: tank, file: tank.glb, glow: sometimes}\n", "glow" },
+		{ "models:\n  - {block: tank, file: tank.glb, shell: wreck_body}\n", "shell" },
+		{ "models:\n  - {block: tank, file: tank.glb, shell: [wreck_body, no_such_part]}\n", "no_such_part" },
+		{ "models:\n  - {name: loose, file: tank.glb, shell: [wreck_body]}\n", "shell" },
 		{ "models:\n  - {block: tank, file: a.glb}\n  - {block: tank, file: b.glb}\n", "twice" },
 		{ "models:\n  - {block: tank, file: a.glb}\n  - {name: other, block: tank, file: b.glb}\n", "twice" }
 	};

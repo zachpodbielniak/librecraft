@@ -998,6 +998,40 @@ siphon(
 		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
 		if (id == LRG_VOXEL_AIR)
 			continue;
+		/* (0.120) a wreck has one tank, whichever part the hose is put to */
+		{
+			guint left;
+			gint wreck = craft_wrecks_siphon(self, region, c[0], c[1], c[2], 0, &left);
+
+			if (wreck >= 0 && left == 0)
+			{
+				say(s, "This wreck's tank is dry.");
+				return TRUE;
+			}
+			for (i = 0; wreck >= 0 && i < craft_inventory_get_size(s->inventory); i++)
+			{
+				const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+				CraftItemStack can;
+
+				if (st == NULL || st->item != jerry || jerry == CRAFT_ITEM_NONE ||
+				    (jerry_fluid(st->data) != 0 && jerry_fluid(st->data) != JERRY_GASOLINE) || JERRY_MB - jerry_mb(st->data) < 1000u)
+					continue;
+				can = *st;
+				wreck = craft_wrecks_siphon(self, region, c[0], c[1], c[2], JERRY_MB - jerry_mb(st->data), &left);
+				can.data = jerry_pack(jerry_mb(st->data) + (guint)MAX(wreck, 0), JERRY_GASOLINE);
+				craft_inventory_set(s->inventory, i, &can);
+				s->inv_dirty = TRUE;
+				hear(s, "siphon");
+				sayf(s, "You siphon %.0f L of gasoline (the can holds %.1f L). %s", MAX(wreck, 0) / 1000.0, jerry_mb(can.data) / 1000.0,
+				     left > 0 ? "There is more in the tank." : "That was all of it.");
+				return TRUE;
+			}
+			if (wreck >= 0)
+			{
+				say(s, "You need a jerry can with room in it.");
+				return TRUE;
+			}
+		}
 		if (id != red && id != rust && id != trunk)
 		{
 			say(s, "A siphon hose draws fuel from a wrecked car.");

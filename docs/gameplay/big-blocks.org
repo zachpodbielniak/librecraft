@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay blocks
 #+created: 2026-12-24T12:00:00-0500
-#+updated: 2026-12-24T21:00:00-0500
-#+version: 0.82.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 * Things as big as they are
 :PROPERTIES:
@@ -40,6 +40,12 @@ Until 0.81 a fridge, a vending machine and a solar panel were each one full cube
 - The night passes when every living player is in bed; those still up are told who is waiting (0.97).
 - Sleep in either end; either end keeps your spawn point. Breaking either end takes the whole bed and gives one back.
 - A bed in a place with room for only one block, found in an older world or a small room, stays a narrow *cot*. It works like a bed. =/fill ... bed= gives cots, =/fill ... bed_foot south= whole beds.
+
+* Cars
+:PROPERTIES:
+:CUSTOM_ID: cars
+:END:
+A wrecked car is four blocks long and two wide (0.120). One block stands for it and is drawn as the model; the rest of its cells are parts that are never drawn. Whatever takes one cell takes the car. See [[file:../world/city.org::#wrecks][Wrecks]].
 
 * Cables and pipes
 :PROPERTIES:

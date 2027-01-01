@@ -408,7 +408,10 @@ gen_worker(
 	}
 	/* fridges, doors and the like of generators and older worlds: two high */
 	if (chunk != NULL)
+	{
 		craft_parts_complete_chunk(self->parts, chunk);
+		craft_wrecks_mend_chunk(self, chunk);
+	}
 	result->chunk = chunk;
 	g_async_queue_push(self->loaded, result);
 }
@@ -1217,10 +1220,10 @@ open_world(
 	if (self->lock_fd < 0)
 		return FALSE;
 	self->registry = craft_blocks_load(NULL, error);
-	if (self->registry != NULL)
-		self->parts = craft_parts_new(self->registry);
 	if (self->registry == NULL)
 		return FALSE;
+	self->parts = craft_parts_new(self->registry);
+	craft_wrecks_init(self);
 	self->items = craft_item_registry_load(self->registry, NULL, error);
 	if (self->items == NULL)
 		return FALSE;
@@ -1381,6 +1384,9 @@ open_world(
 			self->level->game_mode = self->new_level->game_mode;
 			self->level->difficulty = self->new_level->difficulty;
 			self->level->hardcore = self->new_level->hardcore;
+			/* (0.120) this one was forgotten: a train world made with the
+			 * horde off was followed by one all the same */
+			self->level->pursuit = self->new_level->pursuit;
 		}
 	}
 	else
@@ -2061,6 +2067,7 @@ deliver_chunks(
 			craft_region_add_chunk_data(self, owner, r->block_data);
 			craft_fluids_chunk_arrived(self, owner, p.x, p.y, p.z);
 			craft_parts_chunk_arrived(self, owner, p.x, p.y, p.z);
+			craft_wrecks_chunk_arrived(self, owner, p.x, p.y, p.z);
 			craft_internet_chunk_arrived(self, r->chunk, p.x, p.y, p.z);
 		}
 		chunk_result_free(r);

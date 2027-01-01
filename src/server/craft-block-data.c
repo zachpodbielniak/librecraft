@@ -616,6 +616,8 @@ craft_region_block_changed(
 
 	/* the other half of a fridge or a door goes with this one */
 	craft_parts_block_changed(self, region, x, y, z, old_id, new_id);
+	/* and the rest of a wrecked car (0.120) */
+	craft_wrecks_block_changed(self, region, x, y, z, old_id, new_id);
 
 	/* 3. a plant standing on a block that went (or turned soft) breaks */
 	if (!lrg_voxel_block_registry_is_collidable(self->registry, new_id))

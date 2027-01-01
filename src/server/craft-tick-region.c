@@ -455,7 +455,7 @@ craft_region_apply_edits(
 		if (e->new_id == LRG_VOXEL_AIR || craft_fluid_is_fluid(self, e->new_id))
 			craft_world_settle_falling(region->world, self->materials, e->x, e->y + 1, e->z, falls);
 		if (drop_chance > 0.0 && e->new_id == LRG_VOXEL_AIR && drops < 64 &&
-		    !craft_parts_is_spare_drop(self, edits, i) && g_random_double() < drop_chance)
+		    !craft_parts_is_spare_drop(self, edits, i) && !craft_wrecks_is_spare_drop(self, edits, i) && g_random_double() < drop_chance)
 		{
 			g_autoptr(GArray) items = craft_material_table_roll_drops(self->materials, e->old_id, NULL, g_random_int());
 			gdouble pos[3] = { e->x + 0.5, e->y + 0.5, e->z + 0.5 };

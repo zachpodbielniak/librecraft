@@ -1292,7 +1292,8 @@ palette_has(
 ){
 	const CraftItemDef *def = craft_item_registry_get(self->items, id);
 
-	if (def == NULL || strstr(def->name, "_flow_") != NULL || g_str_has_suffix(def->name, "_open"))
+	if (def == NULL || strstr(def->name, "_flow_") != NULL || g_str_has_suffix(def->name, "_open") ||
+	    g_str_has_prefix(def->name, "wreck_"))
 		return FALSE;
 	return self->palette_query[0] == '\0' ||
 	       craft_recipe_search_score(self->palette_query, def->name, craft_client_item_label(self, id)) > 0;

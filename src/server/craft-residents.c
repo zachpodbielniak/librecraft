@@ -53,7 +53,8 @@ static const gchar *const furniture[] = {
 	"food_shelf", "snack_shelf", "fridge", "chest_freezer", "checkout_counter", "kitchen_cabinet", "locker", "gun_rack",
 	"office_desk", "dumpster", "bed", "table", "chair", "bench", "bookshelf", "barrel", "toolbox", "fuel_pump", "mailbox",
 	"fire_hydrant", "workbench", "furnace", "stove", "sink", "chest", "crate", "trade_stall", "wood_fence", "car_body_red",
-	"car_body_rust", "car_tyre", "car_trunk", "hay_bale"
+	"car_body_rust", "car_tyre", "car_trunk", "hay_bale", "car_wreck_red", "car_wreck_blue", "car_wreck_rust", "car_wreck_taxi",
+	"pickup_wreck_white", "pickup_wreck_green", "wreck_body", "wreck_tail", "wreck_cabin", "wreck_boot", "wreck_trunk"
 };
 
 struct _CraftResidents

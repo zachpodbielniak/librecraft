@@ -441,3 +441,18 @@ materials:
   deep_space_dish_top: { hardness: 3, tool: pickaxe, resistance: 6, drops: none }
   wireless_point: { hardness: 1, resistance: 3 }
   fibre_line: { hardness: 1, resistance: 3 }
+  # (0.120) a wrecked car comes apart as one thing, whichever part is hit
+  car_wreck_red: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  car_wreck_blue: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  car_wreck_rust: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  car_wreck_taxi: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  pickup_wreck_white: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  pickup_wreck_green: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  wreck_body: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  wreck_tail: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  wreck_cabin: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  wreck_boot: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  wreck_trunk: { hardness: 4, resistance: 6, drops: [{ item: iron_ingot, count: 2 }, { item: iron_ingot, chance: 0.5 }, { item: tire, chance: 0.6 }, { item: glass, chance: 0.5 }] }
+  # (as the wagon walls they stand for: what is locked in stays locked in)
+  container_red: { hardness: -1, resistance: 1200 }
+  container_green: { hardness: -1, resistance: 1200 }

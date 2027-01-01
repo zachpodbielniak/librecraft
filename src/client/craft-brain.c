@@ -31,6 +31,7 @@
 #define LARDER       (12)                    /* points of food carried: enough not to hunt what it passes */
 #define SMELT_SECONDS (10.0)                 /* a piece, in a furnace */
 #define RESTS        (90 * G_USEC_PER_SEC)   /* what failed is left alone this long */
+#define SPOILT_REACH (72.0)   /* how far round such a place it does not dig down again */
 #define MOST_NAMES   (24u)                   /* things a step may be about, as asked */
 #define SAME_DEATH   (30 * 60 * (gint64)G_USEC_PER_SEC) /* dead again there, and nothing fetched since: what lies there may lie */
 #define OWN_FAR      (3000.0)                /* blocks it goes back to a machine of its own (0.115) */
@@ -207,6 +208,7 @@ struct _CraftBrain
 	gdouble          no_site[2];  /* a marker with nowhere to stand one: a lake, a cliff */
 	guint            mined;       /* legs dug towards an ore out of sight */
 	guint            mine_failed; /* and how many of them in a row led nowhere */
+	gdouble          spoilt[2];   /* ground with no dry way down left: "spoilt ground" says for how long (0.120) */
 	gboolean         far_to_go;   /* the guide leads somewhere far off: it does not stop for what is not near */
 	gint             pit;         /* how high it has to come before the night's hole is behind it, G_MININT: it is (0.97) */
 	guint            pit_tries;
@@ -265,12 +267,12 @@ step_label(
 /* what one looks through, as the guides have it */
 static const gchar *const boxes[] = {
 	"loot_chest", "fridge", "food_shelf", "snack_shelf", "kitchen_cabinet", "locker", "office_desk", "chest_freezer", "gun_rack", "dumpster",
-	"car_trunk", "supply_locker", "checkout_counter", "toolbox", NULL
+	"car_trunk", "wreck_trunk", "supply_locker", "checkout_counter", "toolbox", NULL
 };
 
 /* what the guides call the places some of them stand in */
 static const struct { const gchar *word; const gchar *box; } places[] = {
-	{ "garage", "toolbox" }, { "hardware", "toolbox" }, { "wreck", "car_trunk" }, { "police", "gun_rack" }, { "gun shop", "gun_rack" },
+	{ "garage", "toolbox" }, { "hardware", "toolbox" }, { "wreck", "wreck_trunk" }, { "wreck", "car_trunk" }, { "police", "gun_rack" }, { "gun shop", "gun_rack" },
 	{ "kitchen", "kitchen_cabinet" }, { "home", "kitchen_cabinet" },
 };
 
@@ -677,6 +679,10 @@ craft_brain_meant(
 
 /* ── the journal ─────────────────────────────────────────────────────── */
 
+/* (further down) */
+static gboolean under_ground (CraftClient *c);
+static void spoils_ground (CraftBrain *b);
+
 G_GNUC_PRINTF(2, 3)
 static void
 note(
@@ -966,6 +972,8 @@ on_completed(
 			/* (a cave, water or a drop in the way: another way at once) */
 			if (strcmp(b->key, "mine") == 0 && b->mine_failed++ < 4)
 				b->mined += 6u - b->mined % 6u;
+			else if (strcmp(b->key, "mine") == 0 && !craft_brain_deep_down(b->control->client) && !under_ground(b->control->client))
+				spoils_ground(b);
 			else if (strcmp(b->key, "wire up") == 0)
 				/* (another side of it, at once) */
 				b->bad_sides |= 1u << b->wire_side;
@@ -1322,10 +1330,17 @@ oddment(
 ){
 	static const gchar *const kinds[] = { "bluebell", "poppy", "dandelion", "fern", "dead_bush", "sapling", "flint", "sandstone", "limestone",
 	                                      "red_mushroom", "brown_mushroom", "feather", "dirt", NULL };
+	guint pickaxes = 0;
 	guint pass;
 	guint i;
 	guint k;
 
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		pickaxes += (def != NULL && def->tool == CRAFT_TOOL_PICKAXE) ? 1 : 0;
+	}
 	for (pass = 0; pass < 2; pass++)
 		for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
 		{
@@ -1337,7 +1352,9 @@ oddment(
 			if (def == NULL || g_strcmp0(def->name, wanted) == 0)
 				continue;
 			/* the wooden pickaxe beside one of iron, the stone sword beside that */
-			if (pass == 0)
+			/* (but not the spare one goes down a mine with: it made one of wood and
+			 * threw it away as the lesser, nine times, 0.120) */
+			if (pass == 0 && (def->tool != CRAFT_TOOL_PICKAXE || pickaxes > 2))
 				for (k = 0; k < CRAFT_CLIENT_INV_SLOTS && !goes; k++)
 				{
 					const CraftItemDef *other = craft_item_stack_is_empty(&c->inv[k]) ? NULL : craft_item_registry_get(c->items, c->inv[k].item);
@@ -2164,6 +2181,33 @@ passes_ore(
 	return dug;
 }
 
+/* whether it stands where every way down led into water or an old shaft a
+ * while ago (0.120): in the open, since from below another way may lead on */
+static gboolean
+on_spoilt_ground(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+
+	return resting(b, "spoilt ground") && !craft_brain_deep_down(c) && !under_ground(c) &&
+	       hypot(c->pos[0] - b->spoilt[0], c->pos[2] - b->spoilt[1]) < SPOILT_REACH;
+}
+
+/* gives the ground it stands on up for ten minutes: its works stand between
+ * four lakes, and it came back to them for an hour */
+static void
+spoils_ground(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+
+	b->spoilt[0] = c->pos[0];
+	b->spoilt[1] = c->pos[2];
+	b->mine_failed = 0;
+	rest(b, "spoilt ground", 10 * 60 * (gint64)G_USEC_PER_SEC);
+	note(b, "no dry way down here: it looks for ore elsewhere");
+}
+
 /*
  * mine_towards:
  *
@@ -2186,6 +2230,8 @@ mine_towards(
 	guint k;
 
 	if (c->grid_on || resting(b, "mine") || craft_dimension_at(c->pos[0], c->pos[2]) != CRAFT_DIMENSION_OVERWORLD)
+		return FALSE;
+	if (on_spoilt_ground(b))
 		return FALSE;
 	open = lies_open(c, item);
 	if (passes_ore(b, rule))
@@ -2289,13 +2335,17 @@ mine_towards(
 				const gint *s = side[b->mined / 6u % 4u];
 				gint to[3] = { (gint)floor(c->pos[0]) + s[0] * 14, (y > aim) ? MAX(y - 12, aim) : y, (gint)floor(c->pos[2]) + s[1] * 14 };
 
-				if (craft_control_dry_way(c, to))
+				/* (nor to a place it has dug out already: nothing is there) */
+				if (craft_control_dry_way(c, to) &&
+				    (below || lrg_voxel_world_get_voxel(c->world, to[0], to[1], to[2]) != LRG_VOXEL_AIR))
 					way = s;
 				else
 					b->mined += 6u - b->mined % 6u;
 			}
 			if (way == NULL)
 			{
+				if (!below)
+					spoils_ground(b);
 				rest(b, "mine", RESTS / 9);
 				return FALSE;
 			}
@@ -4008,36 +4058,88 @@ piece_near(
 
 /* ── research ────────────────────────────────────────────────────────── */
 
-/* what a step's title asks to research: the open node it names, else the first
- * one open ("Research something"); NULL when none is */
+/**
+ * craft_brain_study:
+ * @table: the research there is
+ * @done: (array): for each of its nodes, whether that is done (not 0)
+ * @title: a step's title: "Research engines"
+ *
+ * What to put into the desk for a step.  The node its title names, by what it
+ * is called as well as by its id: "engines" is vehicles, and for an hour and a
+ * half flint, leather and seeds were gathered for other things, 0.120.  When
+ * that one is not open yet, what has to come before it; with none named
+ * ("Research something") the first that is open.
+ *
+ * Returns: (nullable) (transfer none): the node; %NULL: none is open
+ */
+const CraftResearchNode *
+craft_brain_study(
+	CraftResearchTable *table,
+	const guint8       *done,
+	const gchar        *title
+){
+	const CraftResearchNode *named = NULL;
+	const CraftResearchNode *first = NULL;
+	g_autofree gchar *low = g_ascii_strdown(title, -1);
+	g_auto(GStrv) words = g_strsplit_set(low, " ,.:-", -1);
+	gint best = 0;
+	guint n_nodes = craft_research_table_get_count(table);
+	guint i;
+	guint k;
+
+	for (i = 0; i < n_nodes; i++)
+	{
+		const CraftResearchNode *n = craft_research_table_get(table, i);
+
+		if (done[i] != 0)
+			continue;
+		if (first == NULL && craft_research_node_available(n, done))
+			first = n;
+		if (strcmp(n->id, "research") == 0)
+			continue;
+		/* ("server rooms" is server_rooms, "living on Mars" mars_living; and the
+		 * fewer words of it the title leaves out the better: "railway engines"
+		 * is not "engines") */
+		for (k = 0; k < 2; k++)
+		{
+			g_autofree gchar *called = g_ascii_strdown((k == 0) ? n->id : (n->name != NULL) ? n->name : "", -1);
+			g_auto(GStrv) parts = g_strsplit_set(called, " _-", -1);
+			gint score = 0;
+			guint j;
+
+			for (j = 0; parts[j] != NULL; j++)
+				if (*parts[j] != '\0')
+					score += g_strv_contains((const gchar *const *)words, parts[j]) ? 10 : -1;
+			if (score > best)
+			{
+				best = score;
+				named = n;
+			}
+		}
+	}
+	/* down what it waits for, to one that is open (no deeper than there are nodes) */
+	for (k = 0; named != NULL && !craft_research_node_available(named, done) && k < n_nodes; k++)
+	{
+		const CraftResearchNode *before = NULL;
+
+		for (i = 0; named->requires != NULL && i < named->requires->len && before == NULL; i++)
+		{
+			guint at = g_array_index(named->requires, guint, i);
+
+			if (at < n_nodes && done[at] == 0)
+				before = craft_research_table_get(table, at);
+		}
+		named = before;
+	}
+	return (named != NULL) ? named : first;
+}
+
 static const CraftResearchNode *
 to_study(
 	CraftClient *c,
 	const gchar *title
 ){
-	const CraftResearchNode *first = NULL;
-	g_autofree gchar *low = g_ascii_strdown(title, -1);
-	guint i;
-
-	if (c->research == NULL || c->research_done == NULL)
-		return NULL;
-	for (i = 0; i < craft_research_table_get_count(c->research); i++)
-	{
-		const CraftResearchNode *n = craft_research_table_get(c->research, i);
-
-		if (c->research_done[i] != 0 || !craft_research_node_available(n, c->research_done))
-			continue;
-		if (first == NULL)
-			first = n;
-		/* ("server rooms" is server_rooms) */
-		{
-			g_autofree gchar *said = g_strdelimit(g_strdup(n->id), "_", ' ');
-
-			if (strstr(low, said) != NULL && strcmp(n->id, "research") != 0)
-				return n;
-		}
-	}
-	return first;
+	return (c->research != NULL && c->research_done != NULL) ? craft_brain_study(c->research, c->research_done, title) : NULL;
 }
 
 /* the tag a sample of any kind is of: planks or logs */
@@ -8154,8 +8256,20 @@ follow(
 	default:
 		break;
 	}
+	/* (what its works lack is not to be had beside them: metal and coal out of
+	 * other ground, wherever it has got to by now, and then back to them.  It
+	 * left the lakes and only walked about, 0.120) */
+	if (resting(b, "spoilt ground") && !on_spoilt_ground(b))
+	{
+		if (stocks_up(b, rule, TRUE, TRUE))
+			return;
+		if (craft_control_count(b->control, "coal") >= 16)
+			rest(b, "spoilt ground", 0);
+	}
 	/* the guide knows the way */
-	if (there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0)
+	/* (not back to where no way leads down to what it lacks) */
+	if (there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0 &&
+	    !(resting(b, "spoilt ground") && hypot(x - b->spoilt[0], z - b->spoilt[1]) < SPOILT_REACH))
 	{
 		JsonObject *o = json_object_new();
 

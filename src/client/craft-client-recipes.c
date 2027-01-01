@@ -393,7 +393,7 @@ refresh_results(
 		g_autofree gchar *label = NULL;
 		Hit h;
 
-		if (d == NULL || (self->parts != NULL && craft_parts_whole(self->parts, (guint16)i) != i))
+		if (d == NULL || (self->parts != NULL && craft_parts_whole(self->parts, (guint16)i) != i) || g_str_has_prefix(d->name, "wreck_"))
 			continue;
 		if (self->book_tab != CAT_ALL && category_of(self, d) != (Category)self->book_tab)
 			continue;

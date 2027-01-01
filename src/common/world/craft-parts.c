@@ -45,6 +45,7 @@ struct _CraftParts
 	guint16 bed_foot;
 	guint16 bed_head;
 	guint16 door;
+	CraftWreckBlocks wreck;
 };
 
 /* the cell a block of facing N, E, S, W looks at */
@@ -102,6 +103,7 @@ craft_parts_new(
 	self->bed_foot = lrg_voxel_block_registry_lookup(registry, "bed_foot");
 	self->bed_head = lrg_voxel_block_registry_lookup(registry, "bed_head");
 	self->door = lrg_voxel_block_registry_lookup(registry, "door");
+	(void)craft_wreck_blocks_init(&self->wreck, registry);
 	return self;
 }
 
@@ -245,7 +247,8 @@ craft_parts_laid(
  * @id: a block id
  *
  * Returns: the block whose item @id belongs to: "fridge" for a fridge's top,
- *   "bed" for either half of a bed, @id itself for anything else
+ *   "bed" for either half of a bed, the trunk for what opens a wrecked
+ *   car's boot and a wreck for the rest of one, @id itself for anything else
  */
 guint16
 craft_parts_whole(
@@ -256,6 +259,8 @@ craft_parts_whole(
 
 	if (craft_parts_is_bed(self, id))
 		return self->bed;
+	if (craft_wreck_is_part(&self->wreck, id))
+		return (id == self->wreck.body || id == self->wreck.cabin) ? self->wreck.looks[0] : self->wreck.trunk;
 	while ((lower = craft_parts_lower(self, id)) != LRG_VOXEL_AIR && lower != id)
 		id = lower;
 	return id;

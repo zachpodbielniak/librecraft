@@ -827,6 +827,10 @@ struct _CraftServer
 	gchar                  *world_dir;    /* (owned) */
 	LrgVoxelBlockRegistry  *registry;     /* (owned) shared read-only by every shard */
 	CraftParts             *parts;        /* (owned) blocks two cells high; read-only */
+	CraftWreckBlocks    wreck;           /* (0.120) cars left in the street */
+	gboolean            wrecks;          /* whether the registry has them */
+	guint16             wreck_old[5];    /* what generators place for one: two bodies, tyre, trunk, glass */
+	guint16             wreck_walls[5];  /* wagon walls, the containers in their place, road barriers */
 	CraftWorldGenerator       *generator;    /* (owned) pure, thread safe */
 	LrgVoxelRegionStore    *store;        /* (owned) internally locked */
 	CraftBlockDataStore    *block_data;   /* (owned) internally locked */
@@ -3061,6 +3065,20 @@ void      craft_parts_block_changed   (CraftServer *self, CraftTickRegion *regio
                                        guint16 old_id, guint16 new_id);
 gboolean  craft_parts_is_spare_drop   (CraftServer *self, const GArray *edits, guint index);
 void      craft_parts_chunk_arrived   (CraftServer *self, CraftTickRegion *region, gint cx, gint cy, gint cz);
+
+/* craft-wrecks.c (0.120): cars left in the street */
+void      craft_wrecks_init           (CraftServer *self);
+void      craft_wrecks_main           (CraftServer *self, CraftTickRegion *region, gint *x, gint *y, gint *z);
+gboolean  craft_wrecks_has_room       (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z, guint16 id,
+                                       guint16 state);
+void      craft_wrecks_stand          (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z);
+void      craft_wrecks_block_changed  (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z,
+                                       guint16 old_id, guint16 new_id);
+gboolean  craft_wrecks_is_spare_drop  (CraftServer *self, const GArray *edits, guint index);
+gint      craft_wrecks_siphon         (CraftServer *self, CraftTickRegion *region, gint x, gint y, gint z, guint room,
+                                       guint *left);
+void      craft_wrecks_mend_chunk     (CraftServer *self, LrgVoxelChunk *chunk);
+void      craft_wrecks_chunk_arrived  (CraftServer *self, CraftTickRegion *region, gint cx, gint cy, gint cz);
 
 /* (0.83) craft-network.c: keeps the chunks around blocks named @block loaded; @gone gets those that are not there */
 void         craft_net_keep_loaded           (CraftServer       *self,

@@ -10,7 +10,7 @@ chapters:
         title: Search a building
         text: "Get into a house or a shop, quietly. Press {use} on shelves, fridges, cupboards and lockers. Most of what you need is already made."
         goal: { use: [loot_chest, fridge, food_shelf, snack_shelf, kitchen_cabinet, locker, office_desk, chest_freezer, gun_rack, chest,
-                      car_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel] }
+                      car_trunk, wreck_trunk, checkout_counter, toolbox, dumpster, mailbox, shelf, barrel] }
       - id: secure
         title: Keep the best safe
         text: "Open {inventory}. Things have sizes, and {use} on a case opens it. Put what you can't lose in the secure container: it stays with you when you die."

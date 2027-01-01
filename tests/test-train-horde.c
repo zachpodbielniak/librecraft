@@ -399,6 +399,60 @@ test_pace(
 	g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_NORMAL);
 }
 
+/* 1b. (0.120) what the New World screen chose is what the world is: with the
+ * horde off nothing follows and no countdown comes, now and when it is
+ * opened again */
+static void
+test_chosen(
+	World         *w,
+	gconstpointer  data
+){
+	g_autoptr(CraftLevelInfo) level = craft_level_info_new();
+	g_autoptr(GError) error = NULL;
+	guint round;
+
+	(void)data;
+	stop(w);
+	bot_rm_rf(w->dir);
+	g_free(level->name);
+	level->name = g_strdup("Chosen");
+	g_free(level->mode);
+	level->mode = g_strdup("zombie-train");
+	g_free(level->generator);
+	level->generator = g_strdup("mode");
+	level->seed = 55;
+	level->game_mode = CRAFT_GAME_MODE_SURVIVAL;
+	level->difficulty = CRAFT_DIFFICULTY_HARD;
+	level->hardcore = TRUE;
+	level->pursuit = CRAFT_PURSUIT_OFF;
+	w->server = craft_server_new(w->config, w->dir);
+	craft_server_set_owner(w->server, "Hero");
+	craft_server_set_new_level(w->server, level);
+	craft_server_start(w->server, FALSE, &error);
+	g_assert_no_error(error);
+	w->bot = bot_join(w->server, "Hero");
+	BOT_WAIT(w->bot, w->bot->id != 0 && w->bot->inv_updates > 0);
+	for (round = 0; round < 2; round++)
+	{
+		const CraftLevelInfo *l = w->server->level;
+
+		g_assert_cmpstr(l->name, ==, "Chosen");
+		g_assert_cmpstr(l->mode, ==, "zombie-train");
+		g_assert_cmpuint(l->seed, ==, 55);
+		g_assert_cmpint(l->game_mode, ==, CRAFT_GAME_MODE_SURVIVAL);
+		g_assert_cmpint(l->difficulty, ==, CRAFT_DIFFICULTY_HARD);
+		g_assert_true(l->hardcore);
+		g_assert_cmpint(l->pursuit, ==, CRAFT_PURSUIT_OFF);
+		g_assert_cmpint(craft_train_horde_pursuit(w->server), ==, CRAFT_PURSUIT_OFF);
+		aboard(w);
+		bot_pump(w->bot, 3500);
+		g_assert_cmpfloat(chase_of(w), ==, 0.0);
+		g_assert_cmpuint(w->bot->hordes, ==, 0);
+		stop(w);
+		start(w);
+	}
+}
+
 /* 2. nobody there: it waits; running, it falls behind */
 static void
 test_waits(
@@ -1140,6 +1194,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/train-horde/seat-kept", World, NULL, setup, test_seat_kept, teardown);
 	g_test_add("/train-horde/pace", World, NULL, setup, test_pace, teardown);
+	g_test_add("/train-horde/chosen", World, NULL, setup, test_chosen, teardown);
 	g_test_add("/train-horde/waits", World, NULL, setup, test_waits, teardown);
 	g_test_add("/train-horde/arrives", World, NULL, setup, test_arrives, teardown);
 	g_test_add("/train-horde/mended", World, NULL, setup, test_mended, teardown);

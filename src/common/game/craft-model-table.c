@@ -31,7 +31,7 @@ struct _CraftModelTable
 };
 
 static const gchar *const keys[] = {
-	"name", "block", "file", "far", "icon", "turn", "fill", "height", "range", "moving", "glow", NULL
+	"name", "block", "file", "far", "icon", "turn", "fill", "height", "range", "moving", "glow", "shell", NULL
 };
 
 static void
@@ -47,6 +47,7 @@ def_free(
 	g_free(def->file);
 	g_free(def->far);
 	g_free(def->icon);
+	g_clear_pointer(&def->shell, g_array_unref);
 	g_free(def);
 }
 
@@ -209,6 +210,33 @@ read_def(
 			return NULL;
 		}
 		def->top = id;
+	}
+
+	/* (0.120) the blocks the rest of it fills, when it is more than one: no
+	 * part of a wrecked car is drawn as a box while the car is a model */
+	if (yaml_mapping_has_member(m, "shell"))
+	{
+		YamlNode *node = yaml_mapping_get_member(m, "shell");
+		YamlSequence *list = (yaml_node_get_node_type(node) == YAML_NODE_SEQUENCE) ? yaml_node_get_sequence(node) : NULL;
+
+		if (list == NULL || def->block == NULL)
+		{
+			g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: shell is a list of blocks, for an entry with a block:", where);
+			return NULL;
+		}
+		def->shell = g_array_new(FALSE, FALSE, sizeof(guint16));
+		for (i = 0; i < yaml_sequence_get_length(list); i++)
+		{
+			const gchar *part = yaml_sequence_get_string_element(list, i);
+			guint16 id = (part != NULL) ? lrg_voxel_block_registry_lookup(self->registry, part) : LRG_VOXEL_AIR;
+
+			if (id == LRG_VOXEL_AIR)
+			{
+				g_set_error(error, CRAFT_ERROR, CRAFT_ERROR_REGISTRY, "%s: shell: there is no block %s", where, part != NULL ? part : "without a name");
+				return NULL;
+			}
+			g_array_append_val(def->shell, id);
+		}
 	}
 
 	/* 4. what moves */

@@ -17,6 +17,8 @@
 #   height    blocks it is high: 2 for a block with a _top, whose boxes are
 #             then not drawn either
 #   range     blocks from which on it is not drawn (96)
+#   shell     other blocks that are not drawn either: the cells a model longer
+#             than its block fills (a wrecked car's)
 #   moving    rock: it nods while the machine runs
 #   glow      running: the glowing parts shine while the block's state says it
 #             runs or is lit; always: always, for signs and screens.  A shop's
@@ -151,3 +153,16 @@ models:
   - {block: security_core, file: security_core.glb, far: security_core.far.glb, icon: security_core.png, glow: always}
   - {block: supply_locker, file: supply_locker.glb, far: supply_locker.far.glb, icon: supply_locker.png, height: 2}
   - {block: chip_etcher, file: chip_etcher.glb, far: chip_etcher.far.glb, icon: chip_etcher.png, height: 2}
+  # 0.120: cars left in the street, four blocks long and two wide
+  - {block: car_wreck_red, file: car_wreck_red.glb, far: car_wreck_red.far.glb, icon: car_wreck_red.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}
+  - {block: car_wreck_blue, file: car_wreck_blue.glb, far: car_wreck_blue.far.glb, icon: car_wreck_blue.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}
+  - {block: car_wreck_rust, file: car_wreck_rust.glb, far: car_wreck_rust.far.glb, icon: car_wreck_rust.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}
+  - {block: car_wreck_taxi, file: car_wreck_taxi.glb, far: car_wreck_taxi.far.glb, icon: car_wreck_taxi.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}
+  - {block: pickup_wreck_white, file: pickup_wreck_white.glb, far: pickup_wreck_white.far.glb, icon: pickup_wreck_white.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}
+  - {block: pickup_wreck_green, file: pickup_wreck_green.glb, far: pickup_wreck_green.far.glb, icon: pickup_wreck_green.png, range: 192,
+     shell: [wreck_body, wreck_tail, wreck_cabin, wreck_boot, wreck_trunk]}

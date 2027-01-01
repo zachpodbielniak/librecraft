@@ -2430,12 +2430,14 @@ blocks:
     boxes:
       - [0, 0, 0, 16, 14, 16]
   # abandoned cars are drawn from these: body panels, tyres and a trunk
+  # (0.120) plain sheet metal: besides the old street cars, which are wrecks
+  # now, underground trains and road blocks are built of them
   - name: car_body_red
-    tiles: {all: 493}
+    tiles: {all: 702}
     color: "#c0392b"
     metallic: 0.6
   - name: car_body_rust
-    tiles: {all: 494}
+    tiles: {all: 703}
     color: "#8e5b33"
     metallic: 0.3
   - name: car_tyre
@@ -2445,7 +2447,7 @@ blocks:
     boxes:
       - [1, 0, 1, 15, 5, 15]
   - name: car_trunk
-    tiles: {all: 494}
+    tiles: {all: 703}
     color: "#8e5b33"
     metallic: 0.3
   # doors: used, one turns into the other (and the half above or below)
@@ -3787,3 +3789,117 @@ blocks:
     facing-shift: 8
     boxes:
       - [0, 14, 4, 16, 16, 12]
+  # ── added in 0.120.0 ──────────────────────────────────────────────────
+  # cars left in the street (docs/world/city.org).  One block stands for a
+  # wreck and is drawn as the model; the wreck_* fill the rest of its cells
+  # (src/common/world/craft-wreck.c) and are never drawn
+  - name: car_wreck_red
+    fluid-passable: true
+    tiles: {all: 493}
+    color: "#a8342c"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: car_wreck_blue
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#3a5f8c"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: car_wreck_rust
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8a5a38"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: car_wreck_taxi
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#d3a01f"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: pickup_wreck_white
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#cfd0c8"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: pickup_wreck_green
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#4f6b46"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: wreck_body
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: wreck_tail
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 15, 16]
+  - name: wreck_cabin
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 8, 16]
+  - name: wreck_boot
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 1, 16]
+  - name: wreck_trunk
+    fluid-passable: true
+    tiles: {all: 494}
+    color: "#8e5b33"
+    metallic: 0.3
+    facing: horizontal
+    facing-shift: 8
+    boxes:
+      - [0, 0, 0, 16, 1, 16]
+  # a freight container, painted on every side: what stands at the line's
+  # stops in place of the wagon walls with a wooden inside that generators put
+  # there (src/server/craft-wrecks.c)
+  - name: container_red
+    tiles: {all: 700}
+    color: "#9a2d29"
+    metallic: 0.4
+  - name: container_green
+    tiles: {all: 701}
+    color: "#296547"
+    metallic: 0.4

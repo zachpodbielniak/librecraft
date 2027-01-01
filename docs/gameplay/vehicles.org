@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay vehicles
 #+created: 2026-12-20T21:00:00-0500
-#+updated: 2026-12-20T21:00:00-0500
-#+version: 0.30.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 * Vehicles
 :PROPERTIES:
@@ -73,7 +73,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 - Fuel burns by the distance driven; an empty tank coasts to a stop.
 - *Idling* (0.60): an engine burns a little while its driver sits in it, even standing still: the motorcycle 0.15 mB a second, the ATV 0.25, the truck 0.4, the motorhome 0.6.
 - *A jerry can* (0.60) carries 20 L of one fuel, kept in the can. Use it on a vehicle to pour it in (the right fuel only); sneak and use it to draw the vehicle's fuel out into the can: that is how fuel moves from one vehicle to another.
-- *Siphoning* (0.60): hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car's body or trunk (the [[file:../world/city.org][city]]'s streets are full of them): up to 6 L of gasoline comes out, once a block. Some tanks are already empty.
+- *Siphoning* (0.60): hold a siphon hose, carry a jerry can with room, and use the hose at a wrecked car, from any side (the [[file:../world/city.org][city]]'s streets are full of them). Each has one tank with 4 to 30 L of gasoline, and what does not fit into the can stays there (0.120).
 
 *At the wheel* (0.97) the use key pours a canister you hold into the tank. The wrong fuel is said ("it runs on diesel, not on gasoline") and stays in the canister, and an empty tank is mentioned when you get in.
 

@@ -3,8 +3,8 @@
 #+categories: librecraft docs world railways
 #+authors: Zach Podbielniak
 #+created: 2026-12-23T17:00:00-0500
-#+updated: 2026-12-23T17:00:00-0500
-#+version: 0.76.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][World]]* > The endless line
 
@@ -179,7 +179,11 @@ They are drawn in order, and the later wins.  Each may have =when= (a lock's kin
 | =door= | x y z | a door, two high |
 | =mound= | x0 z0 x1 z1 | a hill of =block=, =height= high, =top= over it |
 | =pile= | x0 y z0 x1 z1 | a heap |
-| =car= | x y z | a wrecked road car |
+| =car= | x y z | a wrecked road car, see [[file:city.org::#wrecks][Wrecks]] |
+
+[[file:../images/m113-stops.png]]
+
+Two things are put right when a chunk is loaded, without a change to the terrain (0.120, =craft_wrecks_mend_chunk()=): the walls =car_wall_red= and =car_wall_steel= in a site become =container_red= and =container_green=, which are painted on every side, and a row of =jersey_barrier= stands along the row. Use the containers in new sites: the car walls show wood on all sides but one.
 
 At most 96 steps, 6 tracks and 4 places for stock a site, and 64 sites.
 

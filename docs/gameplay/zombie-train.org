@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay trains
 #+authors: Zach Podbielniak
 #+created: 2026-12-23T19:30:00-0500
-#+updated: 2026-12-23T19:30:00-0500
-#+version: 0.76.0
+#+updated: 2026-12-31T23:45:00-0500
+#+version: 0.120.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Zombie train
 
@@ -54,7 +54,7 @@ At 100 it is there.  A crowd comes up the track behind the train every 40 second
 
 [[file:../images/m69-new-world.png]]
 
-Choose the pursuit when you make the world (/The Horde Follows/), or as an operator at any time with =/pursuit=.
+Choose the pursuit when you make the world (/The Horde Follows/), or as an operator at any time with =/pursuit=.  Worlds made before 0.120 did not keep what was chosen there and had the mode's own, =normal=: =/pursuit off= turns it off in such a world for good.
 
 ** What they do to a train
 :PROPERTIES:

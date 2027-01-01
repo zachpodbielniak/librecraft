@@ -173,6 +173,13 @@ craft_brain_lay_out(
 	gint          out[CRAFT_BRAIN_WORKS][2]
 );
 
+const CraftResearchNode *
+craft_brain_study(
+	CraftResearchTable *table,
+	const guint8       *done,
+	const gchar        *title
+);
+
 const gchar *
 craft_brain_leftover(
 	const gchar *const *names,

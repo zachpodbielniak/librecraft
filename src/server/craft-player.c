@@ -1552,6 +1552,32 @@ handle_place(
 		    !craft_server_mode_can_build(self, region, s, x + dx, y, z + dz, id, TRUE))
 			goto refuse;
 	}
+	/* (0.120) a wrecked car (creative) is four long and two wide, its front
+	 * to whoever places it; a part of one alone is no block */
+	else if (craft_wreck_is_part(&self->wreck, id))
+		goto refuse;
+	else if (craft_wreck_is_look(&self->wreck, id))
+	{
+		guint16 lies = craft_blocks_placed_state(self->registry, id, s->yaw);
+		CraftWreckCell cells[CRAFT_WRECK_CELLS];
+		guint i;
+
+		craft_wreck_lay(&self->wreck, id, lies >> CRAFT_BLOCK_STATE_FACING_SHIFT, 0, cells);
+		for (i = 1; i < CRAFT_WRECK_CELLS; i++)
+			if (overlaps_any_player(region, x + cells[i].dx, y + cells[i].dy, z + cells[i].dz))
+				break;
+		if (i < CRAFT_WRECK_CELLS || !craft_wrecks_has_room(self, region, x, y, z, id, lies))
+		{
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+			                                              "A car is four blocks long and two wide: it needs more room behind."));
+			goto refuse;
+		}
+		for (i = 1; i < CRAFT_WRECK_CELLS; i++)
+			if (!craft_claims_check(self, s, x + cells[i].dx, y + cells[i].dy, z + cells[i].dz, CRAFT_CLAIM_ACTION_BUILD) ||
+			    !craft_hideout_may_build(self, s, x + cells[i].dx, z + cells[i].dz) ||
+			    !craft_server_mode_can_build(self, region, s, x + cells[i].dx, y + cells[i].dy, z + cells[i].dz, id, TRUE))
+				goto refuse;
+	}
 	/* half a bed alone is no block anyone may place */
 	else if (craft_parts_is_bed(self->parts, id))
 		goto refuse;
@@ -1604,6 +1630,7 @@ handle_place(
 	craft_region_apply_edits(self, region, edits, 0.0);
 	craft_net_set_placer(NULL);
 	craft_parts_stand(self, region, x, y, z);
+	craft_wrecks_stand(self, region, x, y, z);
 	/* the device made for it takes the charge it was carried with */
 	if (carried >= 0.0)
 	{
@@ -1680,6 +1707,8 @@ handle_use_block(
 		return;
 	/* used by its top half: what it holds is in the lower one */
 	y = craft_parts_main_y(self, region, x, y, z);
+	/* (0.120) a wrecked car's boot, by any cell at its back */
+	craft_wrecks_main(self, region, &x, &y, &z);
 	/* the Cinder Colossus's altar (0.44) */
 	if (craft_endgame_use_altar(self, region, s, x, y, z))
 		return;

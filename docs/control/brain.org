@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft control ai jev
 #+created: 2026-12-25T21:30:00-0500
-#+updated: 2027-01-01T10:35:39-0500
-#+version: 0.123.0
+#+updated: 2027-01-01T15:54:43-0500
+#+version: 0.125.0
 
 * What it does
 In a game started with =--control=, =librecraftctl brain do=start= lets the player play by itself, in any mode. It:
@@ -128,6 +128,10 @@ $ librecraftctl brain lines=4
 | step | the toolbox by the hidden car is empty (0.123) | goes back for its body: what was in the box lies there |
 | flee | its head is under water and the air is going (0.123) | breaks off what it does, opens what is over it and swims up |
 | fight | a gunman it could not hit in 25 seconds (0.123) | lets them be for a minute, unless they hit it; and goes to drink first when it is nearly dying of thirst |
+| fight | with a blade or a club (0.125) | backs off from everybody near while the arm recovers, not from one into the next, and hits whoever comes first. Two zombies killed it every time before; now they cost it a few points |
+| heal | nine of health or less, nothing near, in a mode with a grid (0.125) | stays where it is until it has fifteen, as it does in its hole in the other worlds |
+| step | its pumpjack is gone (0.125): lightning | makes another and sets it where the old one stood |
+| loot | what it carries is too much (0.125) | keeps six drinks, not three |
 | step | metal is missing, in a mode with a grid (0.122) | searches the boxes about before it mines any |
 | step | a research the step names (0.120) | knows it by its name as well as by its id ("engines" is =vehicles=), and when it is not open yet goes for what comes before it; it gathered flint, leather and seeds for other research for an hour and a half |
 | step | every way down leads into water or an old shaft of its own (0.120) | looks for ore at least 72 blocks from there for ten minutes, and does not go back there in between, not even to its machines |

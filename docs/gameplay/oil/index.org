@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay oil
 #+created: 2026-12-20T15:00:00-0500
-#+updated: 2026-12-20T15:00:00-0500
-#+version: 0.26.0
+#+updated: 2027-01-01T15:54:43-0500
+#+version: 0.125.0
 
 * Oil
 :PROPERTIES:
@@ -30,6 +30,7 @@ Every machine here is an electrical load: it works a tick only with 90 % of its 
 
 - *Fuel into canisters.* Use a refinery, a tank or a fuel pump with an empty canister or a jerry can in the hand (0.97): it is filled. A refinery's window has a button for each of its products (0.113): the one that is lit is what a canister gets, and /Fill: any/ is what there is most of. It stays set.
 - *A refinery that stands still* says why in its window (0.113). It holds 4000 mB of each product and stops when one of them is full, however empty the others are: "Stopped: full of heavy oil. Take some out." Of heavy crude nearly half becomes heavy oil, so it stops with 888 mB of gasoline made, not yet a canister. Take heavy oil out in canisters, or lay a pipe to a tank for it. A canister held to it says the same. [[file:../../images/m106-refinery.png]]
+- *Without crude* it says that none comes in, and what pumps it (0.125). Lightning may have taken the pumpjack while you were away: a [[file:../weather.org][lightning rod]] near it keeps it.
 - *An empty tank* remembers for five minutes what was in it and takes nothing else through a pipe (0.113): /Empty, kept for sour crude/. A tank between pumpjack and refinery that ran dry for a moment took the refinery's lubricant before, and no crude came through it again. To use a tank for something else, wait, or break it and set it down anew.
 - *Wire.* A pumpjack (3 kW) and a refinery (5 kW) draw 33 A at 240 V together. AC wire carries 30 and melts: lay [[file:../power/wiring.org][industrial cable]], or give each its own generator.
 

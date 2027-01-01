@@ -3057,6 +3057,21 @@ open_way(
 	return step - 0.7;
 }
 
+/* how near (@x, @z) is to the nearest of @foes, each an x and a z */
+static gdouble
+nearest_foe_to(
+	const GArray *foes,
+	gdouble       x,
+	gdouble       z
+){
+	gdouble near = 99.0;
+	guint i;
+
+	for (i = 0; i + 1 < foes->len; i += 2)
+		near = MIN(near, hypot(g_array_index(foes, gdouble, i) - x, g_array_index(foes, gdouble, i + 1) - z));
+	return near;
+}
+
 static void
 step_aside(
 	CraftClient   *c,
@@ -3069,6 +3084,7 @@ step_aside(
 		{ CRAFT_KEY_LEFT, 0.0, -1.0 }, { CRAFT_KEY_RIGHT, 0.0, 1.0 }, { CRAFT_KEY_BACK, -1.0, 0.0 }, { CRAFT_KEY_FORWARD, 1.0, 0.0 } };
 	gdouble yaw = c->yaw * G_PI / 180.0;
 	gdouble rings[12][3];
+	g_autoptr(GArray) foes = g_array_new(FALSE, FALSE, sizeof(gdouble));
 	gdouble best = -100.0;
 	gdouble far = away(foe, c->pos);
 	GHashTableIter iter;
@@ -3084,6 +3100,13 @@ step_aside(
 		const CraftClientEntity *e = v;
 		gdouble l[4];
 
+		/* (0.124: from all of them, not from one into the arms of the next: two
+		 * zombies killed it every time, and one never touched it) */
+		if (craft_control_is_foe(e) && away(e->pos, c->pos) < 9.0)
+		{
+			g_array_append_val(foes, e->pos[0]);
+			g_array_append_val(foes, e->pos[2]);
+		}
 		if (e->extra == NULL || !g_variant_lookup(e->extra, "lands", "(dddd)", &l[0], &l[1], &l[2], &l[3]) ||
 		    !isfinite(l[0] + l[1] + l[2] + l[3]))
 			continue;
@@ -3093,6 +3116,9 @@ step_aside(
 		danger = danger || hypot(l[0] - c->pos[0], l[2] - c->pos[2]) < rings[n][2];
 		n++;
 	}
+	g_array_append_val(foes, foe[0]);
+	g_array_append_val(foes, foe[2]);
+	far = nearest_foe_to(foes, c->pos[0], c->pos[2]);
 	for (k = 0; k < 9 && !danger; k++)
 	{
 		gint x = (gint)floor(c->pos[0]) + (gint)(k % 3) - 1;
@@ -3123,11 +3149,11 @@ step_aside(
 			gdouble near = 99.0;
 
 			for (t = 0.7; t <= step + 0.01; t += 0.7)
-				near = MIN(near, hypot(foe[0] - c->pos[0] - dx * t, foe[2] - c->pos[2] - dz * t));
+				near = MIN(near, nearest_foe_to(foes, c->pos[0] + dx * t, c->pos[2] + dz * t));
 			if (near < MIN(far, 5.0) - 0.3)
 				score = -8.0;
 		}
-		score = MIN(score, 3.0) + step * 0.4 + 1.2 * MIN(hypot(foe[0] - c->pos[0] - dx * step, foe[2] - c->pos[2] - dz * step), 14.0);
+		score = MIN(score, 3.0) + step * 0.4 + 1.2 * MIN(nearest_foe_to(foes, c->pos[0] + dx * step, c->pos[2] + dz * step), 14.0);
 		/* open ground is worth more than a corner, however far that is */
 		score += 0.35 * (open_way(c, c->pos[0] + dx * step, c->pos[2] + dz * step, dx, dz, 6.4) +
 		                 open_way(c, c->pos[0] + dx * step, c->pos[2] + dz * step, dz, -dx, 6.4) +
@@ -3345,6 +3371,9 @@ gather(
 
 /* what has only its hands or teeth hits from 1.6 blocks off */
 #define ARMS_LENGTH (2.5)
+/* until the arm is ready again it keeps this far off, or stands where it is (0.124) */
+#define BACKS_OFF (5.0)
+#define SWINGS_SOON (0.2)
 
 /* until it is dead: after it, facing it, a blow whenever the arm is ready, or
  * shots; and what it leaves */
@@ -3382,7 +3411,9 @@ step_fight(
 	{
 		const CraftClientEntity *other = at_ones_throat(c, job);
 
-		if (other != NULL)
+		/* (whichever is nearer: with both there it hit the one and was bitten by
+		 * the other, 0.124) */
+		if (other != NULL && away(other->pos, c->pos) < away(e->pos, c->pos) + 0.3)
 			e = other;
 	}
 	middle_of(e, at);
@@ -3398,7 +3429,7 @@ step_fight(
 		/* (0.106: nor in anybody's arms with a blade that reaches three times as
 		 * far as they do: back, and the blows go on; two zombies killed it in four
 		 * seconds where it stood) */
-		step_aside(c, job, dt, e->pos, job->number[3] > 0.0 || (gun != NULL && can_shoot(c, gun)) || (gun == NULL && d < ARMS_LENGTH));
+		step_aside(c, job, dt, e->pos, job->number[3] > 0.0 || (gun != NULL && can_shoot(c, gun)) || (gun == NULL && (d < ARMS_LENGTH || (d < BACKS_OFF && job->number[0] > SWINGS_SOON))));
 	if (step_heal(c, job, dt, e->pos))
 		return CRAFT_JOB_GOES_ON;
 	/* (0.97: at arm's length too, while there are rounds: it clubbed a boss with
@@ -3427,6 +3458,13 @@ step_fight(
 			job->done++;
 			job->number[0] = empty ? MAX(1.5, gun->reload_ticks / 20.0 + 0.1) : 0.45;
 		}
+		return CRAFT_JOB_GOES_ON;
+	}
+	/* (0.124: nor up to them with an arm that is not ready) */
+	if (job->number[0] > SWINGS_SOON && d < BACKS_OFF + 1.0 && shows(c, e, at))
+	{
+		job->number[0] -= dt;
+		craft_control_look_at(c, at);
 		return CRAFT_JOB_GOES_ON;
 	}
 	/* (no nearer than the weapon needs: who stands close is bitten; but not

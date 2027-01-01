@@ -1193,6 +1193,9 @@ craft_refinery_describe(
 
 		g_variant_dict_insert(props, g_strdelimit(line, "_", ' '), "d", 0.0);
 	}
+	/* (0.124: a bolt had taken the pumpjack, and here it said 0 of 8000) */
+	else if (self->crude_mb == 0)
+		g_variant_dict_insert(props, "text:No crude comes in. A pumpjack over oil, with power, pumps it through pipes.", "d", 0.0);
 	/* what a canister held to it gets (0.113): of heavy crude it took eighteen
 	 * cans of other things before there was one of gasoline */
 	if (keys != NULL)

@@ -5144,9 +5144,12 @@ walks_to(
 ){
 	CraftClient *c = b->control->client;
 	gdouble d = hypot(x - c->pos[0], z - c->pos[2]);
+	/* (0.124: its mine ran below the pumpjack: it was there, twelve blocks too
+	 * deep, climbed up and came again, for an hour) */
+	const gboolean well = b->has_well && fabs(x - b->well[0] - 0.5) < 0.1 && fabs(z - b->well[2] - 0.5) < 0.1;
 	JsonObject *o;
 
-	if (d <= within + 1.0)
+	if (d <= within + 1.0 && !(well && fabs(c->pos[1] - b->well[1]) > 5.0))
 		return FALSE;
 	/* (out of the mine first: from down there it dug the whole way through the
 	 * rock, and was not there after two goes) */
@@ -5157,6 +5160,8 @@ walks_to(
 	}
 	o = json_object_new();
 	json_object_set_double_member(o, "x", x);
+	if (well)
+		json_object_set_double_member(o, "y", b->well[1]);
 	json_object_set_double_member(o, "z", z);
 	json_object_set_double_member(o, "within", within);
 	json_object_set_double_member(o, "seconds", CLAMP(20.0 + d / 2.5, 45.0, 180.0));
@@ -5457,6 +5462,27 @@ knows_well(
 	{
 		rest(b, "look for the well", 15 * G_USEC_PER_SEC);
 		b->has_well = craft_control_nearest(b->control, "pumpjack", 64, FALSE, b->well);
+		/* (0.125: gone, and it does not know that there ever was one: where a
+		 * pipe from its refinery or its tank ends in nothing) */
+		if (!b->has_well)
+		{
+			static const gchar *const ends[] = { "refinery", "tank" };
+			CraftClient *c = b->control->client;
+			guint16 pipe = lrg_voxel_block_registry_lookup(c->registry, "pipe");
+			gint at[3];
+			guint i;
+
+			for (i = 0; i < 8 && !b->has_well; i++)
+				if (craft_control_nearest(b->control, ends[i / 4u], 64, FALSE, at) &&
+				    lrg_voxel_world_get_voxel(c->world, at[0] + beside[i % 4u][0], at[1], at[2] + beside[i % 4u][1]) == pipe &&
+				    lrg_voxel_world_get_voxel(c->world, at[0] + beside[i % 4u][0] * 2, at[1], at[2] + beside[i % 4u][1] * 2) == LRG_VOXEL_AIR)
+				{
+					b->well[0] = at[0] + beside[i % 4u][0] * 2;
+					b->well[1] = at[1];
+					b->well[2] = at[2] + beside[i % 4u][1] * 2;
+					b->has_well = TRUE;
+				}
+		}
 	}
 	return b->has_well;
 }
@@ -5487,6 +5513,36 @@ pipe_up(
 
 	if (what == NULL || !knows_well(b) || hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) > 600.0 || resting(b, "pipe up"))
 		return FALSE;
+	/* (0.124: a bolt burnt out its pumpjack, and it stood by the refinery for an
+	 * hour and a half, waiting for crude: another one in its place) */
+	if (hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) < 20.0 && !resting(b, "place well") &&
+	    lrg_voxel_world_get_voxel(c->world, b->well[0], b->well[1], b->well[2]) != lrg_voxel_block_registry_lookup(c->registry, "pumpjack"))
+	{
+		if (craft_control_count(b->control, "pumpjack") == 0)
+		{
+			if (!resting(b, "well gone"))
+				note(b, "the pumpjack is gone from %d %d %d: another one", b->well[0], b->well[1], b->well[2]);
+			rest(b, "well gone", 20 * 60 * (gint64)G_USEC_PER_SEC);
+		}
+		else if (hypot(b->well[0] - c->pos[0], b->well[2] - c->pos[2]) <= 5.0)
+		{
+			sets_at(b, rule, "place well", "pumpjack", b->well);
+			return TRUE;
+		}
+	}
+	if (resting(b, "well gone") && craft_control_count(b->control, "pumpjack") == 0 &&
+	    lrg_voxel_world_get_voxel(c->world, b->well[0], b->well[1], b->well[2]) != lrg_voxel_block_registry_lookup(c->registry, "pumpjack"))
+	{
+		if (!obtain(b, rule, "pumpjack", 1))
+			roam(b, CRAFT_BRAIN_RULE_ROAM);
+		return TRUE;
+	}
+	if (resting(b, "well gone") && craft_control_count(b->control, "pumpjack") > 0)
+	{
+		if (walks_to(b, rule, b->well[0] + 0.5, b->well[2] + 0.5, 3.0))
+			return TRUE;
+		g_hash_table_remove(b->rests, "well gone");
+	}
 	/* (something stood in the way of it: in a moment, and there; set down
 	 * anywhere else it is of no use) */
 	if (resting(b, "place pipes"))
@@ -9901,10 +9957,13 @@ craft_brain_frame(
 		          (b->hid || b->hole != G_MININT || (!under_roof(c) && blocked(c, (gint)floor(c->pos[0]), (gint)floor(c->pos[1] - 0.95), (gint)floor(c->pos[2]))));
 		/* (0.110) next to dead, with a full stomach: nothing else until that has
 		 * healed.  It went on its way with two of health, and the next zombie had it */
-		b->mends = afoot && !s.dead && craft_brain_mends(b->mends, c->health, c->food);
-		if (b->mends && !resting(b, "night") && (b->hid || b->hole != G_MININT || !under_roof(c)) && craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD)
+		/* (0.125: in the modes with a grid as well.  They have no night's hole, and
+		 * so no mending either: with two of health and the man who shot it round
+		 * the corner it went on to the next house, eight times) */
+		b->mends = (afoot || (c->grid_on && c->mode == CRAFT_GAME_MODE_SURVIVAL)) && !s.dead && craft_brain_mends(b->mends, c->health, c->food);
+		if (b->mends && afoot && !resting(b, "night") && (b->hid || b->hole != G_MININT || !under_roof(c)) && craft_dimension_at(c->pos[0], c->pos[2]) == CRAFT_DIMENSION_OVERWORLD)
 			s.night = TRUE;
-		dark |= b->mends;
+		dark |= b->mends && afoot;
 		if (!dark)
 			b->hole = b->hid ? b->hole : G_MININT;
 		if (too_long && b->hid)
@@ -10271,6 +10330,15 @@ craft_brain_frame(
 				b->homeward = FALSE;
 			if (b->homeward && goes_back(b, rule))
 				return;
+			/* (with a grid: it stays where it is until that has healed) */
+			if (b->mends && c->grid_on && c->vehicle == 0)
+			{
+				if (!resting(b, "mends"))
+					note(b, "%.0f of health: it waits until that has healed", c->health);
+				rest(b, "mends", 30 * G_USEC_PER_SEC);
+				waits(b, CRAFT_BRAIN_RULE_HEAL);
+				return;
+			}
 			/* (0.108: down to its things without a pickaxe, and up again for want
 			 * of one before it had touched any of them, thirteen times.  There is
 			 * one among them) */

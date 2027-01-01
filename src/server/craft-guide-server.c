@@ -935,6 +935,14 @@ look_for_building(
 		s->guide_near_ring = 0;
 		s->guide_near_cell = 0;
 	}
+	/* (all there are have been looked at: from the first again, for what was
+	 * missed or has come back.  In a town it led nowhere any more, 0.122) */
+	else if (s->guide_near_ring == rings && s->guide_been_n > 0 && !s->guide_has_place)
+	{
+		s->guide_been_n = 0;
+		s->guide_near_ring = 0;
+		s->guide_near_cell = 0;
+	}
 	if (s->guide_near_ring == 0 && s->guide_near_cell == 0)
 	{
 		s->guide_near_from[0] = (gint)floor(s->pos[0]);
@@ -1044,6 +1052,17 @@ craft_guide_session_tick(
 	/* or a machine of their own */
 	else if (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH)
 		look_for_own(self, s, step);
+	/* where the next car stands (0.122): it was driven past, with nothing to see
+	 * of it from the cab but trees */
+	if (step->goal == CRAFT_GUIDE_GOAL_CARS && s->guide_place_age++ % PLACE_LOOKS == 0)
+	{
+		gdouble was[2] = { s->guide_place[0], s->guide_place[2] };
+		gboolean had = s->guide_has_place;
+
+		s->guide_has_place = craft_train_leads_place(self, s, s->guide_place);
+		if (had != s->guide_has_place || was[0] != s->guide_place[0] || was[1] != s->guide_place[2])
+			s->guide_dirty = TRUE;
+	}
 	/* where a settlement is: again every few looks, as they walk */
 	if (step->goal == CRAFT_GUIDE_GOAL_REACH && s->guide_place_age++ % PLACE_LOOKS == 0)
 	{
@@ -1083,7 +1102,8 @@ craft_guide_send(
 	const CraftGuideStep *step = s->guide_on ? current(self, s) : NULL;
 	g_autofree gchar *progress = NULL;
 	guint state = (step != NULL) ? 1 : (s->guide_on && self->guide != NULL) ? 2 : 0;
-	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET || step->near != NULL) &&
+	gboolean where = step != NULL && (step->goal == CRAFT_GUIDE_GOAL_REACH || step->goal == CRAFT_GUIDE_GOAL_MEET ||
+	                                   step->goal == CRAFT_GUIDE_GOAL_CARS || step->near != NULL) &&
 	                 s->guide_has_place;
 	/* (what was looked up for the step before is not for this one) */
 	gboolean own = step != NULL && step == s->guide_shown && s->guide_own != NULL && (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH);

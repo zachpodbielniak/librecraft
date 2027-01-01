@@ -1066,6 +1066,10 @@ test_two_stops(
 	g_assert_true(guide_did(w, "drive"));
 	look_at(w, &l);
 	g_assert_cmpfloat(fabs(l.x - (a.x - 100.0)), <, 25.0);
+	/* (the guide's marker leads to the siding: it was driven past, 0.122) */
+	say(w->bot, "/guide chapter cars");
+	WAIT_FOR(w->bot, 30, w->bot->guide_place);
+	g_assert_cmpfloat(fabs(w->bot->guide_at[0] - a.x), <, 2.0);
 	chased = chase_of(w);
 	g_assert_cmpfloat(chased, <, 35.0);
 
@@ -1115,6 +1119,10 @@ test_two_stops(
 		bot_pump(w->bot, 400);
 	}
 
+	/* (theirs, and not coupled yet: the marker stays with it) */
+	WAIT_FOR(w->bot, 30, bot_chat_contains(w->bot, "is yours"));
+	WAIT_FOR(w->bot, 30, fabs(w->bot->guide_at[0] - st.x) < 3.0);
+
 	/* 4. the lever by the points */
 	at[0] = a.x - 60;
 	at[1] = a.y + 1;
@@ -1124,9 +1132,9 @@ test_two_stops(
 	say(w->bot, tp);
 	bot_pump(w->bot, 1500);
 	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", at[0], at[1], at[2]));
-	for (i = 0; i < 50 && !bot_chat_contains(w->bot, "Points set for the"); i++)
+	for (i = 0; i < 50 && !bot_chat_contains(w->bot, "Points set for the track that turns off"); i++)
 		bot_pump(w->bot, 100);
-	if (!bot_chat_contains(w->bot, "Points set for the"))
+	if (!bot_chat_contains(w->bot, "Points set for the track that turns off"))
 		g_error("the lever at %d %d %d did nothing: block %u, at %.1f %.1f %.1f, health %.1f, last said: %s", at[0], at[1], at[2],
 		        bot_block(w->bot, at[0], at[1], at[2]), w->bot->teleported[0], w->bot->teleported[1], w->bot->teleported[2], w->bot->health,
 		        (w->bot->chat->len > 0) ? (const gchar *)g_ptr_array_index(w->bot->chat, w->bot->chat->len - 1) : "nothing");

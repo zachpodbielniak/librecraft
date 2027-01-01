@@ -102,6 +102,8 @@ typedef enum
  * @food_rests: food was looked for in vain a moment ago
  * @night: it is dark, and nothing keeps it from digging in
  * @lost: what it dropped when it died lies within reach of a walk
+ * @game: an animal is near that it has a use for
+ * @unarmed: whoever is near shoots from afar, and it has no gun (0.122)
  *
  * What the table decides by.
  */
@@ -125,6 +127,7 @@ typedef struct
 	gboolean       night;
 	gboolean       lost;
 	gboolean       game;
+	gboolean       unarmed;
 } CraftBrainSense;
 
 guint

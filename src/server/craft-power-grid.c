@@ -811,6 +811,7 @@ destroy_block(
 	gint64           key,
 	gboolean         bang,
 	gboolean         scrap,
+	gboolean         bolt,
 	const gchar     *why
 ){
 	g_autoptr(GArray) edits = g_array_new(FALSE, FALSE, sizeof(CraftBlockEdit));
@@ -844,13 +845,19 @@ destroy_block(
 		const CraftPowerSpec *spec = craft_power_table_get_spec(craft_power_table_get_default(), lrg_voxel_block_registry_get_name(self->registry, e.old_id));
 		const CraftPowerWire *wire = craft_power_table_get_wire(craft_power_table_get_default(), lrg_voxel_block_registry_get_name(self->registry, e.old_id));
 		g_autofree gchar *what = craft_recipe_humanize(lrg_voxel_block_registry_get_name(self->registry, e.old_id));
-		g_autofree gchar *line = (scrap && spec != NULL && spec->max_voltage > 0.0)
+		/* (0.122: after a bolt it spoke of volts and a transformer) */
+		g_autofree gchar *line = bolt
+		                         ? g_strdup_printf("Lightning burnt out the %s. A lightning rod near your machines draws the bolts, and a breaker in their wire trips instead.",
+		                                           what)
+		                         : (scrap && spec != NULL && spec->max_voltage > 0.0)
 		                         ? g_strdup_printf("The %s burnt out: it takes at most %.0f V, and this wire carries more. A transformer lowers it.", what,
 		                                           spec->max_voltage)
 		                         : (!scrap && wire != NULL)
 		                         ? g_strdup_printf("The %s melted: it carries %.0f A, and the machines behind it drew more. Give some a line of their own, or lay a thicker one.",
 		                                           what, wire->ampacity)
 		                         : g_strdup_printf("The %s %s.", what, scrap ? "burnt out: too high a voltage" : "melted: more was drawn through it than it carries");
+		CraftBlockEntity *it = g_hash_table_lookup(region->block_entities, &key);
+		const gchar *owner = (it != NULL) ? craft_block_entity_get_owner(it) : NULL;
 		guint i;
 
 		for (i = 0; i < region->sessions->len; i++)
@@ -859,6 +866,13 @@ destroy_block(
 
 			if (fabs(s->pos[0] - pos[0]) < 24.0 && fabs(s->pos[1] - pos[1]) < 24.0 && fabs(s->pos[2] - pos[2]) < 24.0)
 				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+			/* (0.122: and whose it was, from further off: where it stood) */
+			else if (owner != NULL && g_strcmp0(s->name, owner) == 0)
+			{
+				g_autofree gchar *where = g_strdup_printf("Your %s at %d %d %d: %s", what, x, y, z, line);
+
+				craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", where));
+			}
 		}
 	}
 	lrg_voxel_world_set_voxel(region->world, x, y, z, LRG_VOXEL_AIR);
@@ -1085,10 +1099,10 @@ craft_power_region_tick(
 
 	/* 4. break things (after solving: the grid is rebuilt next tick) */
 	for (i = 0; i < burn->len; i++)
-		destroy_block(self, region, g_array_index(burn, gint64, i), failures == CRAFT_POWER_FAILURES_HARSH, TRUE,
+		destroy_block(self, region, g_array_index(burn, gint64, i), failures == CRAFT_POWER_FAILURES_HARSH, TRUE, FALSE,
 		              "burnt out (overvoltage)");
 	for (i = 0; i < melt->len; i++)
-		destroy_block(self, region, g_array_index(melt, gint64, i), g_array_index(bangs, gboolean, i), FALSE,
+		destroy_block(self, region, g_array_index(melt, gint64, i), g_array_index(bangs, gboolean, i), FALSE, FALSE,
 		              "melted (overloaded)");
 	if (burn->len > 0 || melt->len > 0)
 		g->dirty = TRUE;
@@ -1233,11 +1247,12 @@ craft_power_is_power_block(
  *   and devices
  *
  * Lightning: every network with a wire or device within @radius of the
- * strike takes a surge.  Its breakers trip and its fuses blow; a network
- * with neither loses a device to it (the one nearest the strike burns out
- * to scrap, with a bang in the harsh mode) unless failures are forgiving.
+ * strike takes a surge.  Its breakers trip and its fuses blow; of the
+ * networks with neither, one device is lost to it (the one nearest the
+ * strike burns out to scrap, with a bang in the harsh mode) unless failures
+ * are forgiving.
  *
- * Returns: breakers and fuses opened plus devices burnt
+ * Returns: breakers and fuses opened plus the device burnt
  */
 guint
 craft_power_surge(
@@ -1250,7 +1265,9 @@ craft_power_surge(
 ){
 	CraftPowerGrid *g = region->power;
 	CraftPowerFailures failures = failures_now(self);
-	g_autoptr(GArray) burn = g_array_new(FALSE, FALSE, sizeof(gint64));
+	gint64 burn = 0;
+	gint burn_d = G_MAXINT;
+	gboolean burns = FALSE;
 	guint opened = 0;
 	guint i;
 
@@ -1307,17 +1324,85 @@ craft_power_surge(
 			}
 		}
 
-		/* 3. unprotected: the nearest device takes it */
-		if (protect == 0 && failures != CRAFT_POWER_FAILURES_FORGIVING && best != G_MAXINT &&
-		    burn->len < MAX_BREAKS_PER_TICK)
-			g_array_append_val(burn, nearest);
+		/* 3. unprotected: the nearest device takes it.  One for the whole strike
+		 * (0.122): a pump, its refinery and their generators, each on a wire of
+		 * its own, were all gone with a single bolt */
+		if (protect == 0 && failures != CRAFT_POWER_FAILURES_FORGIVING && best < burn_d)
+		{
+			burn = nearest;
+			burn_d = best;
+			burns = TRUE;
+		}
 	}
-	for (i = 0; i < burn->len; i++)
-		destroy_block(self, region, g_array_index(burn, gint64, i), failures == CRAFT_POWER_FAILURES_HARSH, TRUE,
-		              "burnt out (lightning)");
-	if (burn->len > 0)
+	if (burns)
+	{
+		destroy_block(self, region, burn, failures == CRAFT_POWER_FAILURES_HARSH, TRUE, TRUE, "burnt out (lightning)");
 		g->dirty = TRUE;
-	return opened + burn->len;
+	}
+	return opened + (burns ? 1u : 0u);
+}
+
+/**
+ * craft_power_unguarded: (skip)
+ * @self: the server
+ * @region: the region (its thread)
+ * @x: block X
+ * @y: block Y
+ * @z: block Z
+ * @radius: how far to look (in blocks, each axis)
+ * @at: (out) (array fixed-size=3): the device's block
+ *
+ * The nearest power device a strike would burn out (0.122): one of a
+ * network with no breaker and no fuse in it.
+ *
+ * Returns: whether there is one
+ */
+gboolean
+craft_power_unguarded(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z,
+	gint             radius,
+	gint            *at
+){
+	CraftPowerGrid *g = region->power;
+	gint best = radius + 1;
+	guint i;
+
+	if (g == NULL || g->networks == NULL || failures_now(self) == CRAFT_POWER_FAILURES_FORGIVING)
+		return FALSE;
+	for (i = 0; i < g->networks->len; i++)
+	{
+		Network *n = g_ptr_array_index(g->networks, i);
+		gboolean guarded = FALSE;
+		guint j;
+
+		for (j = 0; j < n->nodes->len && !guarded; j++)
+		{
+			CraftPowerDevice *dev = g_array_index(n->nodes, CraftPowerNode, j).device;
+			const CraftPowerSpec *s;
+
+			if (dev == NULL || !CRAFT_IS_POWER_UNIT(dev))
+				continue;
+			s = craft_power_unit_get_spec(CRAFT_POWER_UNIT(dev));
+			guarded = s->kind == CRAFT_POWER_KIND_BREAKER || s->kind == CRAFT_POWER_KIND_FUSE;
+		}
+		for (j = 0; j < n->where->len && !guarded; j++)
+		{
+			gint p[3];
+			gint d;
+
+			craft_block_key_to_pos(g_array_index(n->where, gint64, j), &p[0], &p[1], &p[2]);
+			d = MAX(MAX(ABS(p[0] - x), ABS(p[1] - y)), ABS(p[2] - z));
+			if (d >= best)
+				continue;
+			best = d;
+			memcpy(at, p, sizeof(p));
+		}
+	}
+	return best <= radius;
 }
 
 /**

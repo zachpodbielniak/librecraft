@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft control ai jev
 #+created: 2026-12-25T21:30:00-0500
-#+updated: 2027-01-01T03:00:00-0500
-#+version: 0.121.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 * What it does
 In a game started with =--control=, =librecraftctl brain do=start= lets the player play by itself, in any mode. It:
@@ -115,6 +115,16 @@ $ librecraftctl brain lines=4
 | step | a tank it sits at is empty (0.121) | gets out, gets fuel, fills it and goes on. It does not climb into a train it knows to be dry |
 | step | it begins on a train (0.121) | looks into the cabinets aboard before it goes out: the coat is in there |
 | loot | something it made did not fit, in a mode with a grid (0.121) | throws away what does nothing for it: seeds, wheat, watches, the fourth drink. Its weapons, rounds, medicine, tools, wood and what the step speaks of stay |
+| fight | somebody who shoots on sight sees it, within 30 blocks (0.122) | shoots back with a gun of its own. Without one it runs while it is being shot at, and else goes its way |
+| loot | somebody lies dead within 24 blocks, in a mode with a grid (0.122) | searches them: whoever shot had a gun and rounds |
+| fetch | its body lies within 600 blocks, in a mode with a grid (0.122) | goes there, opens it and takes all; twice dead in the same place it lets it be |
+| heal | it is cold, and its train is near (0.122) | gets into the cab, goes through to the heated car and stays until it is warm |
+| eat | nothing came of eating three times (0.122) | does something else for half a minute |
+| step | the first hidden car (0.122) | stops the train before the points, clears the siding, mends the car out of the toolbox, throws the points, couples, backs out and sets them straight again |
+| step | a part of what it makes is a canister out of a refinery (0.122) | fetches it from its own refinery: lubricant for an engine |
+| step | the chemical plant waits for its ethylene (0.122) | looks into its refinery: one that is full of something stands still, and a few canisters of that make it run again |
+| step | its refinery or its pump is gone (0.122) | builds them anew where they stood; and puts a lightning rod up beside them when it has three copper |
+| step | metal is missing, in a mode with a grid (0.122) | searches the boxes about before it mines any |
 | step | a research the step names (0.120) | knows it by its name as well as by its id ("engines" is =vehicles=), and when it is not open yet goes for what comes before it; it gathered flint, leather and seeds for other research for an hour and a half |
 | step | every way down leads into water or an old shaft of its own (0.120) | looks for ore at least 72 blocks from there for ten minutes, and does not go back there in between, not even to its machines |
 | loot | a wooden pickaxe beside a better one (0.120) | keeps it while it has no third: the spare one for a mine was made and thrown away in turns |

@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs development roadmap
 #+created: 2026-12-18T07:45:00-0500
-#+updated: 2026-12-21T21:30:00-0500
-#+version: 0.11.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 | Milestone | Content | State |
 |-----------+---------+-------|
@@ -132,4 +132,5 @@
 | M112 | a grid inventory one can use, and a start that is fair (0.119): the toolbar is a row of its own in the window, things are put on it by a click and useful ones get a key by themselves; food, drinks, medicine and clothes are used where they lie (U, or the right stick); /Take all/ has a key and a button on the controller; zombie survival begins with a pistol and a bat, the train with its heater on and a rifle and a coat aboard; fittings of a car answer with a gun in the hand; the self-player climbs out from between its own machines; protocol 44 | done (0.119.0) |
 | M113 | cars that are cars (0.120): street wrecks are models of saloons and pickups, searched, siphoned and taken apart as one thing, also in older worlds; freight containers and underground trains are painted as such and no longer show car doors or bare wood; a train world made with the horde off has none; the self-player knows which research a step means, keeps its spare pickaxe, and looks elsewhere when every way down leads into water; =test-wrecks= | done (0.120.0) |
 | M114 | a train one sees (0.121): the driver's view is from outside, with a key for the seat, in every vehicle; a key leads from the cab into the car behind and back, at any speed; who leaves the game while driving comes back aboard and is not run over by their own train; the doors of closed cars sit in their walls; a gun in the hand can be thrown away and swapped into the other; the guide speaks of the horde only where there is one and leads to one's own refinery for lubricant; the self-player looks into its train's cabinets, clears a small bag and builds, fuels and rides a motorcycle; world format 60 | done (0.121.0) |
+| M115 | the first car, and storms that are fair (0.122): the guide's marker leads to the old siding and stays on the car until it is coupled, and the points say which way they lead; a bolt burns out one machine and not every one about, a storm warns of those without a rod, and the chat says it was lightning; a pickaxe is carried over the back in the grid modes; one eats and drinks in the seat; a spent body does not lie in the way for days; the self-player shoots back at people, fetches what it lost in every mode, warms up in its train, brings home the first car, gets lubricant out of its refinery and rebuilds what lightning took | done (0.122.0) |
 | M82 | links between worlds, and compute to lease (0.90): satellite uplinks, deep space dishes and relay satellites as lines of the game's internet (=data/links.yaml=), slow and late, with the sun in the way of Mars now and then; =/compute let=, =share= and =lease=: paid ahead by the hour, settled for what was served, no debts; cages around racks for one's own servers through =/rent=; world format 50; =test-links=, =test-let= | done (0.90.0) |

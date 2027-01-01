@@ -827,6 +827,9 @@ test_pickaxe_without_bag(
 	on_cursor(w, "pocket_knife", 1);
 	put(b, AT_WEAPON, 3, 0, 0, FALSE);
 	BOT_WAIT(b, b->inv[3].item == ITEM("pocket_knife"));
+	/* (one over the back, where the first goes since 0.122) */
+	command(w, "/give Hero iron_shovel 1");
+	BOT_WAIT(b, b->inv[1].item == ITEM("iron_shovel"));
 	command(w, "/give Hero stone_pickaxe 1");
 	BOT_WAIT(b, b->inv[3].item == ITEM("stone_pickaxe"));
 	g_assert_cmpuint(bot_count(b, ITEM("pocket_knife")), ==, 1);
@@ -1063,6 +1066,74 @@ test_body_laid_out(
 	g_assert_cmpuint(bot_count(b, ITEM("bread")), ==, 6);
 }
 
+/* a body with nothing on it but a rig like the one its owner wears goes when
+ * they look into it (0.122); that of somebody else, or with a loaf on it, stays */
+static void
+test_spare_rig(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	GHashTableIter iter;
+	gpointer k;
+	gpointer v;
+	guint id = 0;
+
+	(void)data;
+	on_cursor(w, "chest_rig", 1);
+	put(b, PUT_GEAR, 0, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[0].item == ITEM("chest_rig"));
+	command(w, "/give Hero bread 2");
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 2);
+	command(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead);
+	on_cursor(w, "chest_rig", 1);
+	put(b, PUT_GEAR, 0, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[0].item == ITEM("chest_rig"));
+	BOT_WAIT(b, bot_count_kind(b, "body") == 1);
+	g_hash_table_iter_init(&iter, b->entities);
+	while (g_hash_table_iter_next(&iter, &k, &v))
+		if (g_strcmp0(v, "body") == 0)
+			id = GPOINTER_TO_UINT(k);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", id, FALSE));
+	BOT_WAIT(b, b->container[0].item == ITEM("bread") || b->container[1].item == ITEM("bread"));
+	g_assert_cmpint(bot_count_kind(b, "body"), ==, 1);
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", (b->container[0].item == ITEM("bread")) ? 200u : 201u, (guint)CRAFT_CLICK_SHIFT));
+	BOT_WAIT(b, bot_count(b, ITEM("bread")) == 2);
+	BOT_WAIT(b, bot_count_kind(b, "body") == 0);
+	g_assert_cmpuint(b->grid_gear[0].item, ==, ITEM("chest_rig"));
+}
+
+/* a pickaxe goes over the back, beside whatever is there to fight with, and a
+ * second one nowhere; a gun's slots take no crowbar (0.122) */
+static void
+test_over_the_back(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+
+	(void)data;
+	on_cursor(w, "crowbar", 1);
+	put(b, AT_WEAPON, 1, 0, 0, FALSE);
+	bot_pump(b, 300);
+	g_assert_cmpuint(b->inv[1].item, ==, 0);
+	put(b, AT_WEAPON, 3, 0, 0, FALSE);
+	BOT_WAIT(b, b->inv[3].item == ITEM("crowbar"));
+	command(w, "/give Hero stone_pickaxe 1");
+	BOT_WAIT(b, b->inv[1].item == ITEM("stone_pickaxe"));
+	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
+	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
+	give_and_fall(w, "/give Hero iron_pickaxe 1");
+	g_assert_cmpuint(b->inv[1].item, ==, ITEM("stone_pickaxe"));
+	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
+	/* and a rifle still has the first slot */
+	command(w, "/give Hero lever_rifle 1");
+	BOT_WAIT(b, b->inv[0].item == ITEM("lever_rifle"));
+}
+
 int
 main(
 	int    argc,
@@ -1077,6 +1148,8 @@ main(
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
 	g_test_add("/grid/pickaxe-without-bag", World, NULL, world_setup, test_pickaxe_without_bag, world_teardown);
+	g_test_add("/grid/over-the-back", World, NULL, world_setup, test_over_the_back, world_teardown);
+	g_test_add("/grid/spare-rig", World, NULL, world_setup, test_spare_rig, world_teardown);
 	g_test_add("/grid/thrown-stays", World, NULL, world_setup, test_thrown_stays, world_teardown);
 	g_test_add("/grid/tidy", World, NULL, world_setup, test_tidy, world_teardown);
 	g_test_add("/grid/body-laid-out", World, NULL, world_setup, test_body_laid_out, world_teardown);

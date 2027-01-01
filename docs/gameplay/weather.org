@@ -3,8 +3,8 @@
 #+authors: Zach Podbielniak
 #+categories: librecraft docs gameplay weather
 #+created: 2026-12-20T19:00:00-0500
-#+updated: 2026-12-20T19:00:00-0500
-#+version: 0.29.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 * Weather and seasons
 :PROPERTIES:
@@ -74,7 +74,9 @@ In a storm lightning strikes near every player now and then (about every six sec
 - lights the sky and shows a bolt; its thunder comes later the further away it is (sound travels a block every 1/343 s);
 - hurts anyone within three blocks (6 health) and sets them burning; rain on a burning player puts it out. Inside a camper or a closed train car you are safe;
 - sets a flammable block alight (logs, planks, leaves, tall grass, hay, bookshelves, crafting tables: =data/tags.yaml=, =flammable=), unless =server.gameplay.fire_spreads= is off;
-- surges into every power network with a wire or device within three blocks: *its breakers trip and its fuses blow*. A network with neither loses a device: the one nearest the strike burns out to scrap (with a bang in the harsh failure mode; nothing happens in the forgiving mode). See [[file:power/protection.org][protection]].
+- surges into every power network with a wire or device within three blocks: *its breakers trip and its fuses blow*. Where networks have neither, *one* device is lost to the strike: the one nearest to it burns out to scrap (with a bang in the harsh failure mode; nothing happens in the forgiving mode). Before 0.122 each network lost one, and as a pump, its refinery and their generators are often on wires of their own, a single bolt took them all. See [[file:power/protection.org][protection]].
+
+When a storm comes up and there is a machine within 40 blocks of you that a bolt would burn out, with no rod to draw it, *you are told which* and what helps (0.122). If one does burn out, the chat says that it was lightning, and tells its owner where it stood when they are further off.
 
 =server.weather.lightning= turns lightning off.
 

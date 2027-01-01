@@ -402,7 +402,14 @@ craft_bodies_interact(
 	{
 		CraftInventory *inv = craft_block_entity_get_inventory(craft_body_get_cargo(CRAFT_BODY(e)));
 
-		if (inv != NULL && craft_grid_inv_lay_out(self, s, inv))
+		gboolean changed = inv != NULL && craft_grid_inv_lay_out(self, s, inv);
+
+		/* (their own, and nothing of use on it any more: no window, it goes) */
+		if (inv != NULL && g_strcmp0(craft_body_get_owner(CRAFT_BODY(e)), s->name) == 0)
+			changed |= craft_grid_inv_spare_rig(self, s, inv);
+		if (cargo_empty(CRAFT_BODY(e)))
+			return TRUE;
+		if (changed)
 		{
 			guint i;
 

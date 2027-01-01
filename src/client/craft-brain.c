@@ -23,7 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define KEPT_LINES   (400)
+#define KEPT_LINES   (3000)
 #define SPENT        (30)                    /* blocks its pickaxes still break: then they are as good as gone */
 #define HUNGRY       (12.0)                  /* with nothing to eat it looks for some from here on */
 #define FAMISHED     (3.0)                   /* ... and does not wait for the morning */
@@ -34,6 +34,7 @@
 #define SPOILT_REACH (72.0)   /* how far round such a place it does not dig down again */
 #define MOST_NAMES   (24u)                   /* things a step may be about, as asked */
 #define SAME_DEATH   (30 * 60 * (gint64)G_USEC_PER_SEC) /* dead again there, and nothing fetched since: what lies there may lie */
+#define GUN_SEES     (30.0)                  /* blocks from which somebody with a gun is a danger (0.122) */
 #define OWN_FAR      (3000.0)                /* blocks it goes back to a machine of its own (0.115) */
 #define GROUNDS      (24u)                   /* places with animals it remembers */
 #define GROUND_WIDE  (40.0)                  /* blocks across one of them */
@@ -230,6 +231,24 @@ struct _CraftBrain
 	gboolean         fetch_there; /* it has gone over to that side */
 	gboolean         mends;       /* badly hurt and well fed: it walls itself in until that has healed (0.110) */
 	gdouble          health_seen; /* as of the last frame (0.98) */
+	const CraftItemDef *bites_of; /* (unowned) (nullable): what it ate or drank last, how many it had of it, */
+	gint             bites_had;
+	guint            bites;       /* and how often nothing came of it (0.122) */
+	gdouble          site[2];     /* where its refinery stood when last heard of (0.122) */
+	gboolean         has_site;
+	gint             siding[2];   /* the line's middle at the old siding it fetches a car from (0.122) */
+	gboolean         at_siding;
+	gboolean         car_mended;  /* the car there is its own */
+	gboolean         car_boxed;   /* it was at the toolbox since the car said what it lacks */
+	gboolean         car_points;  /* the points lead to it */
+	guint            car_goes;    /* goes at the act at hand that changed nothing */
+	gdouble          fetching[2]; /* the body it is on its way to (0.122) */
+	gint64           drain_until; /* it takes canisters out of a refinery that is full (0.122) */
+	gint64           hurt_until;  /* something hurt it a moment ago (0.122) */
+	guint            ran;         /* how often in a row it ran from a gun */
+	gboolean         shot_at;     /* somebody with a gun sees it (0.122) */
+	gboolean         warming;     /* it sits in its train until it is warm (0.122) */
+	gdouble          warm_from;   /* and how cold it was when it came in */
 	gint64           bitten;      /* until when what is about counts as having got at it */
 	GArray          *grounds;     /* (owned) (element-type gdouble) pairs: where it saw animals */
 	guint            hunts;       /* legs walked in a row for something to eat */
@@ -289,11 +308,55 @@ const gchar *const craft_control_foes[] = {
 	"zombie*", "spider", "ash_wraith", "magma_brute", "scrap_golem", "sentinel", "cinder_crawler", NULL
 };
 
+/* and the kinds of people who shoot at whoever they see (data/factions.yaml) */
+static const gchar *const gunmen[] = { "scav", "pmc", "raider*", "bandit*", NULL };
+
+/* the four sides of a machine */
+static const gint beside[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+
 static const gchar *const rules[] = {
 	"respawn", "flee", "fight", "close", "heal", "drink", "eat", "night", "find-food", "fetch", "think", "step", "loot", "roam"
 };
 
 /* ── what can be told without a world ────────────────────────────────── */
+
+/* whether that is one of the people who shoot on sight */
+static gboolean
+is_gunman(
+	const CraftClientEntity *e
+){
+	const gchar *people = NULL;
+	guint i;
+
+	if (g_strcmp0(e->kind, "human") != 0 || e->extra == NULL || !g_variant_lookup(e->extra, "people", "&s", &people))
+		return FALSE;
+	for (i = 0; gunmen[i] != NULL; i++)
+		if (g_pattern_match_simple(gunmen[i], people))
+			return TRUE;
+	return FALSE;
+}
+
+/**
+ * craft_control_is_foe: (skip)
+ * @e: a creature or a person
+ *
+ * Whether they attack: the monsters, and since 0.122 the people who shoot on
+ * sight.  One was shot dead by strangers twelve times in an hour and a half
+ * with a loaded pistol in its hand.
+ *
+ * Returns: whether they do
+ */
+gboolean
+craft_control_is_foe(
+	const CraftClientEntity *e
+){
+	guint i;
+
+	for (i = 0; craft_control_foes[i] != NULL; i++)
+		if (g_pattern_match_simple(craft_control_foes[i], e->kind))
+			return TRUE;
+	return is_gunman(e);
+}
 
 /**
  * craft_brain_flees_at:
@@ -324,16 +387,9 @@ foes_close(
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		const CraftClientEntity *e = v;
-		guint i;
 
-		if (hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1])) > 6.0)
-			continue;
-		for (i = 0; craft_control_foes[i] != NULL; i++)
-			if (g_pattern_match_simple(craft_control_foes[i], e->kind))
-			{
-				n++;
-				break;
-			}
+		if (hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1])) <= 6.0 && craft_control_is_foe(e))
+			n++;
 	}
 	return n;
 }
@@ -400,7 +456,7 @@ craft_brain_decide(
 	if (sense->dead)
 		return CRAFT_BRAIN_RULE_RESPAWN;
 	if (sense->foe >= 0.0 && sense->foe < 9.0)
-		return (sense->health <= craft_brain_flees_at(sense->foes)) ? CRAFT_BRAIN_RULE_FLEE : CRAFT_BRAIN_RULE_FIGHT;
+		return (sense->unarmed || sense->health <= craft_brain_flees_at(sense->foes)) ? CRAFT_BRAIN_RULE_FLEE : CRAFT_BRAIN_RULE_FIGHT;
 	if (sense->window)
 		return CRAFT_BRAIN_RULE_CLOSE;
 	if (sense->health <= 12.0 && sense->medicine)
@@ -924,6 +980,13 @@ on_completed(
 				rest(b, again, 8 * 60 * (gint64)G_USEC_PER_SEC);
 			}
 		}
+		/* (a body it cannot get to, with others about: those first) */
+		if (b->control->client->grid_on && b->doing != NULL && g_str_has_prefix(b->doing, "fetch: walk") && (strstr(why, "stuck at") != NULL || strstr(why, "no way there") != NULL))
+		{
+			g_autofree gchar *mark = g_strdup_printf("mark %.0f %.0f", floor(b->fetching[0]), floor(b->fetching[1]));
+
+			rest(b, mark, 10 * 60 * (gint64)G_USEC_PER_SEC);
+		}
 		/* (it dropped what it had deep in a mine: next time with a pickaxe) */
 		if (g_strcmp0(b->key, "fetch") == 0 && strstr(why, "no way there") != NULL)
 			b->buried = TRUE;
@@ -1101,6 +1164,19 @@ take_in(
 	JsonObject *o = with_string("with", def->name);
 
 	json_object_set_boolean_member(o, "up", TRUE);
+	/* (nothing came of it three times: not now.  It bit into the same apple for
+	 * six minutes in the cab, until it was dead, 0.122) */
+	if (def == b->bites_of && craft_control_count(b->control, def->name) >= b->bites_had)
+		b->bites++;
+	else
+		b->bites = 0;
+	b->bites_of = def;
+	b->bites_had = craft_control_count(b->control, def->name);
+	if (b->bites >= 3)
+	{
+		b->bites = 0;
+		rest(b, key, RESTS / 3);
+	}
 	act(b, rule, key, "use", o);
 }
 
@@ -1483,7 +1559,7 @@ least_worth(
 ){
 	static const gchar *const keeps[] = {
 		"canister", "gasoline_canister", "jerry_can", "crowbar", "wrench", "lockpick", "keycard", "torch", "flashlight", "lantern", "stick", "car_battery",
-		"steel_ingot", "iron_ingot", "copper_wire", "ear_muffs", NULL
+		"steel_ingot", "iron_ingot", "copper_wire", "duct_tape", "base_core", "ear_muffs", NULL
 	};
 	CraftClient *c = b->control->client;
 	guint drinks = 0;
@@ -1499,7 +1575,9 @@ least_worth(
 
 		if (def == NULL || g_strcmp0(def->name, b->target) == 0 || g_strcmp0(def->name, b->getting) == 0 || g_strcmp0(def->name, b->lacks) == 0 ||
 		    g_strv_contains(keeps, def->name) || is_medicine(def) || def->tool == CRAFT_TOOL_PICKAXE || def->tool == CRAFT_TOOL_AXE ||
-		    g_str_has_suffix(def->name, "_log") || g_str_has_suffix(def->name, "_planks") || strstr(def->name, "pack") != NULL || strstr(def->name, "rig") != NULL ||
+		    /* (wood is no good at the siding, and steel for the car is) */
+		    ((g_str_has_suffix(def->name, "_log") || g_str_has_suffix(def->name, "_planks")) && (b->read == NULL || strstr(b->read, "siding leaves the line") == NULL)) ||
+		    strstr(def->name, "pack") != NULL || strstr(def->name, "rig") != NULL ||
 		    g_str_has_prefix(def->name, "round_") || g_str_has_prefix(def->name, "shell_") || (b->read != NULL && strstr(b->read, low) != NULL))
 			continue;
 		if (is_drink(def) && (drinks += c->inv[i].count) <= 3)
@@ -2507,6 +2585,34 @@ at_the_pump(
 }
 
 static gboolean
+pipe_up(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gchar    *what
+);
+
+static gboolean
+blocked(
+	CraftClient *c,
+	gint         x,
+	gint         y,
+	gint         z
+);
+
+static gboolean
+box_near(
+	CraftBrain *b,
+	gint       *cell
+);
+
+static void
+loot(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gint     *cell
+);
+
+static gboolean
 knows_well(
 	CraftBrain *b
 );
@@ -2566,6 +2672,143 @@ own_at(
 }
 
 /*
+ * puts_up_rod:
+ *
+ * A lightning rod by its refinery (0.122): a bolt took the pump, the refinery
+ * and two generators, and it never found out.  Out of three copper it has;
+ * none is mined for it.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+puts_up_rod(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	const gint     *at
+){
+	CraftClient *c = b->control->client;
+	gint rod[3];
+	JsonObject *o;
+	guint i;
+
+	if (resting(b, "rod") || craft_control_nearest(b->control, "lightning_rod", 20, FALSE, rod))
+		return FALSE;
+	if (craft_control_count(b->control, "lightning_rod") == 0)
+	{
+		if (craft_control_count(b->control, "copper_ingot") < 3 || !obtain(b, rule, "lightning_rod", 1))
+		{
+			rest(b, "rod", RESTS);
+			return FALSE;
+		}
+		return TRUE;
+	}
+	/* (three blocks from it, on the ground and under the open sky) */
+	for (i = 0; i < 24; i++)
+	{
+		const gdouble a = i * G_PI / 12.0;
+		gint x = at[0] + (gint)floor(4.0 * cos(a) + 0.5);
+		gint z = at[2] + (gint)floor(4.0 * sin(a) + 0.5);
+		gint y;
+		gint up;
+
+		for (y = at[1] + 2; y > at[1] - 3 && !blocked(c, x, y - 1, z); y--)
+			;
+		if (blocked(c, x, y, z) || !blocked(c, x, y - 1, z) || !of_the_land(c, lrg_voxel_world_get_voxel(c->world, x, y - 1, z)))
+			continue;
+		for (up = y + 1; up < y + 24 && lrg_voxel_world_get_voxel(c->world, x, up, z) == LRG_VOXEL_AIR; up++)
+			;
+		if (up < y + 24)
+			continue;
+		o = with_string("with", "lightning_rod");
+		json_object_set_double_member(o, "x", x);
+		json_object_set_double_member(o, "y", y);
+		json_object_set_double_member(o, "z", z);
+		rest(b, "rod", RESTS / 3);
+		act(b, rule, NULL, "place", o);
+		return TRUE;
+	}
+	rest(b, "rod", 5 * RESTS);
+	return FALSE;
+}
+
+/*
+ * rebuilds:
+ *
+ * The refinery is not there any more (0.122: lightning, or a zombie with a
+ * bomb): a new one beside the pump, and a new pump where that is gone too.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+rebuilds(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	gint cell[3];
+
+	if (!b->has_site || resting(b, "rebuild"))
+		return FALSE;
+	if (hypot(b->site[0] - c->pos[0], b->site[1] - c->pos[2]) > 12.0)
+	{
+		if (hypot(b->site[0] - c->pos[0], b->site[1] - c->pos[2]) < OWN_FAR && !resting(b, "to the well") && walks_to(b, rule, b->site[0], b->site[1], 6.0))
+			return TRUE;
+		rest(b, "rebuild", RESTS);
+		return FALSE;
+	}
+	if (craft_control_nearest(b->control, "refinery", 24, FALSE, cell))
+		return FALSE;
+	/* (the pump stood two blocks from it, over the oil: any of the cells there) */
+	if (!craft_control_nearest(b->control, "pumpjack", 24, FALSE, b->well))
+	{
+		guint i;
+
+		if (craft_control_count(b->control, "pumpjack") == 0)
+		{
+			note(b, "its pump is gone: another");
+			if (obtain(b, rule, "pumpjack", 1))
+				return TRUE;
+			rest(b, "rebuild", RESTS);
+			return FALSE;
+		}
+		for (i = 0; i < 4; i++)
+		{
+			gint x = (gint)floor(b->site[0]) + beside[i][0] * 2;
+			gint z = (gint)floor(b->site[1]) + beside[i][1] * 2;
+			const guint16 pipe = lrg_voxel_block_registry_lookup(c->registry, "pipe");
+			gint y = (gint)floor(c->pos[1]) + 12;
+			JsonObject *o;
+
+			/* (where a pipe still leads to, at whatever height that lies) */
+			for (; y > (gint)c->pos[1] - 12 && lrg_voxel_world_get_voxel(c->world, x - beside[i][0], y, z - beside[i][1]) != pipe; y--)
+				;
+			if (y <= (gint)c->pos[1] - 12 || blocked(c, x, y, z) || !blocked(c, x, y - 1, z))
+				continue;
+			if (craft_brain_deep_down(c) || under_ground(c))
+			{
+				climb(b, rule, "surface");
+				return TRUE;
+			}
+			b->well[0] = x;
+			b->well[1] = y;
+			b->well[2] = z;
+			b->has_well = TRUE;
+			o = with_string("with", "pumpjack");
+			json_object_set_double_member(o, "x", x);
+			json_object_set_double_member(o, "y", y);
+			json_object_set_double_member(o, "z", z);
+			act(b, rule, "rebuild", "place", o);
+			return TRUE;
+		}
+		note(b, "no place left for its pump");
+		rest(b, "rebuild", RESTS);
+		return FALSE;
+	}
+	b->has_well = TRUE;
+	return pipe_up(b, rule, "refinery");
+}
+
+/*
  * at_the_refinery:
  *
  * Fuel out of its own refinery (0.113): the canisters for it, the way there,
@@ -2594,6 +2837,8 @@ at_the_refinery(
 		return FALSE;
 	near = craft_control_nearest(b->control, "refinery", 32, TRUE, at);
 	own = !near && own_at(b, "refinery", &x, &z);
+	if (!near && !own && rebuilds(b, rule))
+		return TRUE;
 	if (!near && !own && !knows_well(b))
 		return FALSE;
 	/* (filled ones are gone from the bag: something comes out of it) */
@@ -2629,6 +2874,8 @@ at_the_refinery(
 		rest(b, "refinery", 3 * RESTS);
 		return FALSE;
 	}
+	if (puts_up_rod(b, rule, at))
+		return TRUE;
 	/* (it runs dry when its generator does, and that is seen to by the way) */
 	if (++b->can_goes > 40)
 	{
@@ -3207,6 +3454,26 @@ obtain(
 		if (s->entry->kind == CRAFT_RECIPE_KIND_MACHINE && work(b, rule, s->entry, s->runs, s->name))
 			return TRUE;
 	}
+	/* (0.122: where one lives on what others left, metal lies in boxes.  In a town
+	 * full of garages it felled trees for a pickaxe to mine iron with) */
+	if (c->grid_on && rule == CRAFT_BRAIN_RULE_STEP)
+	{
+		gboolean metal = FALSE;
+		gint box[3];
+
+		for (i = 0; i < plan->raw->len && !metal; i++)
+		{
+			const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+			metal = r->need > r->have && (g_str_has_prefix(r->name, "raw_") || g_str_has_suffix(r->name, "_ore") || g_str_has_suffix(r->name, "_ingot") ||
+			                              g_str_has_suffix(r->name, "_battery") || g_str_has_suffix(r->name, "_wire"));
+		}
+		if (metal && box_near(b, box))
+		{
+			loot(b, rule, box);
+			return TRUE;
+		}
+	}
 	/* (rubber and plastic come out of the plant at its own refinery, whatever the
 	 * plan traces them back to: crude oil lies nowhere to be dug, 0.117) */
 	for (i = 0; i < plan->steps->len; i++)
@@ -3214,6 +3481,23 @@ obtain(
 		const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, i);
 
 		if (s->entry->kind == CRAFT_RECIPE_KIND_CHEMISTRY && (strcmp(s->name, "rubber") == 0 || strcmp(s->name, "plastic") == 0) && cracks_oil(b, rule, s->name))
+			return TRUE;
+	}
+	/* (and so does a canister of lubricant that is only part of it: for an hour
+	 * and a half it went to its refinery and away again, with everything else an
+	 * engine takes in its bag, 0.122) */
+	for (i = 0; i < plan->steps->len && !c->grid_on; i++)
+	{
+		const CraftRecipePlanStep *s = g_ptr_array_index(plan->steps, i);
+
+		if (strcmp(s->name, item) != 0 && g_str_has_suffix(s->name, "_canister") && at_the_refinery(b, rule, s->name))
+			return TRUE;
+	}
+	for (i = 0; i < plan->raw->len && !c->grid_on; i++)
+	{
+		const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+		if (r->need > r->have && strcmp(r->name, item) != 0 && g_str_has_suffix(r->name, "_canister") && at_the_refinery(b, rule, r->name))
 			return TRUE;
 	}
 	/* 2. what is missing for that */
@@ -4060,12 +4344,15 @@ under_roof(
 	return FALSE;
 }
 
-/* the nearest thing it lost in the world it is in; FALSE when there is none */
+/* the nearest thing it lost in the world it is in, where it died last before
+ * all else (0.122: what it had for its hideout lay there, and it went for an
+ * empty body behind a wall, six times); FALSE when there is none */
 static gboolean
 lost_at(
-	CraftClient *c,
-	gdouble      at[3]
+	CraftBrain *b,
+	gdouble     at[3]
 ){
+	CraftClient *c = b->control->client;
 	gdouble best = G_MAXDOUBLE;
 	guint i;
 
@@ -4073,11 +4360,21 @@ lost_at(
 	{
 		const gdouble *p = &g_array_index(c->body_marks, gdouble, i);
 		gdouble d = hypot(p[0] - c->pos[0], p[2] - c->pos[2]);
+		g_autofree gchar *key = g_strdup_printf("mark %.0f %.0f", floor(p[0]), floor(p[2]));
 
-		if (d >= best || craft_dimension_at(p[0], p[2]) != craft_dimension_at(c->pos[0], c->pos[2]))
+		if (d >= 600.0 || craft_dimension_at(p[0], p[2]) != craft_dimension_at(c->pos[0], c->pos[2]) || resting(b, key))
+			continue;
+		if (b->died_at != 0 && hypot(p[0] - b->died[0], p[2] - b->died[1]) < 4.0)
+			d -= 1000.0;
+		if (d >= best)
 			continue;
 		best = d;
 		memcpy(at, p, sizeof(gdouble) * 3);
+	}
+	if (best < 600.0)
+	{
+		b->fetching[0] = at[0];
+		b->fetching[1] = at[2];
 	}
 	return best < 600.0;
 }
@@ -4120,6 +4417,33 @@ piece_near(
 		found = e->id;
 	}
 	return found;
+}
+
+/* its own body, where @lost is marked; 0: none to be seen, or opened just now */
+static guint
+body_near(
+	CraftBrain    *b,
+	const gdouble  lost[3]
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+
+	if (hypot(lost[0] - c->pos[0], lost[2] - c->pos[2]) > 12.0)
+		return 0;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		g_autofree gchar *key = NULL;
+
+		if (g_strcmp0(e->kind, "body") != 0 || hypot(hypot(e->pos[0] - lost[0], e->pos[2] - lost[2]), e->pos[1] - lost[1]) > 2.5)
+			continue;
+		key = g_strdup_printf("body %u", e->id);
+		if (!resting(b, key))
+			return e->id;
+	}
+	return 0;
 }
 
 /* ── research ────────────────────────────────────────────────────────── */
@@ -4529,9 +4853,6 @@ wire_up(
 
 static void roam (CraftBrain *b, CraftBrainRule rule);
 static void climb (CraftBrain *b, CraftBrainRule rule, const gchar *key);
-
-/* the four sides of a machine */
-static const gint beside[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
 
 /* one act towards having all of @parts (name, count, ... NULL) with it: what is
  * built at the well is brought there, not dug for beside it */
@@ -5402,6 +5723,8 @@ cracks_oil(
 	near = craft_control_nearest(b->control, "refinery", 24, TRUE, at);
 	if (!near && !own_at(b, "refinery", &x, &z))
 	{
+		if (rebuilds(b, rule))
+			return TRUE;
 		if (!knows_well(b))
 			return FALSE;
 		x = b->well[0] + 0.5;
@@ -5515,6 +5838,8 @@ cracks_oil(
 	}
 	b->works_trips = 0;
 	b->works_away = 0.0;
+	if (puts_up_rod(b, rule, at))
+		return TRUE;
 	/* 3. piece by piece, each against the one before it */
 	for (k = 0; k < 2 * CRAFT_BRAIN_WORKS; k++)
 	{
@@ -5625,6 +5950,19 @@ cracks_oil(
 		rest(b, "cracks", 10 * RESTS);
 		return FALSE;
 	}
+	/* (0.122: the refinery stands still once one of its tanks is full, and then
+	 * nothing comes to the cracker any more: a few canisters out of that one.
+	 * It waited by the plant for plastic for twenty minutes) */
+	if (b->works_goes % 10u == 9u && craft_control_count(b->control, "canister") > 0 && !resting(b, "drained"))
+	{
+		rest(b, "drained", 2 * 60 * G_USEC_PER_SEC);
+		g_hash_table_remove(b->rests, "tap");
+		g_hash_table_remove(b->rests, "refinery");
+		b->can_goes = 0;
+		b->drain_until = g_get_monotonic_time() + 45 * G_USEC_PER_SEC;
+	}
+	if (g_get_monotonic_time() < b->drain_until && craft_control_count(b->control, "canister") > 0 && at_the_refinery(b, rule, "lubricant_canister"))
+		return TRUE;
 	if (!resting(b, "feeds"))
 	{
 		rest(b, "feeds", 60 * G_USEC_PER_SEC);
@@ -7072,11 +7410,8 @@ nearest_foe(
 		const CraftClientEntity *e = v;
 		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1]));
 		g_autofree gchar *key = NULL;
-		guint i;
 
-		for (i = 0; craft_control_foes[i] != NULL && !g_pattern_match_simple(craft_control_foes[i], e->kind); i++)
-			;
-		if (craft_control_foes[i] == NULL || d >= *away)
+		if (d >= *away || !craft_control_is_foe(e))
 			continue;
 		key = g_strdup_printf("foe %u", e->id);
 		/* (what bites has found a way, 0.98) */
@@ -7086,6 +7421,105 @@ nearest_foe(
 		*away = d;
 	}
 	return best;
+}
+
+/*
+ * nearest_gunman:
+ *
+ * Who of the people that shoot on sight sees it, and it them (0.122): they
+ * do it from thirty blocks, long before anything else is an enemy.
+ *
+ * Returns: their number, 0 for none
+ */
+static guint
+nearest_gunman(
+	CraftBrain *b,
+	gdouble    *away
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+	guint best = 0;
+
+	*away = GUN_SEES;
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), e->pos[1] - c->pos[1]);
+
+		if (d >= *away || !is_gunman(e) || !craft_control_sees(c, e))
+			continue;
+		best = e->id;
+		*away = d;
+	}
+	return best;
+}
+
+/* whether what somebody holds is a gun */
+static gboolean
+has_gun(
+	CraftClient *c,
+	guint        id
+){
+	const CraftClientEntity *e = g_hash_table_lookup(c->entities, GUINT_TO_POINTER(id));
+	guint16 held = 0;
+
+	return e != NULL && e->extra != NULL && c->combat != NULL && g_variant_lookup(e->extra, "held", "q", &held) &&
+	       craft_combat_table_gun(c->combat, held) != NULL;
+}
+
+/* whether somebody is about for whom it breaks off what it does: it has a gun
+ * too, or is being shot at */
+static gboolean
+gunman_matters(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	const CraftItemDef *with;
+	gdouble away;
+	guint who = nearest_gunman(b, &away);
+
+	if (who == 0 || !has_gun(c, who))
+		return FALSE;
+	with = weapon(c);
+	return g_get_monotonic_time() < b->hurt_until || (with != NULL && c->combat != NULL && craft_combat_table_gun(c->combat, with->id) != NULL);
+}
+
+/*
+ * corpse_near:
+ *
+ * Somebody else who lies about and was not searched yet (0.122): whoever shot
+ * at it had a gun and rounds, and it had none left.
+ *
+ * Returns: their number, 0 for none
+ */
+static guint
+corpse_near(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	GHashTableIter iter;
+	gpointer v;
+	gdouble best = 24.0;
+	guint found = 0;
+
+	g_hash_table_iter_init(&iter, c->entities);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		const CraftClientEntity *e = v;
+		gdouble d = hypot(hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]), 2.0 * (e->pos[1] - c->pos[1]));
+		g_autofree gchar *key = NULL;
+
+		if (d >= best || g_strcmp0(e->kind, "body") != 0)
+			continue;
+		key = g_strdup_printf("body %u", e->id);
+		if (resting(b, key))
+			continue;
+		best = d;
+		found = e->id;
+	}
+	return found;
 }
 
 /*
@@ -7146,15 +7580,13 @@ way_out(
 			gdouble ex = e->pos[0] - c->pos[0];
 			gdouble ez = e->pos[2] - c->pos[2];
 			gdouble d = MAX(hypot(ex, ez), 0.1);
-			guint n;
 
-			for (n = 0; d < 14.0 && craft_control_foes[n] != NULL; n++)
-				if (g_pattern_match_simple(craft_control_foes[n], e->kind))
-				{
-					/* (past somebody is worse the nearer they stand) */
-					score -= MAX(0.0, (ex * dx + ez * dz) / d + 0.2) * (28.0 - 2.0 * d);
-					break;
-				}
+			/* (past somebody is worse the nearer they stand) */
+			if (d < 14.0 && craft_control_is_foe(e))
+				score -= MAX(0.0, (ex * dx + ez * dz) / d + 0.2) * (28.0 - 2.0 * d);
+			/* (towards a gun is worse from further off) */
+			else if (d < GUN_SEES && is_gunman(e))
+				score -= MAX(0.0, (ex * dx + ez * dz) / d + 0.2) * 14.0;
 		}
 		if (far >= 6 && score > most)
 		{
@@ -7222,6 +7654,61 @@ nearest_engine(
 	r->away = d;
 	r->train = train;
 	r->car = car;
+}
+
+/*
+ * warms_up:
+ *
+ * Out of the cold and into its train (0.122): the heater is in the car behind
+ * the cab, and the way there leads through the cab.  It stays until it is warm.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+warms_up(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	Ride ride = { c, 0, 250.0, 0 };
+	JsonObject *o;
+
+	if (!c->grid_on || (c->needs_flags & 2u) == 0 || c->body_temp >= (b->warming ? 36.6 : 35.2) || resting(b, "warm"))
+	{
+		b->warming = FALSE;
+		return FALSE;
+	}
+	if (craft_client_rv_indoors(c) && c->train == 0)
+	{
+		/* (colder in there than outside: the heater is off, or out of fuel) */
+		if (!b->warming)
+			b->warm_from = c->body_temp;
+		else if (c->body_temp < b->warm_from - 0.6)
+		{
+			b->warming = FALSE;
+			rest(b, "warm", 3 * 60 * G_USEC_PER_SEC);
+			return FALSE;
+		}
+		b->warming = TRUE;
+		o = json_object_new();
+		json_object_set_double_member(o, "seconds", 4.0);
+		act(b, CRAFT_BRAIN_RULE_HEAL, NULL, "wait", o);
+		return TRUE;
+	}
+	if (c->train != 0)
+	{
+		act(b, CRAFT_BRAIN_RULE_HEAL, "warm", "key", with_string("key", "go_inside"));
+		return TRUE;
+	}
+	craft_client_trains_foreach(c, nearest_engine, &ride);
+	if (ride.train == 0)
+		return FALSE;
+	o = json_object_new();
+	json_object_set_int_member(o, "train", ride.train);
+	json_object_set_int_member(o, "car", ride.car);
+	if (weapon(c) != NULL)
+		json_object_set_string_member(o, "with", weapon(c)->name);
+	act(b, CRAFT_BRAIN_RULE_HEAL, "warm", "use", o);
+	return TRUE;
 }
 
 /* a vehicle of one's own that stands about: the nearest with one of these names */
@@ -7360,6 +7847,369 @@ drives_out(
 		return TRUE;
 	}
 	return obtain(b, rule, "motorcycle", 1);
+}
+
+/* a car without an engine within @within of a place: its train, 0 for none */
+typedef struct
+{
+	gdouble x;
+	gdouble z;
+	gdouble within;
+	guint   train;
+} Loose;
+
+static void
+loose_car(
+	guint                    train,
+	guint                    car,
+	const CraftRollingStock *kind,
+	const gdouble           *pos,
+	gdouble                  yaw,
+	gdouble                  speed,
+	gpointer                 user_data
+){
+	Loose *l = user_data;
+	gdouble d = hypot(pos[0] - l->x, pos[2] - l->z);
+
+	(void)yaw;
+	(void)speed;
+	if (kind == NULL || kind->traction != CRAFT_TRACTION_NONE || car != 0 || d >= l->within)
+		return;
+	l->within = d;
+	l->train = train;
+}
+
+/* whether the last that was said with @with in it came after @without */
+static gboolean
+said_last(
+	CraftBrain  *b,
+	const gchar *with,
+	const gchar *without
+){
+	guint i;
+
+	for (i = b->control->said->len; i > 0; i--)
+	{
+		const gchar *line = g_ptr_array_index(b->control->said, i - 1);
+
+		if (strstr(line, with) != NULL)
+			return TRUE;
+		if (without != NULL && strstr(line, without) != NULL)
+			return FALSE;
+	}
+	return FALSE;
+}
+
+/*
+ * brings_car:
+ *
+ * One act towards the first hidden car (0.122; the `overgrown_siding` of
+ * data/worldgen/mainline.yaml), as the guide has it: the train stops before
+ * the points, what grows on the siding goes, the car is mended with what lies
+ * in the toolbox beside it, the lever is thrown, and the train creeps up.  It
+ * drove past, every time, for 13 000 blocks.
+ *
+ * Returns: whether there was something to do
+ */
+static gboolean
+brings_car(
+	CraftBrain     *b,
+	CraftBrainRule  rule,
+	gdouble         x,
+	gdouble         z
+){
+	CraftClient *c = b->control->client;
+	const guint16 ballast = lrg_voxel_block_registry_lookup(c->registry, "ballast");
+	Loose loose = { x, z, 3.0, 0 };
+	Ride ride = { c, 0, G_MAXDOUBLE, 0 };
+	JsonObject *o;
+	gint mx;
+	gint mz;
+	gint bed;
+	gint i;
+	gint k;
+	gint h;
+
+	if (resting(b, "siding"))
+		return FALSE;
+	/* where it is: the marker leads to the stop, and later to the car itself */
+	craft_client_trains_foreach(c, loose_car, &loose);
+	mx = (gint)floor(x) - (loose.train != 0 ? 70 : 0);
+	mz = (gint)floor(z) - (loose.train != 0 ? 10 : 0);
+	if (!b->at_siding || ABS(mx - b->siding[0]) > 8)
+	{
+		b->at_siding = TRUE;
+		b->siding[0] = mx;
+		b->siding[1] = mz;
+		b->car_mended = loose.train != 0;
+		b->car_points = FALSE;
+		b->car_goes = 0;
+	}
+	mx = b->siding[0];
+	mz = b->siding[1];
+	if (b->car_goes > 12)
+	{
+		note(b, "nothing comes of it at the siding");
+		b->car_goes = 0;
+		rest(b, "siding", 5 * 60 * G_USEC_PER_SEC);
+		return FALSE;
+	}
+
+	/* 1. there by train: to before the points, or up to the car */
+	if (c->train != 0 && c->train_driving)
+	{
+		/* (on the main line past the points, which are set already: back before them
+		 * first.  It drove up and down beside the car) */
+		if (b->car_points && (c->pos[0] < mx - 76.0 || fabs(c->pos[2] - (mz + 10)) < 3.0 || (c->pos[0] < mx - 20.0 && fabs(c->pos[2] - mz) > 1.5)))
+		{
+			const gboolean near = c->pos[0] > mx + 30.0 && fabs(c->pos[2] - (mz + 10)) < 3.0;
+
+			o = json_object_new();
+			b->car_goes++;
+			if (near)
+			{
+				json_object_set_double_member(o, "blocks", 45.0);
+				json_object_set_double_member(o, "seconds", 60.0);
+			}
+			else
+			{
+				json_object_set_double_member(o, "x", mx + 36.0);
+				json_object_set_double_member(o, "z", mz + 10.0);
+			}
+			json_object_set_double_member(o, "speed", near ? 2.0 : 9.0);
+			act(b, rule, NULL, "drive", o);
+			return TRUE;
+		}
+		if (c->pos[0] < mx - 104.0 && c->train_dash[3] > 0.02)
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "x", mx - 82.0);
+			json_object_set_double_member(o, "z", mz);
+			json_object_set_double_member(o, "speed", 16.0);
+			act(b, rule, "step", "drive", o);
+			return TRUE;
+		}
+		/* (it is past the points already: back before them) */
+		if (c->pos[0] > (b->car_mended ? mx - 80.0 : mx + 150.0) && c->pos[0] < mx + 4000.0 && c->train_dash[3] > 0.02)
+		{
+			const gdouble back = c->pos[0] - (mx - 84.0);
+
+			o = json_object_new();
+			json_object_set_double_member(o, "blocks", -back);
+			json_object_set_double_member(o, "speed", (back > 250.0) ? 16.0 : 9.0);
+			json_object_set_double_member(o, "seconds", 60.0 + back / 10.0);
+			b->car_goes++;
+			act(b, rule, NULL, "drive", o);
+			return TRUE;
+		}
+		if (c->pos[0] >= mx - 104.0 && c->pos[0] < mx + 200.0)
+		{
+			act(b, rule, NULL, "key", with_string("key", "sneak"));
+			return TRUE;
+		}
+		return FALSE;
+	}
+	/* (too far to walk: by train) */
+	if (hypot(mx - c->pos[0], mz - c->pos[2]) > 260.0)
+		return FALSE;
+
+	/* 2. the bed of the siding, and what grows on it: from the near end on */
+	bed = G_MININT;
+	for (h = (gint)floor(c->pos[1]) + 8; h > (gint)c->pos[1] - 12 && bed == G_MININT; h--)
+		for (i = 30; i < 42 && bed == G_MININT; i += 4)
+			if (lrg_voxel_world_get_voxel(c->world, mx + i, h, mz + 10) == ballast)
+				bed = h;
+	if (bed == G_MININT)
+	{
+		if (hypot(mx + 30 - c->pos[0], mz + 14 - c->pos[2]) < 8.0)
+		{
+			rest(b, "siding", 5 * 60 * G_USEC_PER_SEC);
+			return FALSE;
+		}
+		o = json_object_new();
+		json_object_set_double_member(o, "x", mx + 30.0);
+		json_object_set_double_member(o, "z", mz + 14.0);
+		json_object_set_double_member(o, "within", 3.0);
+		json_object_set_double_member(o, "seconds", 90.0);
+		b->car_goes++;
+		act(b, rule, NULL, "walk", o);
+		return TRUE;
+	}
+	if (!b->car_mended && !said_last(b, "The siding is clear", NULL))
+	{
+		for (i = -2; i <= 30; i++)
+			for (k = 7; k <= 13; k++)
+				for (h = 1; h <= 6; h++)
+				{
+					guint16 id = lrg_voxel_world_get_voxel(c->world, mx + i, bed + h, mz + k);
+					g_autofree gchar *key = NULL;
+					const CraftItemDef *with;
+
+					if (!lrg_voxel_block_registry_is_collidable(c->registry, id))
+						continue;
+					key = g_strdup_printf("thicket %d %d %d", i, k, h);
+					if (resting(b, key))
+						continue;
+					with = tool_for(c, lrg_voxel_block_registry_get_name(c->registry, id));
+					o = json_object_new();
+					json_object_set_double_member(o, "x", mx + i);
+					json_object_set_double_member(o, "y", bed + h);
+					json_object_set_double_member(o, "z", mz + k);
+					json_object_set_double_member(o, "seconds", 15.0);
+					if (with != NULL)
+						json_object_set_string_member(o, "with", with->name);
+					rest(b, key, 20 * G_USEC_PER_SEC);
+					act(b, rule, NULL, "dig", o);
+					return TRUE;
+				}
+	}
+
+	/* 3. the car: what mends it lies beside it */
+	if (!b->car_mended)
+	{
+		Loose car = { mx + 70.0, mz + 10.0, 12.0, 0 };
+
+		if (said_last(b, "is yours. Drive your train up to it", NULL))
+		{
+			b->car_mended = TRUE;
+			b->car_goes = 0;
+			b->next = g_get_monotonic_time() + G_USEC_PER_SEC / 4;
+			return TRUE;
+		}
+		/* (the wrench, and what the car said it takes) */
+		if (craft_control_count(b->control, "wrench") == 0 || (said_last(b, "a wrench and carry", "mended") && !b->car_boxed))
+		{
+			if (resting(b, "toolbox"))
+			{
+				waits(b, rule);
+				return TRUE;
+			}
+			/* (room for it: whatever it can do without) */
+			rest(b, "toolbox", 20 * G_USEC_PER_SEC);
+			o = json_object_new();
+			json_object_set_double_member(o, "x", mx + 66.0);
+			json_object_set_double_member(o, "y", bed + 1.0);
+			json_object_set_double_member(o, "z", mz + 14.0);
+			b->looting = TRUE;
+			b->car_boxed = TRUE;
+			b->car_goes++;
+			act(b, rule, NULL, "use", o);
+			return TRUE;
+		}
+		craft_client_trains_foreach(c, loose_car, &car);
+		if (car.train == 0)
+		{
+			b->car_goes += 4;
+			rest(b, "siding", 20 * G_USEC_PER_SEC);
+			return FALSE;
+		}
+		o = json_object_new();
+		json_object_set_int_member(o, "train", car.train);
+		json_object_set_int_member(o, "car", 0);
+		json_object_set_string_member(o, "with", "wrench");
+		b->car_boxed = FALSE;
+		b->car_goes++;
+		act(b, rule, NULL, "use", o);
+		return TRUE;
+	}
+
+	/* 4. the train is to be before the points for them to be thrown */
+	craft_client_trains_foreach(c, nearest_engine, &ride);
+	if (!b->car_points)
+	{
+		if (said_last(b, "Points set for the track that turns off", "Points set straight on"))
+		{
+			b->car_points = TRUE;
+			b->car_goes = 0;
+		}
+		else
+		{
+			o = json_object_new();
+			json_object_set_double_member(o, "x", mx - 60.0);
+			json_object_set_double_member(o, "y", bed + 1.0);
+			json_object_set_double_member(o, "z", mz - 4.0);
+			b->car_goes++;
+			act(b, rule, NULL, "use", o);
+			return TRUE;
+		}
+	}
+	if (ride.train == 0)
+		return FALSE;
+	/* 5. aboard */
+	o = json_object_new();
+	json_object_set_int_member(o, "train", ride.train);
+	json_object_set_int_member(o, "car", ride.car);
+	if (weapon(c) != NULL)
+		json_object_set_string_member(o, "with", weapon(c)->name);
+	b->car_goes++;
+	act(b, rule, NULL, "use", o);
+	return TRUE;
+}
+
+/*
+ * leaves_siding:
+ *
+ * Back out of the siding with the new car, and the points straight on again
+ * (0.122): its track ends a hundred blocks further on, and the next train
+ * east would turn into it once more.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+leaves_siding(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	const gint mx = b->siding[0];
+	const gint mz = b->siding[1];
+	JsonObject *o;
+	gint lever[3];
+
+	if (!b->at_siding || !b->car_points || b->car_goes > 12 || hypot(mx - c->pos[0], mz - c->pos[2]) > 260.0)
+		return FALSE;
+	if (c->train != 0 && c->train_driving)
+	{
+		/* (all of the train: the cab is in its middle now) */
+		if (c->pos[0] > mx - 104.0)
+		{
+			if (c->train_dash[3] <= 0.02)
+				return FALSE;
+			b->car_goes++;
+			o = json_object_new();
+			json_object_set_double_member(o, "blocks", -(c->pos[0] - (mx - 112.0)));
+			json_object_set_double_member(o, "speed", 9.0);
+			act(b, rule, NULL, "drive", o);
+			return TRUE;
+		}
+		act(b, rule, NULL, "key", with_string("key", "sneak"));
+		return TRUE;
+	}
+	/* (on foot while the train is still in there: into it first) */
+	{
+		Loose loose = { mx + 70.0, mz + 10.0, 50.0, 0 };
+		Ride ride = { c, 0, G_MAXDOUBLE, 0 };
+
+		craft_client_trains_foreach(c, nearest_engine, &ride);
+		craft_client_trains_foreach(c, loose_car, &loose);
+		if (ride.train == 0 || loose.train == ride.train)
+			return FALSE;
+	}
+	if (!craft_control_nearest(b->control, "points_lever", 64, FALSE, lever))
+		return FALSE;
+	if (said_last(b, "Points set straight on", "Points set for the track that turns off"))
+	{
+		b->car_points = FALSE;
+		b->car_goes = 0;
+		return FALSE;
+	}
+	b->car_goes++;
+	o = json_object_new();
+	json_object_set_double_member(o, "x", lever[0]);
+	json_object_set_double_member(o, "y", lever[1]);
+	json_object_set_double_member(o, "z", lever[2]);
+	act(b, rule, NULL, "use", o);
+	return TRUE;
 }
 
 /* the creature of @kinds that is nearest to a place */
@@ -7981,6 +8831,9 @@ follow(
 
 	if (dress(b, rule) || digs_there(b, rule))
 		return;
+	/* (0.122) the first car along the line */
+	if (there && b->read != NULL && strstr(b->read, "siding leaves the line") != NULL && brings_car(b, rule, x, z))
+		return;
 	/* (its bed goes with it in the morning) */
 	if (fetches_bed(b, rule))
 		return;
@@ -8164,7 +9017,9 @@ follow(
 	/* (a step that speaks of pumps wants what is in them) */
 	if (b->read != NULL && strstr(b->read, "pump") != NULL && strstr(b->read, "canister") != NULL && at_the_pump(b, rule))
 		return;
-	switch ((there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0) ? CRAFT_BRAIN_STEP_GO : b->step)
+	/* (to the siding by train, not on foot) */
+	switch ((there && hypot(x - c->pos[0], z - c->pos[2]) > 6.0 && !(b->step == CRAFT_BRAIN_STEP_DRIVE && b->read != NULL && strstr(b->read, "siding leaves the line") != NULL))
+	        ? CRAFT_BRAIN_STEP_GO : b->step)
 	{
 	case CRAFT_BRAIN_STEP_GATHER:
 	case CRAFT_BRAIN_STEP_CRAFT:
@@ -8397,6 +9252,8 @@ follow(
 		const CraftItemDef *fuel = carried_one(c, is_fuel);
 		JsonObject *o;
 
+		if (leaves_siding(b, rule))
+			return;
 		/* at the controls: on, a good way */
 		if ((c->train != 0 && c->train_driving && c->train_dash[3] > 0.02) || (c->vehicle != 0 && c->driving && c->vfuel > 0.0))
 		{
@@ -8532,14 +9389,9 @@ walks_past(
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
 		const CraftClientEntity *e = v;
-		guint i;
 
-		for (i = 0; craft_control_foes[i] != NULL; i++)
-			if (g_pattern_match_simple(craft_control_foes[i], e->kind) && hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]) < 7.0)
-			{
-				near++;
-				break;
-			}
+		if (hypot(e->pos[0] - c->pos[0], e->pos[2] - c->pos[2]) < 7.0 && craft_control_is_foe(e))
+			near++;
 	}
 	return near < 2;
 }
@@ -8594,6 +9446,7 @@ craft_brain_frame(
 			gint64 had = b->bitten;
 			gdouble away;
 
+			b->hurt_until = g_get_monotonic_time() + 8 * G_USEC_PER_SEC;
 			/* (looked for among those it lets be as well) */
 			b->bitten = g_get_monotonic_time() + 5 * G_USEC_PER_SEC;
 			if (nearest_foe(b, 4.0, &away) == 0)
@@ -8608,7 +9461,14 @@ craft_brain_frame(
 
 		/* (nearly dead with no way to flee, what is not at its throat must not
 		 * stop it digging out: it sat in a pit for a day, 0.97) */
-		if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= craft_brain_flees_at(foes_close(c)) && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		/* (whoever stands beside the track is no reason to stop a train for) */
+		if (c->train != 0 && c->train_driving && fabs(c->train_dash[0]) > 1.0)
+			return;
+		if (!resting(b, "fight") && !resting(b, "flee") && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
+		    !g_str_has_prefix(b->doing, "respawn") && !g_str_has_prefix(b->doing, "heal") && c->mode == CRAFT_GAME_MODE_SURVIVAL && !c->dead &&
+		    g_get_monotonic_time() - b->began > G_USEC_PER_SEC && !resting(b, "gunman") && gunman_matters(b))
+			craft_control_drop(b->control, "an enemy is near");
+		else if (!resting(b, "fight") && nearest_foe(b, 6.0, &away) != 0 && !(c->health <= craft_brain_flees_at(foes_close(c)) && away >= 3.0 && resting(b, "flee")) && b->doing != NULL && !g_str_has_prefix(b->doing, "fight") && !g_str_has_prefix(b->doing, "flee") &&
 		    !g_str_has_prefix(b->doing, "respawn") && strstr(b->doing, ": fight ") == NULL &&
 		    !(b->hid && away >= 1.8 && craft_brain_shut_in(c)) && !(away >= 3.5 && walks_past(b)) && g_get_monotonic_time() - b->began > G_USEC_PER_SEC)
 			craft_control_drop(b->control, "an enemy is near");
@@ -8631,9 +9491,48 @@ craft_brain_frame(
 	foe = nearest_foe(b, 14.0, &s.foe);
 	s.foes = foes_close(c);
 	s.foe = (foe != 0 && (!resting(b, "fight") || g_get_monotonic_time() < b->bitten)) ? s.foe : -1.0;
+	/* somebody who shoots: with a gun of its own it shoots back from where it is,
+	 * without one it gets away from them */
+	{
+		gdouble far_;
+		guint who = (c->mode == CRAFT_GAME_MODE_SURVIVAL && !s.dead && (s.foe < 0.0 || s.foe >= 3.0)) ? nearest_gunman(b, &far_) : 0;
+
+		b->shot_at = who != 0;
+		if (who != 0)
+		{
+			const CraftItemDef *with = weapon(c);
+			const gboolean armed = with != NULL && c->combat != NULL && craft_combat_table_gun(c->combat, with->id) != NULL;
+			const gboolean shoots = has_gun(c, who);
+
+			/* (without one it runs while it is shot at, and goes its way otherwise:
+			 * it ran to and fro before somebody who had not seen it, for ten
+			 * minutes.  Who has only a knife is an enemy like any other) */
+			if (shoots && (armed || g_get_monotonic_time() < b->hurt_until) && !resting(b, "gunman"))
+			{
+				foe = who;
+				s.foe = MIN(far_, 8.0);
+				s.unarmed = !armed && far_ >= 4.0;
+				/* (and not back into the same street five times) */
+				if (s.unarmed && ++b->ran > 5)
+				{
+					b->ran = 0;
+					rest(b, "gunman", 20 * G_USEC_PER_SEC);
+					rest(b, "step", 40 * G_USEC_PER_SEC);
+				}
+			}
+			b->shot_at = shoots;
+		}
+		/* (nor at somebody with a gun with a crowbar, from across the room) */
+		if (foe != 0 && s.foe >= 5.0 && !s.unarmed && !resting(b, "gunman") && has_gun(c, foe))
+		{
+			const CraftItemDef *with = weapon(c);
+
+			s.unarmed = with == NULL || c->combat == NULL || craft_combat_table_gun(c->combat, with->id) == NULL;
+		}
+	}
 	/* on a long way, what is not at its heels is walked past: it fought every
 	 * zombie between it and the village, and died of the tenth (0.97) */
-	if (s.foe >= 3.5 && walks_past(b))
+	if (s.foe >= 3.5 && !b->shot_at && walks_past(b))
 		s.foe = -1.0;
 	/* walled in, what walks about overhead is none of its business */
 	if (s.foe >= 1.8 && b->hid && craft_brain_shut_in(c))
@@ -8719,7 +9618,9 @@ craft_brain_frame(
 		if (!s.dead && b->deaths > 0 && (c->body_marks == NULL || c->body_marks->len == 0) && g_get_monotonic_time() - b->died_at > 30 * G_USEC_PER_SEC)
 			b->deaths = 0;
 		/* (twice dead in the same place: what lies there may lie) */
-		s.lost = afoot && b->deaths < 2 && b->fetches < FETCH_LEGS && !resting(b, "fetch") && lost_at(c, lost);
+		/* (0.122: with the grid as well, where all of it lies on a body: what it had
+		 * for its hideout stayed in the street, and it began anew twelve times) */
+		s.lost = c->mode == CRAFT_GAME_MODE_SURVIVAL && c->vehicle == 0 && c->train == 0 && !c->flying && b->deaths < 2 && b->fetches < FETCH_LEGS && !resting(b, "fetch") && lost_at(b, lost);
 	}
 	if (c->guide != NULL)
 		g_variant_get(c->guide, "(&s&s&s&suuubddb&s)", &chapter, &title, &text, &progress, &number, &of, &state, &cheer, &x, &z, &there, NULL);
@@ -8751,6 +9652,9 @@ craft_brain_frame(
 			b->step = r->step;
 			g_free(b->target);
 			b->target = g_strdup(r->target);
+			/* (and whatever the siding is read as, it is fetched by train) */
+			if (strstr(b->read, "siding leaves the line") != NULL)
+				b->step = CRAFT_BRAIN_STEP_DRIVE;
 			/* ("place a chest and keep in it": that is not the secure container) */
 			if (b->step == CRAFT_BRAIN_STEP_STOW && b->target != NULL && strstr(b->read, "ecure") == NULL &&
 			    lrg_voxel_block_registry_lookup(c->registry, b->target) != LRG_VOXEL_AIR)
@@ -8758,6 +9662,16 @@ craft_brain_frame(
 			/* (to use what has no name is to look what there is) */
 			if (b->step == CRAFT_BRAIN_STEP_USE && b->target == NULL)
 				b->step = CRAFT_BRAIN_STEP_SEARCH;
+		}
+	}
+	/* (where its refinery stands, for when it does not any more) */
+	{
+		gdouble site[2];
+
+		if (own_at(b, "refinery", &site[0], &site[1]))
+		{
+			memcpy(b->site, site, sizeof(b->site));
+			b->has_site = TRUE;
 		}
 	}
 	b->led = there;
@@ -8926,6 +9840,10 @@ craft_brain_frame(
 
 		for (i = said->len; i > 0 && b->control->said_n - (said->len - i) > b->heard; i--)
 			full |= g_str_has_prefix(g_ptr_array_index(said, i - 1), "No room");
+		/* (what a box still holds is worth more than what fills the pockets: the
+		 * wrench stayed in it for a dozen saplings, 0.122) */
+		if (full && c->grid_on && b->no_room == 0 && !s.window && !s.dead)
+			b->no_room = 3;
 		full |= b->no_room > 0;
 		if (!s.window && !s.dead)
 			b->heard = b->control->said_n;
@@ -9063,6 +9981,25 @@ craft_brain_frame(
 		act(b, CRAFT_BRAIN_RULE_HEAL, "bad air", "surface", NULL);
 		return;
 	}
+	/* whoever lies about has things on them, guns and rounds before all */
+	if (!s.dead && !s.window && s.foe < 0.0 && c->grid_on && c->vehicle == 0 && c->train == 0 && s.health > 8.0)
+	{
+		guint corpse = corpse_near(b);
+
+		if (corpse != 0)
+		{
+			g_autofree gchar *id = g_strdup_printf("%u", corpse);
+			g_autofree gchar *key = g_strdup_printf("body %u", corpse);
+
+			rest(b, key, 10 * 60 * G_USEC_PER_SEC);
+			b->looting = TRUE;
+			act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "use", with_string("entity", id));
+			return;
+		}
+	}
+	/* (frozen four times within sight of its heated car, 0.122) */
+	if (!s.dead && !s.window && s.foe < 0.0 && warms_up(b))
+		return;
 	switch (craft_brain_decide(&s))
 	{
 	case CRAFT_BRAIN_RULE_RESPAWN:
@@ -9143,6 +10080,20 @@ craft_brain_frame(
 		JsonObject *o;
 		gdouble d = hypot(lost[0] - c->pos[0], lost[2] - c->pos[2]);
 		guint piece = piece_near(b, lost);
+		guint body = c->grid_on ? body_near(b, lost) : 0;
+
+		/* the body itself: opened, and all taken out of it */
+		if (body != 0)
+		{
+			g_autofree gchar *id = g_strdup_printf("%u", body);
+			g_autofree gchar *key = g_strdup_printf("body %u", body);
+
+			rest(b, key, 30 * G_USEC_PER_SEC);
+			b->fetches++;
+			b->looting = TRUE;
+			act(b, CRAFT_BRAIN_RULE_FETCH, NULL, "use", with_string("entity", id));
+			break;
+		}
 
 		/* there: from one piece to the next */
 		if (piece != 0)

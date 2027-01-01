@@ -45,6 +45,7 @@ typedef struct _CraftGlobalNet CraftGlobalNet;
 /* the grid inventory (0.55, craft-grid-inv.c) */
 #define CRAFT_GRID_PLAYER_SLOTS  (96)    /* a grid player's slot inventory */
 #define CRAFT_GRID_WEAPON_SLOTS  (4)     /* 0 primary, 1 secondary, 2 holster, 3 melee */
+#define CRAFT_GRID_WEAPON_BACK   (1)   /* the second long gun, or a tool (0.122) */
 #define CRAFT_GRID_WEAPON_MELEE  (3)
 #define CRAFT_GRID_FIRST_LOOSE   (9)     /* 4-8 quick slots, 9- the rest */
 #define CRAFT_GRID_GEAR_SLOTS    (3)
@@ -662,6 +663,9 @@ void         craft_train_leads_ask        (CraftServer     *self,
                                            const gchar     *name,
                                            gint             x,
                                            gint             z);
+gboolean     craft_train_leads_place      (CraftServer     *self,
+                                           CraftSession    *s,
+                                           gdouble         *at);
 void         craft_train_leads_append     (CraftServer     *self,
                                            CraftSession    *s,
                                            GVariantBuilder *b);
@@ -1889,6 +1893,9 @@ gboolean     craft_grid_inv_swap_melee       (CraftServer       *self,
 gboolean     craft_grid_inv_lay_out          (CraftServer       *self,
                                               CraftSession      *s,
                                               CraftInventory    *inv);
+gboolean     craft_grid_inv_spare_rig        (CraftServer       *self,
+                                              CraftSession      *s,
+                                              CraftInventory    *inv);
 void         craft_grid_inv_die              (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s,
@@ -2948,6 +2955,13 @@ guint        craft_power_surge               (CraftServer       *self,
                                               gint               y,
                                               gint               z,
                                               gint               radius);
+gboolean     craft_power_unguarded           (CraftServer       *self,
+                                              CraftTickRegion   *region,
+                                              gint               x,
+                                              gint               y,
+                                              gint               z,
+                                              gint               radius,
+                                              gint              *at);
 
 /* fluids (craft-fluids.c) */
 void         craft_fluids_init               (CraftServer       *self);

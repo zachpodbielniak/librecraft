@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay trains industry
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T14:30:00-0500
-#+updated: 2027-01-01T03:00:00-0500
-#+version: 0.121.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Trains
 
@@ -138,6 +138,8 @@ The keys are =client.controls.keys.train_reverse=, =horn=, =drive_view= and =go_
 :CUSTOM_ID: outside
 :END:
 One sees the train one drives from behind and above (0.121): all of it when it is not longer than three cars.  The mouse or the right stick turns the view, and it turns with the train in bends.  In a tunnel the camera comes nearer; it never looks into a car.  Nothing is aimed at from out there.  F5 goes into the seat, and the game remembers it (=client.controls.train_view=).  Cars, trucks, boats and aircraft have the same key and begin in the seat (=client.controls.vehicle_view=).
+
+Food, drink and medicine in your hand are taken with the use key in the seat as well (0.122), in every vehicle.
 
 ** Through the train
 :PROPERTIES:

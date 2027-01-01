@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay trains
 #+authors: Zach Podbielniak
 #+created: 2026-12-23T19:30:00-0500
-#+updated: 2026-12-23T19:30:00-0500
-#+version: 0.76.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Hidden cars and engines
 
@@ -19,7 +19,11 @@ In a [[file:zombie-train.org][zombie train]] world engines and cars are not buil
 - Use a *station's board*: a clerk's note names the next hidden car east along the line, how far it is and what keeps it in.
 - Use a *radio* at a radio mast: it knows the next two.
 
-What your party has heard of is in its list of jobs, with its place on the map, until the car is out (at most eight at a time).  The first stop east of the start always has an easy one.
+What your party has heard of is in its list of jobs, with its place on the map, until the car is out (at most eight at a time).  The first stop east of the start always has an easy one, and the guide's marker leads there (0.122); after that it leads to the nearest place your party has heard of. A car that is mended but not coupled yet keeps the marker.
+
+[[file:../images/m115-siding.png]]
+
+The old siding from the cab: it turns off to the right, behind the thicket.
 
 * Getting it home
 :PROPERTIES:
@@ -35,7 +39,7 @@ What your party has heard of is in its list of jobs, with its place on the map, 
    | coupling | 2 iron ingots |
    | motor (engines) | 2 spark plugs and a car battery |
 
-3. Throw the points with the lever that stands beside them (use it), drive in slowly (under 3 blocks a second at the end), and it [[file:trains.org][couples]] to whichever end of your train meets it.  It is yours from then on.
+3. Throw the points with the lever that stands beside them (use it; the chat says /straight on/ or /the track that turns off/, 0.122), drive in slowly (under 3 blocks a second at the end), and it [[file:trains.org][couples]] to whichever end of your train meets it.  It is yours from then on.
 
 * Every kind (spoilers)
 :PROPERTIES:

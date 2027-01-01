@@ -3,8 +3,8 @@
 #+categories: librecraft docs gameplay inventory
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T19:00:00-0500
-#+updated: 2026-12-22T19:00:00-0500
-#+version: 0.55.0
+#+updated: 2027-01-01T07:24:14-05:00
+#+version: 0.122.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > The grid inventory
 
@@ -21,7 +21,7 @@ In world modes with =inventory: { system: grid }= (=scavenger=, and later zombie
 :END:
 | Part | Holds | Notes |
 |------+-------+-------|
-| weapon slots | primary, secondary, holster (guns and bows), melee (melee weapons) | hotbar keys 1-4 |
+| weapon slots | primary, secondary, holster (guns and bows), melee (melee weapons); the secondary slot takes a pickaxe, an axe, a shovel or a hoe as well (0.122) | hotbar keys 1-4 |
 | pockets | four 1×1 grids | everyone has them |
 | rig (worn) | its grids: a chest rig four 1×2, a tactical vest 2×2, 2×2, 1×2, 1×2, 1×1, 1×1, an armored rig four 1×2 and a 2×2 | |
 | backpack (worn) | one grid: daypack 4×4, tactical 5×5, hiking 5×7, raid 6×8 | |
@@ -89,6 +89,8 @@ When anything puts something into your inventory (picking up, a trade, a machine
 
 *Looting* (0.97). A container's window has a *Take all* button (G; on a controller the left stick, pressed in, 0.119), and is called what it is: a locker, a fridge, a gun rack. Toolboxes, barrels and pallets are containers too (0.97): what the world had put in them could not be reached before. A shift click or /Take all/ takes what there is room for; armour and clothes go on when nothing is worn there; the rest stays where it is ("No room for the rest") and no longer falls at your feet.
 
+*A tool over the back* (0.122). A pickaxe is two by three cells and fits no rig. It used to go into the melee slot if only a knife was there, and with a bat or a crowbar in it you could not carry one at all without a backpack. Now what has no room is slung over the back, into the secondary slot, when that is empty: key 2 takes it into your hand.
+
 The panel, its cells and the window beside it are as large as the screen allows for what you wear.
 
 * Death and bodies
@@ -102,6 +104,7 @@ In a mode with =death: { rule: body }=:
 - *You keep* only the secure container and what is in it, and your melee weapon. You get the mode's respawn kit too (scavenger's: a chest rig, a pocket knife, two empty bottles and bread).
 - *The HUD* tells you where your nearest body is ("What you lost: 52 m ahead") until it is gone.
 - *Anyone* may open a body (look at it and press use) and take from it; see [[file:dying.org][dying and coming back]]. Shift-click its stacks back into your grids, or take your backpack and wear it again. When you already wear a rig or backpack (the respawn kit's), what was in the one on the body is laid out beside it (0.97): take it from there.
+- *A rig just like the one you wear*, with nothing in it, is dropped from your own body when you open it (0.122). You had no room for it, and the body stayed for days with only that on it, in front of whatever it lay on.
 - *A body goes* when it is empty, or after the mode's =body_days= game days with whatever is left.
 - *Bodies survive* their area unloading and the server restarting (=bodies.yaml=).
 - Scavengers and other people will loot bodies they find, a little at a time (0.57): nothing for the first two minutes, then a stack every twenty seconds (0.97).

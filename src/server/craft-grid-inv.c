@@ -217,7 +217,8 @@ placed_in(
 	return n;
 }
 
-/* whether @item may sit in weapon slot @k: guns and bows in 0-2, melee weapons in 3 */
+/* whether @item may sit in weapon slot @k: guns and bows in 0-2, tools in 1 as
+ * well, melee weapons in 3 */
 static gboolean
 suits_weapon_slot(
 	CraftServer *self,
@@ -226,7 +227,16 @@ suits_weapon_slot(
 ){
 	if (self->combat == NULL)
 		return FALSE;
-	if (k < 3)
+	/* (0.122: a pickaxe, an axe, a shovel or a hoe is slung over the back where
+	 * the second long gun goes.  It fits no rig, and whoever had a bat or a
+	 * crowbar for the zombies could not carry one at all without a backpack) */
+	if (k == CRAFT_GRID_WEAPON_BACK && craft_combat_table_gun(self->combat, item) == NULL)
+	{
+		const CraftItemDef *def = craft_item_registry_get(self->items, item);
+
+		return def != NULL && def->kind == CRAFT_ITEM_KIND_TOOL && def->tool != CRAFT_TOOL_NONE && def->tool != CRAFT_TOOL_SWORD;
+	}
+	if (k < CRAFT_GRID_WEAPON_MELEE)
 		return craft_combat_table_gun(self->combat, item) != NULL;
 	return craft_combat_table_weapon(self->combat, item) != NULL;
 }
@@ -692,6 +702,30 @@ into_the_hand(
 	return TRUE;
 }
 
+/*
+ * over_the_back:
+ *
+ * A tool that has no room in the grids is slung over the back, when nothing
+ * is there (0.122).
+ *
+ * Returns: whether it was
+ */
+static gboolean
+over_the_back(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         i
+){
+	const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+	if (st->count != 1 || suits_weapon_slot(self, st->item, 0) || !suits_weapon_slot(self, st->item, CRAFT_GRID_WEAPON_BACK) ||
+	    !craft_item_stack_is_empty(craft_inventory_get(s->inventory, CRAFT_GRID_WEAPON_BACK)))
+		return FALSE;
+	move_slot(s, i, CRAFT_GRID_WEAPON_BACK);
+	s->place[CRAFT_GRID_WEAPON_BACK].where = CRAFT_GRID_AT_WEAPON;
+	return TRUE;
+}
+
 /* whether @item is of use in the hand: food, drink, medicine, a tool, a
  * light, a bed.  Weapons have slots of their own */
 static gboolean
@@ -864,7 +898,9 @@ craft_grid_inv_reconcile(
 		if (craft_item_stack_is_empty(st) || s->place[i].where != CRAFT_GRID_AT_NONE)
 			continue;
 		moved = TRUE;
-		if (find_room(self, s, i) || repack(self, s, (gint)i, NULL) || into_the_hand(self, s, i))
+		if (!find_room(self, s, i) && !repack(self, s, (gint)i, NULL) && over_the_back(self, s, i))
+			continue;
+		if (s->place[i].where != CRAFT_GRID_AT_NONE || into_the_hand(self, s, i))
 		{
 			to_the_toolbar(self, s, i);
 			continue;
@@ -1653,6 +1689,43 @@ craft_grid_inv_lay_out(
 		}
 		/* (an empty list leaves no entry behind) */
 		store_put(self, st.data, items);
+	}
+	return any;
+}
+
+/**
+ * craft_grid_inv_spare_rig: (skip)
+ * @self: the server
+ * @s: who opened their own body
+ * @inv: what is on it
+ *
+ * An empty rig just like the one they wear is no use to them, and has no
+ * room anywhere (0.122).  It goes: with nothing but that left the body lay
+ * where it was for days, over the toolbox its owner had died at, and every
+ * use opened the body instead.
+ *
+ * Returns: whether one went
+ */
+gboolean
+craft_grid_inv_spare_rig(
+	CraftServer    *self,
+	CraftSession   *s,
+	CraftInventory *inv
+){
+	const CraftItemStack *worn = grid_on(s) ? craft_inventory_get(s->gear, CRAFT_GRID_GEAR_RIG) : NULL;
+	gboolean any = FALSE;
+	guint i;
+
+	if (self->gear == NULL || worn == NULL || craft_item_stack_is_empty(worn))
+		return FALSE;
+	for (i = 0; i < craft_inventory_get_size(inv); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(inv, i);
+
+		if (craft_item_stack_is_empty(st) || st->item != worn->item || store_has(self, st->data))
+			continue;
+		craft_inventory_set(inv, i, NULL);
+		any = TRUE;
 	}
 	return any;
 }

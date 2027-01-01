@@ -2105,6 +2105,36 @@ test_weather(
 		g_assert_cmpint(bot_block(b, x + 4, 65, cz), ==, (gint)ITEM("breaker"));
 	}
 
+	/* 4b. machines on wires of their own: one bolt burns out one of them, and a
+	 * storm said so beforehand (0.122; they were all gone at once) */
+	{
+		gint cz = z + 9;
+		g_autofree gchar *one = g_strdup_printf("/fill %d 65 %d %d 65 %d combustion_generator", x, cz, x, cz);
+		g_autofree gchar *two = g_strdup_printf("/fill %d 65 %d %d 65 %d combustion_generator", x + 2, cz, x + 2, cz);
+		g_autofree gchar *wire_one = g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x, cz + 1, x, cz + 1);
+		g_autofree gchar *wire_two = g_strdup_printf("/fill %d 65 %d %d 65 %d cable", x + 2, cz + 1, x + 2, cz + 1);
+		g_autofree gchar *solar = g_strdup_printf("/fill %d 65 %d %d 65 %d air", x, z + 4, x + 6, z + 4);
+		g_autofree gchar *strike = g_strdup_printf("/lightning %d %d", x + 1, cz);
+		gint id = (gint)ITEM("combustion_generator");
+
+		command(w, "/gamemode survival");
+		command(w, solar);
+		command(w, one);
+		command(w, two);
+		command(w, wire_one);
+		command(w, wire_two);
+		BOT_WAIT(b, bot_block(b, x, 65, cz) == id && bot_block(b, x + 2, 65, cz) == id);
+		bot_pump(b, 500);
+		command(w, "/weather storm 600");
+		BOT_WAIT(b, bot_chat_contains(b, "A thunderstorm: a bolt would burn out the"));
+		command(w, "/weather clear 600");
+		if (bot_block(b, x, 65, cz) == id && bot_block(b, x + 2, 65, cz) == id)
+			command(w, strike);
+		BOT_WAIT(b, bot_chat_contains(b, "Lightning burnt out the Combustion"));
+		bot_pump(b, 500);
+		g_assert_cmpint((bot_block(b, x, 65, cz) == id) + (bot_block(b, x + 2, 65, cz) == id), ==, 1);
+	}
+
 	/* 5. a lightning rod on a post takes a strike aimed eight blocks off */
 	{
 		g_autofree gchar *post = g_strdup_printf("/fill %d 65 %d %d 66 %d cobblestone", x + 12, z, x + 12, z);

@@ -1432,6 +1432,14 @@ interact(
 		}
 	}
 
+	/* (0.122) at the wheel or in the cab: what one eats and drinks is for the
+	 * driver too.  The key did nothing there */
+	if ((self->vehicle != 0 || self->train != 0) && craft_client_key_pressed(self, CRAFT_KEY_USE) && taken_in(self, held))
+	{
+		craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		return;
+	}
+
 	/* (0.97) inside a car or a camper every wall is within reach, and took the
 	 * keys from whatever one was really doing: a creature before it is hit, a
 	 * gun is fired, and what is eaten or drunk is eaten and drunk */

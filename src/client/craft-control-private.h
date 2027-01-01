@@ -137,6 +137,10 @@ struct _CraftControl
 /* the kinds of creatures that attack, as patterns; %NULL ends it (craft-brain.c) */
 extern const gchar *const craft_control_foes[];
 
+gboolean    craft_control_is_foe       (const CraftClientEntity *e);
+gboolean    craft_control_sees         (CraftClient             *c,
+                                        const CraftClientEntity *e);
+
 /* craft-control-sense.c */
 JsonObject *craft_control_state        (CraftControl  *self,
                                         gdouble        radius);

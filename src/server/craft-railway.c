@@ -1428,7 +1428,17 @@ craft_railway_throw_points(
 		set = n->points[side];
 		rail->signals_dirty = TRUE;
 		if (why != NULL)
-			*why = g_strdup_printf("Points set for the %s track.", (set == 0) ? "first" : "second");
+		{
+			RailSegment *on = craft_rail_segment(rail, n->ends[side][set].seg);
+			RailSegment *off = craft_rail_segment(rail, n->ends[side][1 - set].seg);
+
+			/* (0.122: "the first track" told nobody which.  One of them goes on
+			 * straight, the other turns off it) */
+			if (on != NULL && off != NULL && on->geom.arc != off->geom.arc)
+				*why = g_strdup(on->geom.arc ? "Points set for the track that turns off." : "Points set straight on.");
+			else
+				*why = g_strdup_printf("Points set for the %s track.", (set == 0) ? "first" : "second");
+		}
 	}
 	g_rec_mutex_unlock(&rail->lock);
 	return set;

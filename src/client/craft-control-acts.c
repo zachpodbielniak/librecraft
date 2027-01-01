@@ -2629,6 +2629,23 @@ shows(
 	return FALSE;
 }
 
+/**
+ * craft_control_sees: (skip)
+ * @c: a client in a world
+ * @e: somebody
+ *
+ * Returns: whether any part of them shows from where the player stands
+ */
+gboolean
+craft_control_sees(
+	CraftClient             *c,
+	const CraftClientEntity *e
+){
+	gdouble at[3];
+
+	return shows(c, e, at);
+}
+
 /* whether a block can go into a cell: air, or grass and ferns, which make way
  * (0.98: in a meadow or a jungle there was "no free ground" anywhere).  Water
  * makes way as well, but nobody wants their furnace in the lake */
@@ -3252,15 +3269,12 @@ at_ones_throat(
 		const CraftClientEntity *e = v;
 		gdouble d = away(e->pos, c->pos) - ((e->id == job->train) ? 2.0 : 0.0);
 		gdouble at[3];
-		guint i;
 
 		/* (`car` is one no way led to, `stepping` how long it is let be) */
 		if (e->id == job->entity || d >= near || (e->id == job->car && job->stepping > 0.0))
 			continue;
-		for (i = 0; craft_control_foes[i] != NULL && !g_pattern_match_simple(craft_control_foes[i], e->kind); i++)
-			;
 		middle_of(e, at);
-		if (craft_control_foes[i] == NULL || !shows(c, e, at))
+		if (!craft_control_is_foe(e) || !shows(c, e, at))
 			continue;
 		best = e;
 		near = d;
@@ -3628,7 +3642,11 @@ step_craft(
 				/* in reach, and behind something: up to it, once */
 				if (job->number[3] > 0.0)
 				{
-					job->why = g_strdup("the crafting table does not open");
+					/* (and what it was: on its own the message told nobody why, 0.122) */
+					job->why = g_strdup_printf("the crafting table does not open: pressed %.0f times from %.1f blocks, the crosshair is on %s%s%s", job->number[2],
+					                           hypot(job->cell[0] + 0.5 - c->pos[0], job->cell[2] + 0.5 - c->pos[2]),
+					                           c->has_target ? lrg_voxel_block_registry_get_name(c->registry, c->target.id) : "nothing",
+					                           craft_client_key_down(c, CRAFT_KEY_SNEAK) ? ", sneaking" : "", c->inventory_open ? ", a window is open" : "");
 					return CRAFT_JOB_FAILED;
 				}
 				job->number[3] = 1.0;
@@ -4898,7 +4916,9 @@ step_smelt(
 		}
 		else if (job->timer > 2.0)
 		{
-			job->why = g_strdup("the furnace does not open");
+			job->why = g_strdup_printf("the furnace does not open: the crosshair is on %s%s%s%s", c->has_target ? lrg_voxel_block_registry_get_name(c->registry, c->target.id) : "nothing",
+			                           craft_client_key_down(c, CRAFT_KEY_SNEAK) ? ", sneaking" : "", c->inventory_open ? ", the inventory is open" : "",
+			                           c->container_kind != NULL ? ", another window is open" : "");
 			return CRAFT_JOB_FAILED;
 		}
 		job->timer = (job->phase == 1) ? 0.0 : job->timer;

@@ -46,6 +46,8 @@
 #include <math.h>
 #include <string.h>
 
+/* a storm warns of machines this near that a bolt would burn out (0.122) */
+#define STORM_WARNS (40)
 /* lightning: strikes per second per player at full storm */
 #define STRIKES_PER_SECOND  (1.0 / 6.0)
 #define STRIKE_RANGE        (40)     /* blocks from the player */
@@ -886,6 +888,78 @@ blocks_tick(
 
 /* ── lightning ───────────────────────────────────────────────────────── */
 
+/*
+ * rod_near:
+ *
+ * The lightning rod that takes what would strike at (@x, @top, @z): the
+ * nearest that is open to the sky.  @t is its block, and stays as it is
+ * without one.
+ *
+ * Returns: whether there is one
+ */
+static gboolean
+rod_near(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             top,
+	gint             z,
+	gint            *t
+){
+	gint best = G_MAXINT;
+	gint dx;
+	gint dz;
+
+	if (self->weather.lightning_rod == LRG_VOXEL_AIR)
+		return FALSE;
+	for (dz = -ROD_RANGE; dz <= ROD_RANGE; dz++)
+		for (dx = -ROD_RANGE; dx <= ROD_RANGE; dx++)
+		{
+			gint ry;
+
+			if (dx * dx + dz * dz > ROD_RANGE * ROD_RANGE || dx * dx + dz * dz >= best)
+				continue;
+			ry = column_top(self, region, x + dx, z + dz, top + ROD_ABOVE, top - ROD_BELOW);
+			if (ry != G_MININT && lrg_voxel_world_get_voxel(region->world, x + dx, ry, z + dz) == self->weather.lightning_rod)
+			{
+				best = dx * dx + dz * dz;
+				t[0] = x + dx;
+				t[1] = ry;
+				t[2] = z + dz;
+			}
+		}
+	return best != G_MAXINT;
+}
+
+/*
+ * warn_of_storm:
+ *
+ * A storm has come up, and machines stand about that the first bolt near them
+ * would burn out: their owner is told what helps, while there is time (0.122).
+ * Nothing said so before the pump and the refinery were scrap.
+ */
+static void
+warn_of_storm(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	gint at[3] = { 0, 0, 0 };
+	gint t[3] = { 0, 0, 0 };
+	const gchar *name;
+	g_autofree gchar *what = NULL;
+	g_autofree gchar *line = NULL;
+
+	if (!self->weather.lightning || s->mode != CRAFT_GAME_MODE_SURVIVAL || s->dead ||
+	    !craft_power_unguarded(self, region, (gint)floor(s->pos[0]), (gint)floor(s->pos[1]), (gint)floor(s->pos[2]), STORM_WARNS, at) ||
+	    rod_near(self, region, at[0], at[1], at[2], t))
+		return;
+	name = lrg_voxel_block_registry_get_name(self->registry, lrg_voxel_world_get_voxel(region->world, at[0], at[1], at[2]));
+	what = craft_recipe_humanize(name);
+	line = g_strdup_printf("A thunderstorm: a bolt would burn out the %s. A lightning rod (three copper ingots) near it, open to the sky, draws them.", what);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+}
+
 /**
  * craft_weather_strike: (skip)
  * @self: the server
@@ -916,34 +990,14 @@ craft_weather_strike(
 	CraftEntityTick ctx;
 	gint top = column_top(self, region, x, z, near_y + 64, near_y - 64);
 	gint t[3] = { x, top, z };
-	gboolean rod = FALSE;
-	gint best = G_MAXINT;
-	gint dx;
-	gint dz;
+	gboolean rod;
 	guint i;
 
 	if (top == G_MININT)
 		return FALSE;
 
 	/* 1. the nearest rod open to the sky takes it */
-	if (self->weather.lightning_rod != LRG_VOXEL_AIR)
-		for (dz = -ROD_RANGE; dz <= ROD_RANGE; dz++)
-			for (dx = -ROD_RANGE; dx <= ROD_RANGE; dx++)
-			{
-				gint ry;
-
-				if (dx * dx + dz * dz > ROD_RANGE * ROD_RANGE || dx * dx + dz * dz >= best)
-					continue;
-				ry = column_top(self, region, x + dx, z + dz, top + ROD_ABOVE, top - ROD_BELOW);
-				if (ry != G_MININT && lrg_voxel_world_get_voxel(region->world, x + dx, ry, z + dz) == self->weather.lightning_rod)
-				{
-					best = dx * dx + dz * dz;
-					t[0] = x + dx;
-					t[1] = ry;
-					t[2] = z + dz;
-					rod = TRUE;
-				}
-			}
+	rod = rod_near(self, region, x, top, z, t);
 
 	/* 2. everyone near sees it and hears it */
 	for (i = 0; i < region->sessions->len; i++)
@@ -1066,7 +1120,13 @@ craft_weather_region_tick(
 			continue;
 		craft_server_weather_at(self, px, pz, &w);
 		if (!s->weather_sent || weather_differs(&w, &s->weather))
+		{
+			gboolean comes = w.kind == CRAFT_WEATHER_STORM && (!s->weather_sent || s->weather.kind != CRAFT_WEATHER_STORM);
+
 			craft_weather_send(s, &w);
+			if (comes)
+				warn_of_storm(self, region, s);
+		}
 		/* rain puts out a burning player */
 		if ((w.kind == CRAFT_WEATHER_RAIN || w.kind == CRAFT_WEATHER_STORM) && w.intensity > 0.0 && s->burn_ticks > 0 &&
 		    sky_open(self, region, px, py + 2, pz))

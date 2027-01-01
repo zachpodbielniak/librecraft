@@ -200,6 +200,83 @@ craft_train_leads_ask(
 }
 
 /**
+ * craft_train_leads_place: (skip)
+ * @self: the server
+ * @s: a player
+ * @at: (out) (array fixed-size=3): the stop's middle
+ *
+ * Where the guide's marker for a further car leads (0.122): to one that is
+ * mended and theirs but still stands alone, else to the nearest
+ * hidden car the party has heard of, and for the first of all, which nobody
+ * tells of, to the siding east of the start.  The rest are found by what the
+ * boards and the radio say.  On the player's region's thread.
+ *
+ * Returns: whether there is such a place
+ */
+gboolean
+craft_train_leads_place(
+	CraftServer  *self,
+	CraftSession *s,
+	gdouble      *at
+){
+	CraftRailway *rail = self->railway;
+	CraftLineStop stop;
+	const gchar *stock;
+	gdouble best = G_MAXDOUBLE;
+	GHashTableIter iter;
+	gpointer v;
+	TrainBase *b;
+	guint kind;
+	guint i;
+	gint o;
+
+	if (!told_here(self) || !craft_train_base_active(self) || rail->bases == NULL)
+		return FALSE;
+	g_rec_mutex_lock(&rail->lock);
+	b = craft_train_base_of(self, rail, s);
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (b != NULL && best == G_MAXDOUBLE && g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+		gboolean pulls = FALSE;
+		gdouble yaw;
+
+		if (t->owner == NULL || t->cars->len == 0 || (g_ascii_strcasecmp(t->owner, b->who) != 0 && g_ascii_strcasecmp(t->owner, s->name) != 0))
+			continue;
+		for (i = 0; i < t->cars->len; i++)
+			pulls |= craft_rolling_stock_table_get(rail->stock, g_array_index(t->cars, TrainCar, i).kind)->traction != CRAFT_TRACTION_NONE;
+		if (pulls)
+			continue;
+		craft_train_car_pose(rail, t, 0, at, &yaw);
+		best = 0.0;
+	}
+	for (i = 0; b != NULL && best > 0.0 && i < b->leads->len; i++)
+	{
+		const CraftTrainLead *l = &g_array_index(b->leads, CraftTrainLead, i);
+		gdouble d = hypot(l->x - s->pos[0], l->z - s->pos[2]);
+
+		if (d >= best || !craft_world_generator_line_stop(self->generator, l->x, l->z, 0, &stop) || !still_there(self, rail, &stop, &kind, &stock))
+			continue;
+		best = d;
+		at[0] = l->x + 0.5;
+		at[1] = stop.y;
+		at[2] = l->z + 0.5;
+	}
+	for (o = 1; b != NULL && best == G_MAXDOUBLE && o <= 2; o++)
+	{
+		if (!craft_world_generator_line_stop(self->generator, (gint)floor(self->level->spawn[0]), (gint)floor(self->level->spawn[2]), o, &stop) ||
+		    !stop.hidden || !still_there(self, rail, &stop, &kind, &stock))
+			continue;
+		best = 0.0;
+		at[0] = stop.x + 0.5;
+		at[1] = stop.y;
+		at[2] = stop.z + 0.5;
+	}
+	g_rec_mutex_unlock(&rail->lock);
+	return best != G_MAXDOUBLE;
+}
+
+/**
  * craft_train_leads_second: (skip)
  * @self: the server
  * @rail: the railway (locked)

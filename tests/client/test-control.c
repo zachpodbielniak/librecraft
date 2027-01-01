@@ -17,10 +17,16 @@
 static void
 test_decide(void)
 {
-	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, 0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
+	const CraftBrainSense calm = { FALSE, FALSE, 20.0, 20.0, 20.0, -1.0, 0, FALSE, FALSE, FALSE, CRAFT_BRAIN_STEP_NONE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
 	CraftBrainSense s = calm;
 
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_ROAM);
+	/* (somebody with a gun: back at them with one, else away, however well it is) */
+	s.foe = 8.0;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FIGHT);
+	s.unarmed = TRUE;
+	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_FLEE);
+	s = calm;
 	s.loot = TRUE;
 	g_assert_cmpint(craft_brain_decide(&s), ==, CRAFT_BRAIN_RULE_LOOT);
 	/* the guide before loot, once it is understood */
@@ -1051,6 +1057,36 @@ test_pretty(void)
 
 /* (0.121) how far a vehicle gets over the ground: up one block, not two, not
  * into water or between trees, and not where nothing is loaded */
+/* who attacks: the monsters, and the people who shoot on sight, not those of a
+ * village (0.122) */
+static void
+test_foes(void)
+{
+	static const struct { const gchar *kind; const gchar *people; gboolean foe; } who[] = {
+		{ "zombie", NULL, TRUE }, { "zombie_brute", NULL, TRUE }, { "spider", NULL, TRUE }, { "cow", NULL, FALSE }, { "human", NULL, FALSE },
+		{ "human", "scav", TRUE }, { "human", "pmc", TRUE }, { "human", "raider", TRUE }, { "human", "raider_boss", TRUE }, { "human", "bandit", TRUE },
+		{ "human", "villager_guard", FALSE }, { "human", "survivor", FALSE }, { "human", "townsperson", FALSE }, { "cow", "scav", FALSE }
+	};
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(who); i++)
+	{
+		CraftClientEntity e;
+		GVariantBuilder b;
+		g_autoptr(GVariant) extra = NULL;
+
+		memset(&e, 0, sizeof(e));
+		g_variant_builder_init(&b, G_VARIANT_TYPE_VARDICT);
+		if (who[i].people != NULL)
+			g_variant_builder_add(&b, "{sv}", "people", g_variant_new_string(who[i].people));
+		extra = g_variant_ref_sink(g_variant_builder_end(&b));
+		e.kind = (gpointer)who[i].kind;
+		e.extra = extra;
+		g_test_message("%s %s", who[i].kind, who[i].people);
+		g_assert_cmpint(craft_control_is_foe(&e), ==, who[i].foe);
+	}
+}
+
 static void
 test_open_road(void)
 {
@@ -1183,6 +1219,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/control/study", test_study);
 	g_test_add_func("/control/gets-off", test_gets_off);
+	g_test_add_func("/control/foes", test_foes);
 	g_test_add_func("/control/open-road", test_open_road);
 	g_test_add_func("/client/control/decide", test_decide);
 	g_test_add_func("/client/control/words", test_words);

@@ -1995,6 +1995,9 @@ gboolean     craft_hideout_may_use           (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               x,
                                               gint               z);
+gboolean     craft_hideout_home              (CraftServer       *self,
+                                              CraftSession      *s,
+                                              gdouble           *at);
 gboolean     craft_hideout_may_place         (CraftServer       *self,
                                               CraftSession      *s,
                                               gint               x,

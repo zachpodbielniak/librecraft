@@ -50,6 +50,8 @@ Craft a *base core* (5 steel ingots, 2 iron ingots, copper wire, a car battery: 
 
 The battery takes two squares by two, more than any pocket or pouch of the chest rig.  You start with a daypack on your back for it (0.128; not again after dying: that one is on your body).  Keep a corner of it free.
 
+Stations stand only inside your hideout or an outpost.  Carry one anywhere else and the guide's marker leads to your core (0.129, on the steps about stations); set one down out there and you are told how far home is, and which way.
+
 - *Nobody attacks you in it.* People and zombies do not pick a player in a hideout as a target, and lose interest in one who walks in. Mobs do not walk into it. Nothing spawns in it.
 - *Nobody breaks it.* Zombies do not break its blocks. Only you (and the players you =/hideout trust=) may build or break in it; others are told "This is someone else's hideout."
 - *Nobody opens it.* Only you and trusted players can open the chests, the stash and the stations in it. A window open when you =untrust= someone closes on them.

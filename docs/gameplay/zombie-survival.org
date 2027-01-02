@@ -53,7 +53,7 @@ What every zombie does:
   - A block harder than the zombie can manage is left alone.
   - You hear it knocking.
   - It is the mode's to allow (=zombies.break_blocks=); in other modes zombies never break blocks.
-- *What you begin with* (0.119): a pistol with 20 rounds, a baseball bat, six torches and two bandages, once, beside the rig, knife, water and beans you have after every death.
+- *What you begin with* (0.119): a pistol with 20 rounds, a baseball bat, six torches and two bandages, once, beside the rig, knife, water and beans you have after every death. And a daypack on your back (0.129): a pickaxe or a crowbar fits in no pocket and no pouch of the rig.
 - *Spawning.* The mode's spawn table: walkers and crawlers by day, many more at night with runners, screamers and the odd brute, extra walkers downtown and screamers in the shops. Bandits and lone survivors walk the streets by day. Under the streets (0.69) it makes no difference what time it is: crawlers in the sewers, walkers in the stations, runners in the subway.
 
 ** Hordes

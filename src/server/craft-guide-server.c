@@ -670,6 +670,7 @@ look_for_own(
 	const CraftBlockPos *at = NULL;
 	const gchar *was = s->guide_own;
 	gdouble from[2] = { s->guide_own_at[0], s->guide_own_at[1] };
+	gdouble home[2];
 
 	if (step->back != NULL && s->guide_fetched != step)
 	{
@@ -732,6 +733,15 @@ look_for_own(
 		s->guide_own = g_intern_string(name);
 		s->guide_own_at[0] = at->x + 0.5;
 		s->guide_own_at[1] = at->z + 0.5;
+	}
+	/* (0.129) home with the station they carry */
+	if (at == NULL && step->goal == CRAFT_GUIDE_GOAL_PLACE && craft_hideout_home(self, s, home))
+	{
+		s->guide_own = "hideout";
+		memcpy(s->guide_own_at, home, sizeof(home));
+		if (was == NULL || strcmp(was, "hideout") != 0 || from[0] != home[0] || from[1] != home[1])
+			s->guide_dirty = TRUE;
+		return;
 	}
 	if (was != s->guide_own || (at != NULL && (from[0] != s->guide_own_at[0] || from[1] != s->guide_own_at[1])))
 		s->guide_dirty = TRUE;
@@ -1050,7 +1060,7 @@ craft_guide_session_tick(
 	if (step->near != NULL)
 		look_for_building(self, s, step);
 	/* or a machine of their own */
-	else if (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH)
+	else if (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH || step->goal == CRAFT_GUIDE_GOAL_PLACE)
 		look_for_own(self, s, step);
 	/* where the next car stands (0.122): it was driven past, with nothing to see
 	 * of it from the cab but trees */
@@ -1106,7 +1116,7 @@ craft_guide_send(
 	                                   step->goal == CRAFT_GUIDE_GOAL_CARS || step->near != NULL) &&
 	                 s->guide_has_place;
 	/* (what was looked up for the step before is not for this one) */
-	gboolean own = step != NULL && step == s->guide_shown && s->guide_own != NULL && (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH);
+	gboolean own = step != NULL && step == s->guide_shown && s->guide_own != NULL && (step->back != NULL || step->goal == CRAFT_GUIDE_GOAL_RESEARCH || step->goal == CRAFT_GUIDE_GOAL_PLACE);
 	gboolean oil = step != NULL && step->goal == CRAFT_GUIDE_GOAL_RUN && s->guide_has_oil && g_strv_contains((const gchar *const *)step->names, "pumpjack");
 
 	const gchar *text = (step == NULL) ? "" : (step->calm != NULL && craft_train_horde_pursuit(self) == CRAFT_PURSUIT_OFF) ? step->calm : step->text;

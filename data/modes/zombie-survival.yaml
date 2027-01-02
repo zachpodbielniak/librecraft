@@ -31,6 +31,7 @@ death:
 # (0.119) on top of that the first time only: what somebody would have grabbed
 # on the way out.  Who dies and comes back has the knife, and a body to find
 start_kit:
+  daypack: 1          # (0.129) a pickaxe or a crowbar fits in no pocket and no pouch
   pistol: 1
   baseball_bat: 1
   round_9mm_fmj: 20

@@ -274,7 +274,7 @@ test_playthrough(
 	/* 2. a daypack on the back (the hauler comes with one, 0.128: what the guide
 	 * asks for first goes into nothing smaller), then coal into the secure
 	 * container */
-	if (data == &haul_case)
+	if (data == &haul_case || g_strcmp0(mc->mode, "zombie-survival") == 0)
 		BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
 	else
 	{

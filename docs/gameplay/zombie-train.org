@@ -22,7 +22,7 @@
 | | |
 |-+-|
 | world | the =mainline= generator |
-| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop; on you a rig with a knife, water, beans and an empty canister for the pumps (0.97), a pistol with 20 rounds, a baseball bat, six torches and two bandages (0.119). The car's heater runs on a full battery, and in its cabinets lie a lever rifle with eight rounds, a winter coat, a wool hat, torches, food and water. Once: after a death you have the first five, and your body the rest |
+| you start with | a gasoline railcar, its tank 40 % full, and a living car, at a clear stop; on you a rig with a knife, water, beans and an empty canister for the pumps (0.97), a daypack (0.129), a pistol with 20 rounds, a baseball bat, six torches and two bandages (0.119). The car's heater runs on a full battery, and in its cabinets lie a lever rifle with eight rounds, a winter coat, a wool hat, torches, food and water. Once: after a death you have the first five, and your body the rest |
 | you wake | in a bed aboard, wherever the train is by then |
 | death | a body that keeps your things, as in zombie survival. A horde that killed everybody at the train has had its fill: it drifts off, and what hung on the cars with it (0.123) |
 | engines and cars | found, never crafted (only the [[#trolley][hand trolley]] can be built) |

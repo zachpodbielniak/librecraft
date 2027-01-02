@@ -696,6 +696,66 @@ others_within(
 	return FALSE;
 }
 
+/* where (dx, dz) lies: north is -z */
+static const gchar *
+compass(
+	gint dx,
+	gint dz
+){
+	static const gchar *const names[] = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+	gdouble a = atan2((gdouble)dx, (gdouble)-dz) / (G_PI / 4.0);
+
+	return names[((gint)floor(a + 0.5) + 8) % 8];
+}
+
+/**
+ * craft_hideout_home: (skip)
+ * @self: the server
+ * @s: a player
+ * @at: (out) (array fixed-size=2): the middle of their base core, x and z
+ *
+ * Where somebody who carries a station is to take it (0.129): it was refused
+ * out in the town with no word of where home is.
+ *
+ * Returns: whether they carry a station, have a hideout and are not in it
+ */
+gboolean
+craft_hideout_home(
+	CraftServer  *self,
+	CraftSession *s,
+	gdouble      *at
+){
+	gboolean any = FALSE;
+	guint i;
+	guint k;
+
+	if (!enabled(self))
+		return FALSE;
+	for (i = 0; !any && i < craft_inventory_get_size(s->inventory); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->inventory, i);
+
+		for (k = 0; !craft_item_stack_is_empty(st) && k < ST_N; k++)
+			any |= is_block(self, st->item, station_blocks[k]);
+	}
+	if (!any)
+		return FALSE;
+	g_mutex_lock(&self->hideout->lock);
+	{
+		const Hideout *mine = g_hash_table_lookup(self->hideout->by_owner, s->name);
+		const Hideout *there = zone_at(self->hideout, (gint)floor(s->pos[0]), (gint)floor(s->pos[2]), NULL, NULL, NULL);
+
+		any = mine != NULL && mine->has_core && there != mine;
+		if (any)
+		{
+			at[0] = mine->core[0] + 0.5;
+			at[1] = mine->core[2] + 0.5;
+		}
+	}
+	g_mutex_unlock(&self->hideout->lock);
+	return any;
+}
+
 /**
  * craft_hideout_may_place: (skip)
  * @self: the server
@@ -723,6 +783,7 @@ craft_hideout_may_place(
 ){
 	CraftHideout *hd = self->hideout;
 	const gchar *why = NULL;
+	g_autofree gchar *way = NULL;
 	gboolean core = is_block(self, id, "base_core");
 	gboolean outpost = is_block(self, id, "outpost_core");
 	gboolean expansion = is_block(self, id, "hideout_expansion");
@@ -777,7 +838,12 @@ craft_hideout_may_place(
 				why = "Your hideout is as big as it gets.";
 		}
 		else if (!is_mine)
+		{
 			why = "A station works only inside your own hideout or outpost.";
+			if (mine != NULL && mine->has_core)
+				why = way = g_strdup_printf("A station works only inside your own hideout or outpost. Your hideout is %.0f blocks %s.",
+				                            hypot(mine->core[0] - x, mine->core[2] - z), compass(mine->core[0] - x, mine->core[2] - z));
+		}
 	}
 	g_mutex_unlock(&hd->lock);
 	if (why != NULL)
@@ -1183,18 +1249,6 @@ bag_words(
 		g_string_append_printf(out, "%s%u %s", i > 0 ? ", " : "", b->terms[i].count, name);
 	}
 	return g_string_free(out, FALSE);
-}
-
-/* where (dx, dz) lies: north is -z */
-static const gchar *
-compass(
-	gint dx,
-	gint dz
-){
-	static const gchar *const names[] = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
-	gdouble a = atan2((gdouble)dx, (gdouble)-dz) / (G_PI / 4.0);
-
-	return names[((gint)floor(a + 0.5) + 8) % 8];
 }
 
 /* the compounds within the intelligence desk's range: lines for its window */

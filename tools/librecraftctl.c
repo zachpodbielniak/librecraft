@@ -34,7 +34,9 @@
 
 static gchar   *opt_socket = NULL;
 static gboolean opt_compact = FALSE;
-static gdouble  opt_timeout = 300.0;
+/* (longer than the longest thing it can ask for: fifteen minutes up out of a deep
+ * mine; after five the answer was lost halfway, 0.129) */
+static gdouble  opt_timeout = 960.0;
 static gboolean opt_start = FALSE;
 static gboolean opt_version = FALSE;
 static gboolean opt_license = FALSE;
@@ -43,7 +45,7 @@ static const GOptionEntry entries[] = {
 	{ "socket", 's', 0, G_OPTION_ARG_STRING, &opt_socket,
 	  "The game: the NAME given to librecraft --control, or a socket's path (default: $" SOCKET_ENV ", else the only game that serves one)", "NAME" },
 	{ "compact", 'c', 0, G_OPTION_ARG_NONE, &opt_compact, "Print JSON on one line", NULL },
-	{ "timeout", 'T', 0, G_OPTION_ARG_DOUBLE, &opt_timeout, "Seconds to wait for an answer (default 300)", "S" },
+	{ "timeout", 'T', 0, G_OPTION_ARG_DOUBLE, &opt_timeout, "Seconds to wait for an answer (default 960)", "S" },
 	{ "start", 0, 0, G_OPTION_ARG_NONE, &opt_start, "mcp: start a game when none serves the socket; it closes with the agent", NULL },
 	{ "version", 'V', 0, G_OPTION_ARG_NONE, &opt_version, "Print the version and exit", NULL },
 	{ "license", 0, 0, G_OPTION_ARG_NONE, &opt_license, "Print the license and exit", NULL },

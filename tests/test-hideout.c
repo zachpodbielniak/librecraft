@@ -278,6 +278,44 @@ test_building(
 	bot_pump(b, 300);
 }
 
+/* (0.129) a station carried outside: the guide's marker leads home, and who
+ * sets it down there is told where that is; inside it stands */
+static void
+test_way_home(
+	World         *w,
+	gconstpointer  data
+){
+	CraftSession *s = NULL;
+	GHashTableIter iter;
+	gpointer v;
+	gdouble at[2] = { 0.0, 0.0 };
+	Bot *b = w->bot;
+
+	(void)data;
+	g_hash_table_iter_init(&iter, w->server->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		s = v;
+	g_assert_nonnull(s);
+	commandf(w, "/gamemode survival");
+	commandf(w, "/tp %d.5 %d %d.5", w->x + 60, w->y, w->z);
+	bot_pump(b, 300);
+	/* nothing to take there yet */
+	g_assert_false(craft_hideout_home(w->server, s, at));
+	commandf(w, "/give Hero intel_desk 1");
+	BOT_WAIT(b, bot_count(b, lrg_voxel_block_registry_lookup(w->reg, "intel_desk")) == 1);
+	g_assert_true(craft_hideout_home(w->server, s, at));
+	g_assert_cmpfloat(fabs(at[0] - w->x), <, 12.0);
+	g_assert_cmpfloat(fabs(at[1] - w->z), <, 12.0);
+	commandf(w, "/gamemode creative");
+	place(w, "intel_desk", w->x + 62, w->y, w->z);
+	BOT_WAIT(b, bot_chat_contains(b, "Your hideout is"));
+	g_assert_true(bot_chat_contains(b, "blocks west."));
+	/* home: no marker, and it stands */
+	commandf(w, "/tp %d.5 %d %d.5", w->x + 1, w->y, w->z + 1);
+	bot_pump(b, 300);
+	g_assert_false(craft_hideout_home(w->server, s, at));
+}
+
 /* a station's upgrade takes its price; a fuelled generator runs a workbench */
 static void
 test_stations(
@@ -517,6 +555,7 @@ main(
 	g_test_add("/hideout/zones", World, NULL, setup, test_zones, teardown);
 	g_test_add("/hideout/safety", World, NULL, setup, test_safety, teardown);
 	g_test_add("/hideout/building", World, NULL, setup, test_building, teardown);
+	g_test_add("/hideout/way-home", World, NULL, setup, test_way_home, teardown);
 	g_test_add("/hideout/stations", World, NULL, setup, test_stations, teardown);
 	g_test_add("/hideout/stash", World, NULL, setup, test_stash, teardown);
 	g_test_add("/hideout/saved", World, NULL, setup, test_saved, teardown);

@@ -4,7 +4,7 @@
 #+authors: Zach Podbielniak
 #+created: 2026-12-22T14:30:00-0500
 #+updated: 2027-01-01T07:24:14-05:00
-#+version: 0.122.0
+#+version: 0.128.0
 
 *[[file:../index.org][Docs]]* > *[[file:index.org][Gameplay]]* > Trains
 
@@ -144,6 +144,8 @@ One sees the train one drives from behind and above (0.121): all of it when it i
 
 Food, drink and medicine in your hand are taken with the use key in the seat as well (0.122), in every vehicle.
 
+*A train nobody is on stops* (0.128).  Stepping out of the cab puts the brakes on.  Dying at the controls, or jumping out of a car of a running train, does so four seconds after the last one is off it.  Going back into a car through the train (G) does not: with somebody in a car it runs on.  Trains on a schedule and those an operator sent with =/train go= need nobody.
+
 ** Lights
 :PROPERTIES:
 :CUSTOM_ID: lights
@@ -172,6 +174,8 @@ Every train has lights (0.127), each switched for the whole train.  The dashboar
 :CUSTOM_ID: run-over
 :END:
 Any train faster than 3 blocks a second runs over the monsters in its way (0.127): 2.5 damage for each block a second.  Animals and peaceful people are only thrown clear, or a line past a farm would empty it.
+
+A player in the way is hurt by one and a half times its speed in blocks a second and thrown clear, and not again for two seconds (0.128); who has just respawned is only put aside.
 
 ** Through the train
 :PROPERTIES:

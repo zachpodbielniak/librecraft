@@ -554,6 +554,35 @@ craft_car_room_note(
 	s->aboard = uid;
 }
 
+/**
+ * craft_car_room_wake: (skip)
+ * @self: the server
+ * @s: a player come back from dying, put where their spawn is
+ *
+ * Whose bed is in a car of a train is taken to it the way somebody coming back
+ * into the game is, and goes along with it until their client has heard.  They
+ * were put where the bed was at that moment: a running train left them on the
+ * track, before its own next car (0.128).
+ */
+void
+craft_car_room_wake(
+	CraftServer  *self,
+	CraftSession *s
+){
+	if (!s->has_spawn || s->spawn_vehicle == 0 || self->car_rooms == NULL ||
+	    !g_hash_table_contains(self->car_rooms, &s->spawn_vehicle))
+		return;
+	/* (woken somewhere else after all: on a ship, at the world's spawn) */
+	if (fabs(s->pos[0] - s->spawn[0]) + fabs(s->pos[2] - s->spawn[2]) > 1.0)
+		return;
+	s->aboard = s->spawn_vehicle;
+	s->aboard_at[0] = s->spawn_cell[0] + 0.5;
+	s->aboard_at[1] = s->spawn_cell[1] + 0.6;
+	s->aboard_at[2] = s->spawn_cell[2] + 0.5;
+	/* (no second's grace for a seat: there is none to go back to) */
+	s->aboard_wait = MAX(self->tick_rate, 1u);
+}
+
 /* puts whoever left the game in a car back into it, as soon as the car is
  * there; after ten seconds without it they stay where they are */
 static void

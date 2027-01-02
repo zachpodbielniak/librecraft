@@ -48,6 +48,8 @@ The walkthrough: [[file:guides/haul-or-nothing.org][Your first raid in haul-or-n
 :END:
 Craft a *base core* (5 steel ingots, 2 iron ingots, copper wire, a car battery: warehouses and garages have all of it, a warehouse box about one steel ingot on average, 0.123) and place it: that is your hideout, a square reaching 12 blocks each way from the core. A player has one.
 
+The battery takes two squares by two, more than any pocket or pouch of the chest rig.  You start with a daypack on your back for it (0.128; not again after dying: that one is on your body).  Keep a corner of it free.
+
 - *Nobody attacks you in it.* People and zombies do not pick a player in a hideout as a target, and lose interest in one who walks in. Mobs do not walk into it. Nothing spawns in it.
 - *Nobody breaks it.* Zombies do not break its blocks. Only you (and the players you =/hideout trust=) may build or break in it; others are told "This is someone else's hideout."
 - *Nobody opens it.* Only you and trusted players can open the chests, the stash and the stations in it. A window open when you =untrust= someone closes on them.

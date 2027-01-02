@@ -75,6 +75,9 @@ struct _CraftBrain
 	gint64           began;
 	gint64           next;        /* not before then */
 	gboolean         looting;
+	gboolean         emptied;     /* everything was asked for out of the open box (0.128) */
+	gint             kept[3];     /* the box that kept what it came for, there was no room */
+	guint            kept_n;      /* and how often it went back to it */
 	guint            dry;         /* the train it got out of for want of fuel, 0: none (0.121) */
 	guint            empty;       /* the vehicle of its own whose tank it saw empty, 0: none (0.121) */
 	guint            mounts;      /* and how often it tried to get on */
@@ -1310,6 +1313,11 @@ surplus(
 
 		if (def == NULL || g_strcmp0(def->name, wanted) == 0)
 			continue;
+		/* (a second bag like the one on its back, folded: nine squares of its
+		 * sixteen, and the battery found no room, 0.128) */
+		for (k = 0; c->grid_on && k < 2; k++)
+			if (!craft_item_stack_is_empty(&c->grid_gear[k]) && c->grid_gear[k].item == c->inv[i].item)
+				return def;
 		/* (paper is what books and boards are made of, where one builds) */
 		if (g_strv_contains(junk, def->name) && (c->grid_on || strcmp(def->name, "paper") != 0))
 			return def;
@@ -10165,6 +10173,7 @@ craft_brain_frame(
 			if (!craft_item_stack_is_empty(&c->container[i]))
 			{
 				act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "click", with_string("text", "Take all"));
+				b->emptied = TRUE;
 				return;
 			}
 		/* (0.123) the toolbox by the siding is empty: what was in it lies with a
@@ -10185,6 +10194,34 @@ craft_brain_frame(
 			b->fetches = 0;
 			b->car_goes = 0;
 			rest(b, "siding", 90 * G_USEC_PER_SEC);
+		}
+	}
+	/* (0.128) what it looks for is in there and did not fit: room is made and
+	 * the box opened again.  Six batteries stayed in six boxes, and it looked
+	 * through five hundred more */
+	else if (b->emptied && s.window && c->container_kind != NULL && b->target != NULL)
+	{
+		guint i;
+
+		b->emptied = FALSE;
+		for (i = 0; i < c->container_size; i++)
+		{
+			const CraftItemDef *def = craft_item_stack_is_empty(&c->container[i]) ? NULL : craft_item_registry_get(c->items, c->container[i].item);
+
+			if (def == NULL || strcmp(def->name, b->target) != 0)
+				continue;
+			if (memcmp(b->kept, b->box, sizeof(b->kept)) != 0)
+				b->kept_n = 0;
+			memcpy(b->kept, b->box, sizeof(b->kept));
+			if (b->kept_n++ < 4)
+			{
+				g_autofree gchar *key = g_strdup_printf("%d %d %d", b->box[0], b->box[1], b->box[2]);
+
+				g_hash_table_remove(b->searched, key);
+				b->no_room = 3;
+				note(b, "there is no room for the %s: it makes some", b->target);
+			}
+			break;
 		}
 	}
 	s.loot = !s.window && box_near(b, cell);

@@ -249,6 +249,7 @@ struct _CraftSession
 	guint             dig_ticks;     /* this player's ticks since the dig started */
 	gboolean          dig_done;      /* the client finished early: held until dig_ticks catch up */
 	guint             hurt_cooldown;
+	guint             struck_ticks;  /* (0.128) a train just threw them aside: it does not hurt them again yet */
 	guint64           full_told;     /* (0.97) when they were last told of no room for what lies here */
 	/* just come (back) into the world (0.96, craft-player.c) */
 	guint             shelter_ticks;  /* nobody attacks them, 0: over */
@@ -285,6 +286,8 @@ struct _CraftSession
 	gint              container[3];
 	gboolean          container_dirty;  /* send it at the end of the region tick */
 	guint64           no_room_said;     /* region tick until which "no room" is not said again (0.97) */
+	guint16           left_items[6]; /* (0.128) what a box kept for want of room, not told yet */
+	guint             left_n;        /* how many, those past the array too */
 
 	/* beds (craft-nature.c) */
 	gboolean          has_spawn;        /* a bed set this player's own spawn */
@@ -663,6 +666,8 @@ gboolean       craft_car_room_move_counts    (CraftTickRegion   *region,
                                               const gdouble     *to);
 void           craft_car_room_hold           (CraftTickRegion   *region,
                                               CraftSession      *s);
+void           craft_car_room_wake           (CraftServer       *self,
+                                              CraftSession      *s);
 void           craft_car_room_put            (CraftServer       *self,
                                               CraftSession      *s,
                                               CraftVehicle      *v,
@@ -851,6 +856,9 @@ void         craft_item_entity_aboard     (CraftItemEntity *self,
 void         craft_item_entity_set_aboard (CraftItemEntity *self,
                                            guint64          uid,
                                            const gdouble   *at);
+gchar       *craft_grid_inv_needs         (CraftServer          *self,
+                                          CraftSession         *s,
+                                          guint16               item);
 gboolean     craft_grid_inv_dress         (CraftServer          *self,
                                            CraftSession         *s,
                                            const CraftItemStack *stack);

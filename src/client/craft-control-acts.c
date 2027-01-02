@@ -1856,8 +1856,12 @@ on_surface(
 	WORLD_OR_LEAVE;
 	/* (from the bottom of the world with a stone pickaxe, or a few steps by hand) */
 	{
+		/* (0.128) unless told, as long as the depth takes, at four seconds and a
+		 * half a block through deepslate: from a hundred below it was cut off
+		 * halfway up, walked down again and began anew, twice */
+		gdouble deep = MAX(0.0, 64.0 - self->client->pos[1]);
 		CraftJob *job = craft_control_begin(self, "surface", call, step_surface,
-		                                    CLAMP(lrg_command_call_get_double(call, "seconds", 240.0), 5.0, 600.0));
+		                                    CLAMP(lrg_command_call_get_double(call, "seconds", CLAMP(60.0 + 4.5 * deep, 240.0, 900.0)), 5.0, 900.0));
 
 		if (job != NULL)
 		{
@@ -5550,7 +5554,7 @@ craft_control_add_acts(
 	WITH(c);
 	c = craft_control_tool(self, "surface", "Out of a pit or a mine: digs a stair up until nothing is overhead and there is a way to walk on. Without a pickaxe it is a pillar of the rubble carried: a block a step to break instead of three.", late, on_surface);
 	lrg_command_add_param_full(c, "rise", number, may, "and at least so many blocks higher: out of a canyon with walls all round");
-	lrg_command_add_param_full(c, "seconds", number, may, "give up after (240)");
+	lrg_command_add_param_full(c, "seconds", number, may, "give up after (without: as long as the depth takes, four minutes at least and fifteen at most)");
 	c = craft_control_tool(self, "use", "Walks to a block or a creature and presses use on it (opens a window, a door, a body; talks, trades, gets in). Without any: uses what is held.", late, on_use);
 	CELL(c);
 	SOMEBODY(c, may);

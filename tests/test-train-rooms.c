@@ -1202,6 +1202,144 @@ test_bed_far(
 	g_assert_cmpfloat(b->teleported[1], >, p[1]);
 }
 
+/* (0.128) out of the cab of a running train, or dead: it stops by itself, and
+ * does not when a command set it going */
+static void
+test_left_alone(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	Train *t;
+	guint id;
+	gdouble p[3];
+	gdouble yaw;
+	guint i;
+
+	(void)data;
+	id = line_and_train(w, 330, "diesel_locomotive,living_car");
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = g_hash_table_lookup(RAIL(w)->trains, GUINT_TO_POINTER(id));
+	g_free(t->owner);
+	t->owner = g_strdup("Hero");
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+
+	/* 1. stepping out brakes it, 2. dying in the cab does */
+	for (i = 0; i < 2; i++)
+	{
+		car_pose(w, id, 0, p, &yaw);
+		command(w, "/tp %.2f 65 %.2f", p[0] + 3.0, p[2]);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_TRAIN_USE, "(uuy)", id, 0u, (guchar)0));
+		BOT_WAIT(b, b->train_ride == id && b->train_driving);
+		set_speed(w, id, 9.0);
+		bot_pump(b, 300);
+		if (i == 0)
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 0u));
+		else
+			command(w, "/kill");
+		WAIT_FOR(w, 15, (bot_pump(b, 20), t->speed <= 0.0));
+		g_assert_cmpfloat(t->brake, ==, 1.0);
+		g_assert_cmpfloat(t->throttle, ==, 0.0);
+	}
+	BOT_WAIT(b, b->dead);
+
+	/* 3. a command's train needs nobody */
+	command(w, "/train go %u", id);
+	bot_pump(b, 6000);
+	g_assert_cmpfloat(t->throttle, ==, 1.0);
+	command(w, "/train stop %u", id);
+}
+
+/* (0.128) whose bed is in a running car wakes in it, not on the track before
+ * the next one; and a train hurts nobody who just came back */
+static void
+test_woken_running(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	CraftSession *s = NULL;
+	GHashTableIter iter;
+	gpointer v;
+	guint id;
+	guint room;
+	gint cell[3] = { -1, -1, -1 };
+	gdouble p[3];
+	gdouble yaw;
+	gdouble bed = 0.0;
+	guint i;
+
+	(void)data;
+	id = line_and_train(w, 330, "living_car,living_car");
+	WAIT_FOR(w, 5, (room = room_of(w, b, id, 0)) != 0);
+	{
+		g_autoptr(LrgVoxelGrid) g = grid_of(w, room);
+		guint sx;
+		guint sy;
+		guint sz;
+		guint x;
+		guint y;
+		guint z;
+
+		lrg_voxel_grid_get_size(g, &sx, &sy, &sz);
+		for (y = 0; y < sy; y++)
+			for (z = 0; z < sz; z++)
+				for (x = 0; x < sx; x++)
+					if (cell[0] < 0 && lrg_voxel_grid_get_voxel(g, x, y, z, NULL) == BLOCK("camper_bed"))
+					{
+						cell[0] = (gint)x;
+						cell[1] = (gint)y;
+						cell[2] = (gint)z;
+					}
+	}
+	g_assert_cmpint(cell[0], >=, 0);
+	stand(w, id, 0, 2.5, cell[2] + 0.5);
+	use(b, room, cell[0], cell[1], cell[2], FALSE);
+	BOT_WAIT(b, bot_chat_contains(b, "travels with the car"));
+	command(w, "/gamemode survival");
+	command(w, "/kill");
+	BOT_WAIT(b, b->dead);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	((Train *)g_hash_table_lookup(RAIL(w)->trains, GUINT_TO_POINTER(id)))->ordered = TRUE;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	set_speed(w, id, 8.0);
+	b->teleports = 0;
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_RESPAWN, "(u)", 0u));
+	BOT_WAIT(b, !b->dead && b->teleports > 0);
+	g_hash_table_iter_init(&iter, w->server->sessions);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+		s = v;
+	g_assert_nonnull(s);
+	/* (its client says nothing yet: they go along, and stay by the bed) */
+	for (i = 0; i < 16; i++)
+	{
+		gdouble off;
+
+		bot_pump(b, 100);
+		if (i < 2)
+			continue;
+		car_pose(w, id, 0, p, &yaw);
+		off = hypot(s->pos[0] - p[0], s->pos[2] - p[2]);
+		if (i == 2)
+			bed = off;
+		g_assert_cmpfloat(fabs(off - bed), <, 1.5);
+		g_assert_cmpfloat(s->pos[1], >, p[1] + 0.9);
+	}
+	g_assert_cmpfloat(b->health, ==, 20.0);
+
+	/* on the track before it, just back: put aside, not hurt */
+	set_speed(w, id, 0.0);
+	bot_pump(b, 300);
+	car_pose(w, id, 0, p, &yaw);
+	s->shelter_ticks = 400;
+	command(w, "/tp %.2f 65 %.2f", p[0], p[2] - 9.0);
+	s->shelter_ticks = 400;
+	set_speed(w, id, 5.0);
+	WAIT_FOR(w, 10, (bot_pump(b, 20), s->struck_ticks > 0));
+	bot_pump(b, 200);
+	g_assert_cmpfloat(b->health, ==, 20.0);
+}
+
 /* two doors, one on the other, are two when the car is picked up */
 static void
 test_doors(
@@ -1344,6 +1482,8 @@ main(
 	g_test_add("/train-rooms/saved", World, NULL, setup, test_saved, teardown);
 	g_test_add("/train-rooms/owners", World, NULL, setup, test_owners, teardown);
 	g_test_add("/train-rooms/bed-far", World, NULL, setup, test_bed_far, teardown);
+	g_test_add("/train-rooms/left-alone", World, NULL, setup, test_left_alone, teardown);
+	g_test_add("/train-rooms/woken-running", World, NULL, setup, test_woken_running, teardown);
 	g_test_add("/train-rooms/doors", World, NULL, setup, test_doors, teardown);
 	g_test_add("/train-rooms/mod-car", World, NULL, setup, test_mod_car, teardown);
 	g_test_add("/train-rooms/bad-packets", World, NULL, setup, test_bad_packets, teardown);

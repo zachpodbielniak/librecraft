@@ -2043,6 +2043,46 @@ craft_grid_inv_put_on_stack(
 }
 
 /**
+ * craft_grid_inv_needs: (skip)
+ * @self: the server
+ * @s: a player
+ * @item: a thing there was no room for
+ *
+ * What to say about its size (0.128): a battery that takes two squares by two
+ * goes into none of a chest rig's pouches, however empty they are, and "no
+ * room" alone had people empty them for it.
+ *
+ * Returns: (transfer full) (nullable): a few words, %NULL when there is
+ *   nothing to say
+ */
+gchar *
+craft_grid_inv_needs(
+	CraftServer  *self,
+	CraftSession *s,
+	guint16       item
+){
+	static const guint where[] = { CRAFT_GRID_AT_POCKETS, CRAFT_GRID_AT_RIG, CRAFT_GRID_AT_BACKPACK };
+	CraftGridSize size;
+	gboolean fits = FALSE;
+	guint k;
+	guint g;
+
+	if (!grid_on(s) || self->gear == NULL)
+		return NULL;
+	size = craft_gear_table_size_of(self->gear, item);
+	if (size.w * size.h <= 1)
+		return NULL;
+	for (k = 0; k < G_N_ELEMENTS(where); k++)
+	{
+		const CraftGearContainer *c = container_of(self, s, where[k]);
+
+		for (g = 0; c != NULL && g < c->n_grids; g++)
+			fits |= (c->grids[g].w >= size.w && c->grids[g].h >= size.h) || (c->grids[g].w >= size.h && c->grids[g].h >= size.w);
+	}
+	return g_strdup_printf(fits ? "%ux%u" : "%ux%u, for a bigger bag", (guint)size.w, (guint)size.h);
+}
+
+/**
  * craft_grid_inv_dress: (skip)
  * @self: the server
  * @s: a player

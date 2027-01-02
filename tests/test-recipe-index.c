@@ -311,6 +311,21 @@ test_data_kinds(
 		for (i = 0; glass != NULL && i < glass->len; i++)
 			smelt |= ((CraftRecipeEntry *)g_ptr_array_index(glass, i))->kind == CRAFT_RECIPE_KIND_SMELT;
 		g_assert_true(smelt);
+		/* (0.128) each takes as long in the book as in the furnace */
+		for (i = 0; i < craft_recipe_index_get_count(d->index); i++)
+		{
+			const CraftRecipeEntry *e = craft_recipe_index_get(d->index, i);
+			const gchar *out = (e->outputs->len > 0) ? ((CraftRecipePart *)g_ptr_array_index(e->outputs, 0))->name : "";
+
+			if (e->kind != CRAFT_RECIPE_KIND_SMELT)
+				continue;
+			if (strcmp(out, "steel_ingot") == 0)
+				g_assert_cmpfloat(e->seconds, ==, 30.0);
+			if (strcmp(out, "cooked_beef") == 0)
+				g_assert_cmpfloat(e->seconds, ==, 5.0);
+			if (strcmp(out, "glass") == 0)
+				g_assert_cmpfloat(e->seconds, ==, 10.0);
+		}
 		g_assert_nonnull(iron);
 		g_assert_cmpint(((CraftRecipeEntry *)g_ptr_array_index(iron, 0))->kind, ==, CRAFT_RECIPE_KIND_FOUND);
 		g_assert_nonnull(strstr(((CraftRecipeEntry *)g_ptr_array_index(iron, 0))->note, "overworld"));

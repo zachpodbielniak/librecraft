@@ -786,6 +786,42 @@ test_better_weapon(
 	g_assert_cmpuint(bot_count(b, ITEM("crowbar")), ==, 1);
 }
 
+/* (0.128) what /Take all/ leaves for want of room is named, not "the rest" */
+static void
+test_left_named(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint x = (gint)floor(b->spawn[0]) + 2;
+	gint z = (gint)floor(b->spawn[2]);
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero dirt 2560");
+	bot_pump(b, 300);
+	{
+		g_autofree gchar *fill = g_strdup_printf("/fill %d 65 %d %d 65 %d chest", x, z, x, z);
+		g_autofree gchar *first = g_strdup_printf("/put %d 65 %d car_battery 1", x, z);
+		g_autofree gchar *second = g_strdup_printf("/put %d 65 %d wool_hat 1", x, z);
+		g_autofree gchar *third = g_strdup_printf("/put %d 65 %d car_battery 1", x, z);
+
+		command(w, fill);
+		BOT_WAIT(b, bot_block(b, x, 65, z) == (gint)ITEM("chest"));
+		command(w, first);
+		command(w, second);
+		command(w, third);
+	}
+	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_BLOCK, "(iii)", x, 65, z));
+	BOT_WAIT(b, b->container[2].item == ITEM("car_battery"));
+	for (i = 0; i < 3; i++)
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_INV_CLICK, "(uu)", 200u + i, (guint)CRAFT_CLICK_SHIFT));
+	/* (the hat goes on the head; a battery is named once) */
+	BOT_WAIT(b, bot_chat_contains(b, "No room for: Car battery (2x2, for a bigger bag)") || bot_chat_contains(b, "No room for: Car Battery (2x2, for a bigger bag)"));
+	g_assert_false(bot_chat_contains(b, "bag), "));
+	g_assert_cmpuint(b->container[0].item, ==, ITEM("car_battery"));
+}
+
 /* gives something that has no room, and waits until the player is told that
  * this one, not one before it, fell at their feet */
 static void
@@ -1147,6 +1183,7 @@ main(
 	g_test_add("/grid/body", World, NULL, world_setup, test_body, world_teardown);
 	g_test_add("/grid/bag-brings-contents", World, NULL, world_setup, test_bag_brings_contents, world_teardown);
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
+	g_test_add("/grid/left-named", World, NULL, world_setup, test_left_named, world_teardown);
 	g_test_add("/grid/pickaxe-without-bag", World, NULL, world_setup, test_pickaxe_without_bag, world_teardown);
 	g_test_add("/grid/over-the-back", World, NULL, world_setup, test_over_the_back, world_teardown);
 	g_test_add("/grid/spare-rig", World, NULL, world_setup, test_spare_rig, world_teardown);

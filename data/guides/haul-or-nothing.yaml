@@ -29,7 +29,7 @@ chapters:
     steps:
       - id: battery
         title: Find a car battery
-        text: "Look in the trunks of wrecked cars and in garages. You need one for a base core, with steel, copper wire and iron."
+        text: "Look in the trunks of wrecked cars and in garages. It takes 2x2 squares, so make room in a backpack. You need it for a base core, with steel, copper wire and iron."
         near: [auto_repair, house_garage, parking_garage]
         goal: { have: [car_battery] }
       - id: core

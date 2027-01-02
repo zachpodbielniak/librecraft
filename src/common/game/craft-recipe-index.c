@@ -393,7 +393,9 @@ load_smelting(
 		e = entry_new(CRAFT_RECIPE_KIND_SMELT, "furnace", "Furnace");
 		add_part(e->inputs, str_member(m, "input"), 1);
 		add_part(e->outputs, str_member(m, "result"), (guint)num_member(m, "count", 1.0));
-		e->seconds = num_member(m, "ticks", 200.0) / TICKS_PER_SEC;
+		/* (0.128: `seconds`, as the file has it: the book said ten for everything,
+		 * and steel takes thirty) */
+		e->seconds = num_member(m, "seconds", 10.0);
 		index_add(self, e);
 	}
 	return TRUE;

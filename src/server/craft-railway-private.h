@@ -163,6 +163,8 @@ typedef struct
 	gdouble    brake;       /* 0..1 */
 	gint8      reverser;    /* +1 forwards, -1 backwards */
 	gboolean   horn;
+	gboolean   ordered;     /* (0.128) set going by a command: nobody need be on it */
+	gdouble    alone;       /* (0.128) seconds since anybody was on it */
 	guint8     lights;      /* (0.127) CraftTrainLights that are on */
 	gboolean   derailed;
 	gboolean   held;        /* a red signal or a buffer holds it: emergency brake */

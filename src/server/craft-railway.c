@@ -3692,6 +3692,7 @@ craft_railway_command(
 		{
 			t->throttle = 1.0;
 			t->brake = 0.0;
+			t->ordered = TRUE;
 			say(self, from, "train %u: full throttle", t->id);
 		}
 		else if (t != NULL && g_strcmp0(sub, "stop") == 0)
@@ -3699,6 +3700,7 @@ craft_railway_command(
 			t->throttle = 0.0;
 			t->brake = 1.0;
 			t->automatic = FALSE;
+			t->ordered = FALSE;
 			say(self, from, "train %u: braking", t->id);
 		}
 		else if (t != NULL && g_strcmp0(sub, "reverse") == 0)

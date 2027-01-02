@@ -271,17 +271,23 @@ test_playthrough(
 		g_assert_false(bot_chat_contains(b, "No room"));
 	}
 
-	/* 2. a daypack on the back (haul-or-nothing's kit fills the pockets),
-	 * then coal into the secure container */
-	command(w, "/gamemode creative");
-	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100u, ITEM("daypack"), (guint16)1));
-	BOT_WAIT(b, b->cursor.item == ITEM("daypack"));
-	command(w, "/gamemode survival");
+	/* 2. a daypack on the back (the hauler comes with one, 0.128: what the guide
+	 * asks for first goes into nothing smaller), then coal into the secure
+	 * container */
+	if (data == &haul_case)
+		BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	else
 	{
-		guint before = b->inv_updates;
+		command(w, "/gamemode creative");
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_CREATIVE_SET, "(uqq)", 100u, ITEM("daypack"), (guint16)1));
+		BOT_WAIT(b, b->cursor.item == ITEM("daypack"));
+		command(w, "/gamemode survival");
+		{
+			guint before = b->inv_updates;
 
-		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_GEAR, 1u, 0, 0, FALSE));
-		BOT_WAIT(b, b->inv_updates > before && b->grid_gear[1].item == ITEM("daypack"));
+			bot_send(b, craft_packet_new_printf(CRAFT_PACKET_GRID_PUT, "(uuiib)", (guint)PUT_GEAR, 1u, 0, 0, FALSE));
+			BOT_WAIT(b, b->inv_updates > before && b->grid_gear[1].item == ITEM("daypack"));
+		}
 	}
 	command(w, "/give Hero coal 3");
 	BOT_WAIT(b, bot_count(b, ITEM("coal")) == 3);

@@ -45,6 +45,8 @@
 #define CARGO_TONNE       (0.01)   /* tonnes an item weighs, roughly */
 #define STOP_SHORT        (3.0)    /* blocks short of a red signal a train stops */
 #define ROUTE_STATES      (20000u)
+#define ALONE_SECONDS     (4.0)    /* nobody on it for so long: it brakes (0.128) */
+#define STRUCK_SECONDS    (2u)     /* between two knocks a train gives the same player (0.128) */
 #define OWNER_MAX_TRAINS  (32u)    /* trains one player may have standing at once */
 
 /* ── cars and trains ─────────────────────────────────────────────────── */
@@ -1588,6 +1590,16 @@ step_train(
 	if (t->derailed || is_broken(t) || t->cars->len == 0 || t->path->len == 0)
 		return;
 
+	/* (0.128) nobody in the cab, a seat or a room of it for a while, no schedule
+	 * and no command: it stops, however it was left (who drove it died, or
+	 * jumped out of a car behind) */
+	t->alone += dt;
+	if (!t->automatic && !t->ordered && t->alone > ALONE_SECONDS && (t->throttle > 0.0 || t->speed > 0.0))
+	{
+		t->throttle = 0.0;
+		t->brake = 1.0;
+	}
+
 	/* 0. standing still, the train may set off either way */
 	if (t->speed < 1e-6 && t->reverser != t->moving)
 		t->moving = t->reverser;
@@ -2060,6 +2072,14 @@ craft_railway_dismount(
 	if (find_rider(rail, s->id, &t, &car, &seat))
 	{
 		g_array_index(t->cars, TrainCar, car).riders[seat] = 0;
+		/* (0.128) out of the cab onto the ground: it stops.  It rolled on for a
+		 * kilometre with nobody on it, and over its owner when they came back */
+		if (s->train_driving && !t->automatic)
+		{
+			t->throttle = 0.0;
+			t->brake = 1.0;
+			t->ordered = FALSE;
+		}
 		step_off(self, rail, s, t, car);
 	}
 	g_rec_mutex_unlock(&rail->lock);
@@ -2466,7 +2486,11 @@ hit_by_trains(
 			/* (not who is on their way into it, or back into it, 0.121) */
 			if (s->aboard != 0 || s->put_ticks != 0)
 				continue;
-			craft_player_hurt_by(self, region, s, t->speed * 1.5, "train");
+			/* (0.128: once, not again while it still passes: it killed in two
+			 * seconds at a walking pace.  Who just came back is only put aside) */
+			if (s->struck_ticks == 0)
+				craft_player_hurt_by(self, region, s, t->speed * 1.5, "train");
+			s->struck_ticks = STRUCK_SECONDS * MAX(self->tick_rate, 1u);
 			s->pos[0] = pos[0] + cos(r) * (across >= 0.0 ? 1.0 : -1.0) * (rs->width * 0.5 + 1.0);
 			s->pos[2] = pos[2] - sin(r) * (across >= 0.0 ? 1.0 : -1.0) * (rs->width * 0.5 + 1.0);
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
@@ -2583,6 +2607,39 @@ sit_again(
 	}
 }
 
+/* (0.128) somebody in the room of a running train's car: it is not alone */
+static void
+mind_train(
+	CraftRailway    *rail,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftVehicle *v = NULL;
+	GHashTableIter iter;
+	gpointer value;
+	guint i;
+
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		Train *t = value;
+
+		if (t->speed <= 0.0 && t->throttle <= 0.0)
+			continue;
+		/* (looked for only when some train runs at all) */
+		if (v == NULL)
+			v = craft_mobile_grid_aboard(region, s->pos);
+		if (v == NULL)
+			return;
+		for (i = 0; i < t->cars->len; i++)
+			if (g_array_index(t->cars, TrainCar, i).room != 0 && g_array_index(t->cars, TrainCar, i).room == craft_vehicle_get_uid(v))
+			{
+				t->alone = 0.0;
+				return;
+			}
+	}
+}
+
 /**
  * craft_railway_session_tick: (skip)
  * @self: the server
@@ -2621,6 +2678,10 @@ craft_railway_session_tick(
 		craft_player_hurt_by(self, region, s, 4.0, "train");
 		riding = FALSE;
 	}
+	if (riding && !s->dead)
+		t->alone = 0.0;
+	else if (!s->dead && (region->ticks + s->id) % 10 == 0)
+		mind_train(rail, region, s);
 	if (riding)
 	{
 		const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, car));
@@ -2659,6 +2720,8 @@ craft_railway_session_tick(
 	}
 	if ((region->ticks + s->id) % 2 == 0 && g_hash_table_size(rail->trains) > 0)
 		near = trains_near(rail, s->pos);
+	if (s->struck_ticks > 0)
+		s->struck_ticks--;
 	hit_by_trains(self, region, rail, s);
 	if (region->sessions->len > 0 && g_ptr_array_index(region->sessions, 0) == s)
 		run_over(self, region, rail);
@@ -3172,6 +3235,7 @@ craft_railway_handle(
 				if (t->speed < 0.2)
 					t->reverser = want;
 				t->horn = horn;
+				t->ordered = FALSE;
 				if (t->throttle > 0.0 || t->brake > 0.0)
 					t->automatic = FALSE;
 			}

@@ -977,7 +977,8 @@ craft_player_hurt_by(
 	/* (0.97) set down on a mountain top or over an edge: arriving hurts nobody */
 	if (s->shelter_wait > 0 && g_strcmp0(cause, "fall") == 0)
 		return;
-	if (s->shelter_ticks > 0 && (g_strcmp0(cause, "weapon") == 0 || g_strcmp0(cause, "mob") == 0 || g_strcmp0(cause, "explosion") == 0))
+	if (s->shelter_ticks > 0 && (g_strcmp0(cause, "weapon") == 0 || g_strcmp0(cause, "mob") == 0 || g_strcmp0(cause, "explosion") == 0 ||
+	                             g_strcmp0(cause, "train") == 0))
 		return;
 	if (cause != NULL && s->mode == CRAFT_GAME_MODE_SURVIVAL && !s->dead && amount > 0.0 && s->hurt_cooldown == 0)
 		s->last_hurt_by = cause;
@@ -1158,6 +1159,8 @@ respawn(
 	/* (again: a corpse hears the shots that go on over it) */
 	clear_ailments(self, s);
 	s->moved = TRUE;
+	/* (0.128) in a bed on wheels: they go along until their client is there */
+	craft_car_room_wake(self, s);
 	craft_player_shelter(self, s, TRUE);
 	if (self->level->hardcore)
 	{
@@ -2229,11 +2232,11 @@ container_click(
 				s->container_dirty = TRUE;
 				return;
 			}
-			if (region->ticks >= s->no_room_said)
-			{
-				s->no_room_said = region->ticks + 40;
-				craft_session_send(s, craft_packet_new(CRAFT_PACKET_CHAT, g_variant_new("(s)", "No room for the rest.")));
-			}
+			/* (0.128) what stays is told by name, all of it at once: "the rest"
+			 * was the battery somebody looked for in five hundred boxes */
+			if (s->left_n < G_N_ELEMENTS(s->left_items))
+				s->left_items[s->left_n] = st.item;
+			s->left_n++;
 			return;
 		}
 		left = craft_inventory_add(s->inventory, &st);
@@ -3725,11 +3728,57 @@ pick_up(
 	if (stays != NULL && (s->full_told == 0 || region->ticks - s->full_told > 15u * MAX(self->tick_rate, 1u)))
 	{
 		g_autofree gchar *name = craft_recipe_humanize(stays->name);
-		g_autofree gchar *line = g_strdup_printf("No room for: %s", name);
+		g_autofree gchar *needs = craft_grid_inv_needs(self, s, craft_item_registry_lookup(self->items, stays->name));
+		g_autofree gchar *line = (needs != NULL) ? g_strdup_printf("No room for: %s (%s)", name, needs) : g_strdup_printf("No room for: %s", name);
 
 		s->full_told = MAX(region->ticks, 1u);
 		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	}
+}
+
+/* (0.128) names what /Take all/ had to leave, once all its clicks are in */
+static void
+tell_left(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	g_autoptr(GString) line = NULL;
+	guint named = 0;
+	guint i;
+	guint k;
+
+	if (s->left_n == 0)
+		return;
+	if (region->ticks >= s->no_room_said)
+	{
+		line = g_string_new("No room for: ");
+		for (i = 0; i < MIN(s->left_n, G_N_ELEMENTS(s->left_items)); i++)
+		{
+			const CraftItemDef *def = craft_item_registry_get(self->items, s->left_items[i]);
+			g_autofree gchar *name = NULL;
+			g_autofree gchar *needs = NULL;
+
+			for (k = 0; k < i && s->left_items[k] != s->left_items[i]; k++)
+				;
+			if (def == NULL || k < i)
+				continue;
+			name = craft_recipe_humanize(def->name);
+			needs = craft_grid_inv_needs(self, s, s->left_items[i]);
+			g_string_append_printf(line, "%s%s", (named > 0) ? ", " : "", name);
+			if (needs != NULL)
+				g_string_append_printf(line, " (%s)", needs);
+			named++;
+		}
+		if (s->left_n > G_N_ELEMENTS(s->left_items))
+			g_string_append_printf(line, " and %u more", s->left_n - (guint)G_N_ELEMENTS(s->left_items));
+		if (named > 0)
+		{
+			s->no_room_said = region->ticks + 40;
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line->str));
+		}
+	}
+	s->left_n = 0;
 }
 
 /**
@@ -3894,6 +3943,7 @@ craft_player_tick(
 	if (s->hurt_cooldown > 0)
 		s->hurt_cooldown--;
 	shelter_tick(self, region, s);
+	tell_left(self, region, s);
 	craft_car_room_hold(region, s);
 	out_of_a_tree(self, region, s);
 	/* a rider: out when the vehicle is gone or they died, seated otherwise */

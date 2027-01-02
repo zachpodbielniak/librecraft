@@ -321,7 +321,7 @@ Out of a pit or a mine: digs a stair up until nothing is overhead and there is a
 | Argument | Type | Meaning |
 |----------+------+---------|
 | =rise= | number | and at least so many blocks higher: out of a canyon with walls all round |
-| =seconds= | number | give up after (240) |
+| =seconds= | number | give up after (without: as long as the depth takes, four minutes at least and fifteen at most) |
 
 * type
 #+begin_example

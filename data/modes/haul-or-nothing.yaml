@@ -30,6 +30,11 @@ death:
     round_9mm_fmj: 24
     bandage: 1
 
+# (0.128) on top of that the first time only: a bag.  The first thing the guide
+# asks for, a car battery, goes into no pocket and no pouch of the rig
+start_kit:
+  daypack: 1
+
 needs:
   water: true
 

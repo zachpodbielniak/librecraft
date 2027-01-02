@@ -794,6 +794,7 @@ test_derail(
 	g_array_index(t->cars, TrainCar, 1).fluid = g_strdup("crude_oil");
 	g_array_index(t->cars, TrainCar, 1).fluid_mb = 8000.0;
 	/* already flat out (the protection only slows a train driven to a schedule for curves) */
+	t->ordered = TRUE;    /* (nobody is on it: it would brake) */
 	t->speed = 26.0;
 	t->throttle = 1.0;
 	g_rec_mutex_unlock(&RAIL(w)->lock);

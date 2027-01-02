@@ -346,6 +346,34 @@ test_words(void)
 	}
 }
 
+/* of several things that will do, the one that is soonest made (0.130) */
+static void
+test_easiest(void)
+{
+	g_autoptr(CraftRecipeIndex) index = craft_recipe_index_new();
+	g_autoptr(GPtrArray) names = g_ptr_array_new();
+	g_autoptr(GPtrArray) none = g_ptr_array_new();
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	g_autoptr(GError) error = NULL;
+
+	g_assert_true(craft_recipe_index_load_dir(index, NULL, TRUE, &error));
+	g_assert_no_error(error);
+	craft_recipe_index_finish(index);
+	g_ptr_array_add(names, (gpointer)"medstation");
+	g_ptr_array_add(names, (gpointer)"intel_desk");
+	g_ptr_array_add(names, (gpointer)"hideout_workbench");
+	g_hash_table_insert(have, (gpointer)"paper", GUINT_TO_POINTER(5));
+	g_hash_table_insert(have, (gpointer)"oak_log", GUINT_TO_POINTER(2));
+	g_assert_cmpstr(craft_brain_easiest(index, names, have), ==, "intel_desk");
+	/* with the iron for the other, that */
+	g_hash_table_remove_all(have);
+	g_hash_table_insert(have, (gpointer)"iron_ingot", GUINT_TO_POINTER(8));
+	g_hash_table_insert(have, (gpointer)"bandage", GUINT_TO_POINTER(1));
+	g_assert_cmpstr(craft_brain_easiest(index, names, have), ==, "medstation");
+	g_ptr_array_add(none, (gpointer)"bedrock");
+	g_assert_null(craft_brain_easiest(index, none, have));
+}
+
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */
 
 typedef struct
@@ -1218,6 +1246,7 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/control/study", test_study);
+	g_test_add_func("/control/easiest", test_easiest);
 	g_test_add_func("/control/gets-off", test_gets_off);
 	g_test_add_func("/control/foes", test_foes);
 	g_test_add_func("/control/open-road", test_open_road);

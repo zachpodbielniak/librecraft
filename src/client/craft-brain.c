@@ -749,10 +749,58 @@ craft_brain_meant(
 	return plain;
 }
 
+/**
+ * craft_brain_easiest:
+ * @index: the recipes
+ * @names: (element-type utf8): things any one of which will do
+ * @have: (element-type utf8 guint): what is carried, by name
+ *
+ * Which of @names takes the least that is not there yet (0.130).  "Build a
+ * station" speaks of three, none of them was it, and a player with paper for
+ * thirty intel desks looked into cupboards for half an hour.
+ *
+ * Returns: (transfer none) (nullable): that of @names, the first of several as
+ *   good; %NULL when none of them can be made at all
+ */
+const gchar *
+craft_brain_easiest(
+	CraftRecipeIndex *index,
+	GPtrArray        *names,
+	GHashTable       *have
+){
+	const gchar *best = NULL;
+	guint least = G_MAXUINT;
+	guint i;
+
+	for (i = 0; i < names->len; i++)
+	{
+		const gchar *name = g_ptr_array_index(names, i);
+		g_autoptr(CraftRecipePlan) plan = craft_recipe_index_plan(index, name, 1, have, NULL, NULL);
+		guint lacks = 0;
+		guint k;
+
+		if (plan == NULL || plan->steps->len == 0)
+			continue;
+		for (k = 0; k < plan->raw->len; k++)
+		{
+			const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, k);
+
+			lacks += (r->need > r->have) ? r->need - r->have : 0;
+		}
+		if (lacks < least)
+		{
+			least = lacks;
+			best = name;
+		}
+	}
+	return best;
+}
+
 /* ── the journal ─────────────────────────────────────────────────────── */
 
 /* (further down) */
 static gboolean under_ground (CraftClient *c);
+static GStrv all_names (CraftClient *c);
 static void spoils_ground (CraftBrain *b);
 
 G_GNUC_PRINTF(2, 3)
@@ -1289,16 +1337,21 @@ pockets_free(
 static const CraftItemDef *
 surplus(
 	CraftClient *c,
-	const gchar *wanted
+	const gchar *wanted,
+	const gchar *read
 ){
 	static const gchar *const junk[] = { "paper", "empty_bottle", "spark_plug", "wetsuit", "scuba_tank", "swim_fins", "bone", "rotten_flesh", "gravel", "granite", NULL };
 	const CraftItemDef *drink = NULL;
 	const CraftItemDef *meal = NULL;
 	guint drinks = 0;
 	guint meals = 0;
+	guint sheets = 0;
 	guint i;
 	guint k;
 
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		if (!craft_item_stack_is_empty(&c->inv[i]) && c->inv[i].item == craft_item_registry_lookup(c->items, "paper"))
+			sheets += c->inv[i].count;
 	/* (rubble by the stack, before a gun or a coat goes, 0.97) */
 	{
 		const CraftItemDef *def = rubble(c, wanted);
@@ -1312,6 +1365,9 @@ surplus(
 		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
 
 		if (def == NULL || g_strcmp0(def->name, wanted) == 0)
+			continue;
+		/* (the paper for its desk went out by the handful, 0.130) */
+		if (strcmp(def->name, "paper") == 0 && read != NULL && strstr(read, "paper") != NULL && sheets <= 16)
 			continue;
 		/* (a second bag like the one on its back, folded: nine squares of its
 		 * sixteen, and the battery found no room, 0.128) */
@@ -3812,6 +3868,62 @@ obtain(
 		}
 	}
 	return FALSE;
+}
+
+/*
+ * sets_one_of:
+ *
+ * A step that wants something set down and names several things, any of which
+ * will do: the one it carries, or else the one it can make soonest.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+sets_one_of(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	CraftClient *c = b->control->client;
+	g_auto(GStrv) all = all_names(c);
+	g_autoptr(GPtrArray) said = NULL;
+	g_autoptr(GHashTable) have = g_hash_table_new(g_str_hash, g_str_equal);
+	const gchar *name;
+	guint i;
+
+	if (b->read == NULL || c->recipe_index == NULL)
+		return FALSE;
+	said = craft_brain_named_in(b->read, (const gchar * const *)all, MOST_NAMES);
+	for (i = said->len; i > 0; i--)
+	{
+		name = g_ptr_array_index(said, i - 1);
+		if (name[0] == '#' || lrg_voxel_block_registry_lookup(c->registry, name) == LRG_VOXEL_AIR || g_hash_table_contains(b->wrong, name))
+			g_ptr_array_remove_index(said, i - 1);
+	}
+	for (i = 0; i < CRAFT_CLIENT_INV_SLOTS; i++)
+		if (!craft_item_stack_is_empty(&c->inv[i]))
+		{
+			name = craft_item_registry_get(c->items, c->inv[i].item)->name;
+			g_hash_table_replace(have, (gpointer)name, GUINT_TO_POINTER(GPOINTER_TO_UINT(g_hash_table_lookup(have, name)) + c->inv[i].count));
+		}
+	for (i = 0; i < said->len; i++)
+	{
+		name = g_ptr_array_index(said, i);
+		if (g_hash_table_lookup(have, name) == NULL)
+			continue;
+		/* (set down three times and the step still waits: not that one) */
+		if (++b->uses > 3)
+		{
+			g_hash_table_add(b->wrong, g_strdup(name));
+			g_free(b->wrong_for);
+			b->wrong_for = g_strdup(b->read);
+			b->uses = 0;
+			continue;
+		}
+		act(b, rule, "step", "place", with_string("with", name));
+		return TRUE;
+	}
+	name = craft_brain_easiest(c->recipe_index, said, have);
+	return name != NULL && obtain(b, rule, name, 1);
 }
 
 /* ── the guide ───────────────────────────────────────────────────────── */
@@ -9407,6 +9519,9 @@ follow(
 		}
 		break;
 	case CRAFT_BRAIN_STEP_PLACE:
+		/* (any of several will do, 0.130) */
+		if (t == NULL && sets_one_of(b, rule))
+			return;
 		/* (several of what is no block are had, not put down: "bring home ember
 		 * crystals" was read as something to use) */
 		if (t != NULL && t[0] != '#' && whole(progress) > 1 && lrg_voxel_block_registry_lookup(c->registry, t) == LRG_VOXEL_AIR)
@@ -10270,7 +10385,7 @@ craft_brain_frame(
 			b->heard = b->control->said_n;
 		if (full && !s.window && !s.dead && s.foe < 0.0 && (b->no_room > 0 || !resting(b, "drop")))
 		{
-			const CraftItemDef *out = not_wanted(b, surplus(c, b->target));
+			const CraftItemDef *out = not_wanted(b, surplus(c, b->target, b->read));
 
 			if (out == NULL && !c->grid_on)
 				out = not_wanted(b, ballast(c, b->target));

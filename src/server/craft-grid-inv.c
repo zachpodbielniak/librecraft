@@ -556,6 +556,9 @@ craft_grid_inv_tidy(
 	s->inv_dirty = TRUE;
 }
 
+/* (further down) */
+static gboolean beats_the_back (CraftServer *self, CraftSession *s, guint16 item);
+
 /**
  * craft_grid_inv_has_room: (skip)
  * @self: the server
@@ -596,6 +599,9 @@ craft_grid_inv_has_room(
 		         st->count < def->max_stack)
 			return TRUE;
 	}
+	/* (0.130) or changes places with a lesser one of its kind */
+	if (stack->count == 1 && beats_the_back(self, s, stack->item))
+		return TRUE;
 	/* (0.97) or would, with everything moved up: then it is, once it is in */
 	return space_for(self, s, stack, &at) || room_if_tidy(self, s, stack);
 }
@@ -723,6 +729,57 @@ over_the_back(
 		return FALSE;
 	move_slot(s, i, CRAFT_GRID_WEAPON_BACK);
 	s->place[CRAFT_GRID_WEAPON_BACK].where = CRAFT_GRID_AT_WEAPON;
+	return TRUE;
+}
+
+/* whether @item is a better one of the tool over the player's back: a stone
+ * pickaxe where a wooden one hangs */
+static gboolean
+beats_the_back(
+	CraftServer  *self,
+	CraftSession *s,
+	guint16       item
+){
+	const CraftItemStack *st = craft_inventory_get(s->inventory, CRAFT_GRID_WEAPON_BACK);
+	const CraftItemDef *now = craft_item_registry_get(self->items, item);
+	const CraftItemDef *old = craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+
+	return now != NULL && old != NULL && !suits_weapon_slot(self, item, 0) && suits_weapon_slot(self, item, CRAFT_GRID_WEAPON_BACK) &&
+	       old->kind == CRAFT_ITEM_KIND_TOOL && old->tool == now->tool && now->tier > old->tier;
+}
+
+/*
+ * better_over_the_back:
+ *
+ * A better tool of the same kind that has no room changes places with the one
+ * over the back (0.130).  After a death, with no backpack, the wooden pickaxe
+ * hung there, and every stone one that was made fell to the ground.  Slot @i
+ * holds the lesser one afterwards, which has no place yet.
+ *
+ * Returns: whether the two changed places
+ */
+static gboolean
+better_over_the_back(
+	CraftServer  *self,
+	CraftSession *s,
+	guint         i
+){
+	CraftItemStack good = *craft_inventory_get(s->inventory, i);
+	CraftItemStack less = *craft_inventory_get(s->inventory, CRAFT_GRID_WEAPON_BACK);
+	g_autofree gchar *an = NULL;
+	g_autofree gchar *bn = NULL;
+	g_autofree gchar *line = NULL;
+
+	if (good.count != 1 || !beats_the_back(self, s, good.item))
+		return FALSE;
+	craft_inventory_set(s->inventory, CRAFT_GRID_WEAPON_BACK, &good);
+	craft_inventory_set(s->inventory, i, &less);
+	s->place[CRAFT_GRID_WEAPON_BACK].where = CRAFT_GRID_AT_WEAPON;
+	memset(&s->place[i], 0, sizeof(s->place[i]));
+	an = craft_recipe_humanize(craft_item_registry_get(self->items, good.item)->name);
+	bn = craft_recipe_humanize(craft_item_registry_get(self->items, less.item)->name);
+	line = g_strdup_printf("%s: it takes the place of the %s over your back.", an, bn);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 	return TRUE;
 }
 
@@ -905,6 +962,9 @@ craft_grid_inv_reconcile(
 			to_the_toolbar(self, s, i);
 			continue;
 		}
+		/* (the lesser tool may be smaller, or falls in its stead) */
+		if (region != NULL && better_over_the_back(self, s, i) && (find_room(self, s, i) || repack(self, s, (gint)i, NULL)))
+			continue;
 		if (region != NULL)
 		{
 			CraftItemStack drop = *st;

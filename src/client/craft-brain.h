@@ -237,6 +237,13 @@ craft_brain_meant(
 	const gchar * const *names
 );
 
+const gchar *
+craft_brain_easiest(
+	CraftRecipeIndex *index,
+	GPtrArray        *names,
+	GHashTable       *have
+);
+
 G_END_DECLS
 
 #endif /* CRAFT_BRAIN_H */

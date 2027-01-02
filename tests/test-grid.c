@@ -1047,7 +1047,8 @@ test_tidy(
 	for (i = 0; i < 4; i++)
 		command(w, "/give Hero iron_pickaxe 1");
 	BOT_WAIT(b, bot_count_kind(b, "item") >= 1);
-	g_assert_cmpuint(bot_count(b, ITEM("iron_pickaxe")), <=, 3);
+	/* (0.130: one of them may have the place of the wooden one over the back) */
+	g_assert_cmpuint(bot_count(b, ITEM("iron_pickaxe")) + bot_count(b, ITEM("wooden_pickaxe")), <=, 4);
 	g_assert_cmpuint(bot_count(b, ITEM("glass")), ==, 5);
 }
 
@@ -1162,8 +1163,19 @@ test_over_the_back(
 	BOT_WAIT(b, b->inv[1].item == ITEM("stone_pickaxe"));
 	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
 	g_assert_cmpuint(bot_count_kind(b, "item"), ==, 0);
-	give_and_fall(w, "/give Hero iron_pickaxe 1");
+	/* (one no better finds no room) */
+	give_and_fall(w, "/give Hero wooden_pickaxe 1");
 	g_assert_cmpuint(b->inv[1].item, ==, ITEM("stone_pickaxe"));
+	/* (0.130) a better one takes its place, and the old one is not lost: it
+	 * lies beside the wooden one */
+	command(w, "/give Hero iron_pickaxe 1");
+	BOT_WAIT(b, b->inv[1].item == ITEM("iron_pickaxe"));
+	BOT_WAIT(b, bot_count_kind(b, "item") == 2);
+	g_assert_cmpuint(bot_count(b, ITEM("iron_pickaxe")), ==, 1);
+	g_assert_cmpuint(bot_count(b, ITEM("stone_pickaxe")), ==, 0);
+	/* an axe is no better pickaxe */
+	give_and_fall(w, "/give Hero steel_axe 1");
+	g_assert_cmpuint(b->inv[1].item, ==, ITEM("iron_pickaxe"));
 	g_assert_cmpuint(b->inv[3].item, ==, ITEM("crowbar"));
 	/* and a rifle still has the first slot */
 	command(w, "/give Hero lever_rifle 1");

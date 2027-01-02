@@ -4,7 +4,7 @@
 #+categories: librecraft configuration reference
 #+created: 2026-12-18T00:00:00-0500
 #+updated: 2026-12-18T00:00:00-0500
-#+version: 0.126.0
+#+version: 0.127.0
 
 Generated from =src/common/config/craft-config-schema.c= by =make config-files=; do not edit by hand. See [[file:index.org][configuration]] for where files live and how saving keeps your comments.
 
@@ -51,6 +51,7 @@ Rendering quality and performance.
 - =client.graphics.clouds= (choice: off|fast|fancy, default =fancy=) :: Cloud rendering.
 - =client.graphics.palette= (choice: vivid|classic, default =vivid=, restart) :: The look of the world. vivid: bright and cool, a saturated azure sky with pale cyan horizons, lavender dawns and dusks, blue-lit nights, a brighter cooler light out of the sun, softer corner shading, brighter caves, the art lifted and a little cool, the Deep under an indigo haze. classic: the look before 0.32 (orange dawns and dusks, darker shade, the art as painted, the Deep in red). The sky and light change at once; textures and shading at the next start.
 - =client.graphics.particles= (choice: all|decreased|minimal|off, default =all=) :: Splash spray and ripples on water, lava and oil. all: waterfalls spray and ring and rivers ripple within 32 blocks; decreased: the same within 20 blocks, fewer at once; minimal: only splashes from something falling in and swimmers' wakes; off: none.
+- =client.graphics.blood= (boolean, default =true=) :: Blood when a creature is shot, hit or run over, and the stains it leaves for a minute and a half (0.127). Off: they still flinch and fall. How much there is follows client.graphics.particles.
 - =client.graphics.shadow_quality= (choice: low|medium|high, default =medium=, restart) :: How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
 - =client.graphics.shadows= (boolean, default =true=) :: Sun shadows (cascaded shadow maps). Turn off on slow GPUs.
 - =client.graphics.quality= (choice: auto|off|low|medium|high, default =auto=) :: The picture. auto: low on a Steam Deck or Steam Frame, else medium. off: the world drawn plainly, without any of the following. low, medium and high draw it with more than white: lamps, lava, screens and the sun glow, a film curve keeps bright places from washing out, the exposure follows slowly between light and dark, and rain leaves wet streets and puddles. They differ in what they cost: smoother edges and a wider glow from medium up, rings in the puddles, and with high puddles that mirror the houses. low suits a Steam Deck. A graphics card that cannot do it draws the picture of off.
@@ -118,6 +119,10 @@ Key bindings by key name: A-Z, 0-9, F1-F12, SPACE, ESCAPE, ENTER, TAB, BACKSPACE
 - =client.controls.keys.swap_hands= (string, default =F=) :: Swap what is in your hand with your off hand (0.95).
 - =client.controls.keys.drive_view= (string, default =F5=) :: Driving: see the train or vehicle from outside, or from the seat (0.121).
 - =client.controls.keys.go_inside= (string, default =G=) :: From a train's cab into the nearest car with a room, also while it runs, and from that car back into the cab (0.121).
+- =client.controls.keys.light_head= (string, default =L=) :: In a train's cab or its cars: the headlights on or off (0.127).
+- =client.controls.keys.light_cars= (string, default =O=) :: In a train's cab or its cars: the cars' lamps, one after the other: inside, inside and outside, outside, off (0.127).
+- =client.controls.keys.light_left= (string, default =COMMA=) :: In a train's cab or its cars: the floodlights to the left (0.127).
+- =client.controls.keys.light_right= (string, default =PERIOD=) :: In a train's cab or its cars: the floodlights to the right (0.127).
 
 *** =client.controls.pad=
 
@@ -156,8 +161,12 @@ Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro
 - =client.controls.pad.horn= (string, default =stick-left-click=) :: Driving a train: the horn.
 - =client.controls.pad.photo= (string, default =back-left-lower=) :: Photo mode (0.88); on a pad without back buttons it is in the pause menu.
 - =client.controls.pad.swap_hands= (string, default =back-right-lower=) :: Swap what is in your hand with your off hand (0.95); on a pad without back buttons bind it, or type /swap.
-- =client.controls.pad.drive_view= (string, default =dpad-right=) :: Driving: see the train or vehicle from outside, or from the seat (0.121). In a cab the button does not open the recipe book.
+- =client.controls.pad.drive_view= (string, default =view=) :: Driving: see the train or vehicle from outside, or from the seat (0.121). In a seat the button does not show or hide the recipe tracker.
 - =client.controls.pad.go_inside= (string, default =stick-right-click=) :: From a train's cab into the nearest car with a room, and back (0.121).
+- =client.controls.pad.light_head= (string, default =dpad-up=) :: Driving a train: the headlights on or off (0.127). The four light buttons mean this only in a train's cab.
+- =client.controls.pad.light_cars= (string, default =dpad-down=) :: Driving a train: the cars' lamps: inside, inside and outside, outside, off (0.127).
+- =client.controls.pad.light_left= (string, default =dpad-left=) :: Driving a train: the floodlights to the left (0.127).
+- =client.controls.pad.light_right= (string, default =dpad-right=) :: Driving a train: the floodlights to the right (0.127).
 
 ** =client.recipes=
 

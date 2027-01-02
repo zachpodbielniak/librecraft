@@ -1996,6 +1996,7 @@ craft_vehicles_move(
 	CraftSession    *s,
 	GVariant        *body
 ){
+	gdouble was[3];
 	CraftVehicle *v;
 	const CraftVehicleSpec *spec;
 	CraftVehicleState st;
@@ -2219,11 +2220,14 @@ craft_vehicles_move(
 		                          MIN(st.fuel, spec->burn * h), s->name);
 		st.fuel = MAX(0.0, st.fuel - spec->burn * h);
 	}
+	memcpy(was, st.pos, sizeof(was));
 	memcpy(st.pos, p, sizeof(p));
 	st.yaw = fmod(yaw, 360.0);
 	craft_vehicle_set_state(v, &st);
 	seat_riders(region, v);
 	pull_trailer(self, region, v);
+	/* (0.127) what stood in the way is run over */
+	craft_hits_run_over(self, region, s, v, was, h / MAX(seconds, 1.0 / MAX(self->tick_rate, 1u)));
 	if (fell)
 		send_mount(s, v);
 	if (spec->mode == CRAFT_VEHICLE_LANDER)

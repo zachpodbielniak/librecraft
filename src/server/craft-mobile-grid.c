@@ -640,6 +640,28 @@ craft_mobile_grid_aboard(
 	CraftTickRegion *region,
 	const gdouble   *feet
 ){
+	return craft_mobile_grid_aboard_at(region, feet, NULL);
+}
+
+/**
+ * craft_mobile_grid_aboard_at: (skip)
+ * @region: a region
+ * @feet: a player's feet, or where something was let go of
+ * @at: (out caller-allocates) (optional) (array fixed-size=3): where in it
+ *   that is, in its own cells
+ *
+ * craft_mobile_grid_aboard(), with the place (0.127).  In a running train
+ * that is not what its pose now makes of @feet: a client's word is late, and
+ * the car has gone on by blocks since.
+ *
+ * Returns: (transfer none) (nullable): the camper whose interior it is in
+ */
+CraftVehicle *
+craft_mobile_grid_aboard_at(
+	CraftTickRegion *region,
+	const gdouble   *feet,
+	gdouble         *at
+){
 	guint i;
 
 	for (i = 0; i < region->entities->len; i++)
@@ -675,7 +697,11 @@ craft_mobile_grid_aboard(
 			pose(CRAFT_VEHICLE(e));
 		}
 		if (in)
+		{
+			if (at != NULL)
+				memcpy(at, l, sizeof(l));
 			return CRAFT_VEHICLE(e);
+		}
 	}
 	return NULL;
 }

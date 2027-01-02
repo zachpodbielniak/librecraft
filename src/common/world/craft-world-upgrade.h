@@ -176,8 +176,10 @@ G_BEGIN_DECLS
  *    their file: nothing to convert
  * 60. which car of a train a player is in (0.121): `aboard` in their file:
  *    nothing to convert
+ * 61. a train's `lights`, and what lies in a car or camper (0.127): four more
+ *    values in its row of lying.yaml: nothing to convert
  */
-#define CRAFT_WORLD_FORMAT_VERSION (60)
+#define CRAFT_WORLD_FORMAT_VERSION (61)
 
 /**
  * CraftWorldUpgradeContext:

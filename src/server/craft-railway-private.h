@@ -163,6 +163,7 @@ typedef struct
 	gdouble    brake;       /* 0..1 */
 	gint8      reverser;    /* +1 forwards, -1 backwards */
 	gboolean   horn;
+	guint8     lights;      /* (0.127) CraftTrainLights that are on */
 	gboolean   derailed;
 	gboolean   held;        /* a red signal or a buffer holds it: emergency brake */
 	gboolean   at_signal;   /* (0.97) it is the signal, not the end of the track */

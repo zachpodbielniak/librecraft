@@ -166,5 +166,5 @@ When the tank is dry, build a hand trolley (planks, iron and a stick), set it on
 :END:
 - A blast next to a closed car still hurts who is inside.
 - Zombies damage a car as a whole: they don't break single doors and windows.
-- No roof turrets, cameras, lights, better couplings or cooling to fit, and no blueprints to find.
+- No roof turrets, cameras, better couplings or cooling to fit, and no blueprints to find ([[file:trains.org::#lights][lights]] every train has, 0.127).
 - No radio calls while driving.

@@ -91,6 +91,7 @@ Every world records the save format it was written in: =format= in =level.yaml= 
 | 58 | 0.113.0 | A refinery in =blockdata/= may have =tap=: the product a canister held to it is filled with; without it that is what there is most of. A name it has made nothing of is dropped when it is loaded. Nothing is converted. |
 | 59 | 0.115.0 | A player's =guide:= may have =places:=: where their own machines stand that a step of the [[file:../gameplay/guide.org][guide]] leads back to, =name: [x, y, z]=. Nothing is converted: they are noted when the player is near them again. |
 | 60 | 0.121.0 | A player's file may have =aboard: [id, x, y, z]=: the lasting id of the train car they are in and where in it, in its own cells. Who comes back is put there, wherever the train is. Nothing is converted. |
+| 61 | 0.127.0 | =railways.yaml=: a train may have =lights:=, a number made of 1 head, 2 inside, 4 outside, 8 left, 16 right.  =lying.yaml=: a line may have four values more, the lasting id of the camper or train car the thing lies in and where in it, in its own cells; it waits for that car, wherever the car is. Nothing is converted. |
 
 When a server, the integrated server or the bulk editor opens a world of an older format (=CraftWorldUpgrader=, =src/common/world/craft-world-upgrade.c=):
 

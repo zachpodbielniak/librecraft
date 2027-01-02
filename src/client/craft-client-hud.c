@@ -292,7 +292,9 @@ draw_hotbar(
 
 		if (dash != NULL)
 		{
-			g_auto(GStrv) lines = g_strsplit(dash, "\n", 2);
+			g_auto(GStrv) lines = g_strsplit(dash, "\n", 4);
+			/* (each line more starts it a line higher, 0.127) */
+			gint top = 32 + 14 * (gint)g_strv_length(lines);
 			guint k;
 
 			for (k = 0; lines[k] != NULL; k++)
@@ -300,8 +302,8 @@ draw_hotbar(
 				gint w = MeasureText(lines[k], 10 * scale);
 
 				/* (a dark strip, as a vehicle's has: they were lost on gravel) */
-				DrawRectangle((self->width - w) / 2 - 4 * scale, y0 - (60 - 14 * (gint)k) * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
-				draw_text_shadow(lines[k], (self->width - w) / 2, y0 - (58 - 14 * (gint)k) * scale, 10 * scale,
+				DrawRectangle((self->width - w) / 2 - 4 * scale, y0 - (top - 14 * (gint)k) * scale, w + 8 * scale, 14 * scale, (Color){ 0, 0, 0, 130 });
+				draw_text_shadow(lines[k], (self->width - w) / 2, y0 - (top - 2 - 14 * (gint)k) * scale, 10 * scale,
 				                 k == 0 ? (Color){ 255, 230, 150, 255 } : (Color){ 220, 220, 220, 255 });
 			}
 		}
@@ -1633,9 +1635,8 @@ craft_client_draw_entities(
 		CraftClientEntity *e = v;
 		gdouble f = MIN(1.0, (now - e->moved_at) / 50000.0);
 		/* render space: relative to the frame's origin (see draw_world) */
-		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f - self->origin[0]),
-		              (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f - self->origin[1]),
-		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f - self->origin[2]) };
+		gdouble w[3];
+		Vector3 p;
 		gfloat age = (gfloat)((now - e->born) / 1e6);
 		gfloat yaw = (gfloat)(e->yaw * G_PI / 180.0);
 		Vector3 fwd = { -sinf(yaw), 0.0f, -cosf(yaw) };
@@ -1643,6 +1644,8 @@ craft_client_draw_entities(
 		/* boxes draw unlit: shade them by the voxel light and the hour */
 		gfloat lf = craft_client_light_at(self, e->pos[0], e->pos[1] + 0.5, e->pos[2], TRUE);
 
+		craft_client_entity_place(self, e, f, w);
+		p = (Vector3){ (gfloat)(w[0] - self->origin[0]), (gfloat)(w[1] - self->origin[1]), (gfloat)(w[2] - self->origin[2]) };
 		if (g_strcmp0(e->kind, "projectile") == 0)
 		{
 			gdouble at[3] = { p.x + self->origin[0], p.y + self->origin[1], p.z + self->origin[2] };

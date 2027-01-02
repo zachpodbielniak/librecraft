@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include "librecraft.h"
+#include "craft-server-private.h"
 
 #include <math.h>
 
@@ -540,9 +540,15 @@ craft_entity_hurt(
 	gdouble          amount,
 	guint            attacker
 ){
+	gdouble before;
+
 	g_return_if_fail(CRAFT_IS_ENTITY(self));
+	before = craft_entity_is_removed(self) ? -1.0 : craft_entity_get_health(self);
 	if (CRAFT_ENTITY_GET_CLASS(self)->hurt != NULL)
 		CRAFT_ENTITY_GET_CLASS(self)->hurt(self, ctx, amount, attacker);
+	/* (0.127) those near see it */
+	if (before >= 0.0 && CRAFT_IS_MOB(self))
+		craft_hits_tell(ctx, self, before - craft_entity_get_health(self), attacker);
 	g_signal_emit(self, signals[SIGNAL_HURT], 0, amount);
 }
 

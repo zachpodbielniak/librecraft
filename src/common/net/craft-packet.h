@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  * Bumped on every incompatible protocol change; a client and server with
  * different versions refuse each other at the handshake.
  */
-#define CRAFT_PROTOCOL_VERSION (46)
+#define CRAFT_PROTOCOL_VERSION (47)
 
 /**
  * CRAFT_GRID_TIDY:
@@ -322,6 +322,11 @@ G_BEGIN_DECLS
  *   (0.126; only for what hangs on walls)
  * @CRAFT_PACKET_JAM: server → client `(uq)`: the gun (its item) in that slot of
  *   the keys is jammed until it is reloaded or cleaned; 0: it is not (0.123)
+ * @CRAFT_PACKET_HIT: server → client `(uddddddb)`: a creature was hit: its id,
+ *   where (x, y, z), which way the blow went and how fast (x, z), the health
+ *   it took (0: nothing to bleed of) and whether it died of it (0.127)
+ * @CRAFT_PACKET_TRAIN_LIGHTS: client → server `(uy)`: a train and which of its
+ *   lights are to be on, #CraftTrainLights (0.127)
  *
  * Every packet type.  Numbers are part of the protocol: only append.
  */
@@ -426,6 +431,8 @@ typedef enum
 	CRAFT_PACKET_INV_USE,
 	CRAFT_PACKET_JAM,
 	CRAFT_PACKET_AGAINST,
+	CRAFT_PACKET_HIT,
+	CRAFT_PACKET_TRAIN_LIGHTS,
 	CRAFT_PACKET_TYPE_LAST
 } CraftPacketType;
 

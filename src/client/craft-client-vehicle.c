@@ -333,6 +333,10 @@ craft_client_entity_apply_data(
 	g_variant_lookup(extra, "towing", "u", &e->towing);
 	g_variant_lookup(extra, "towed-by", "u", &e->towed_by);
 	g_variant_lookup(extra, "lights", "b", &e->lights);
+	/* (0.127) what it lies in, and where */
+	g_variant_lookup(extra, "aboard", "(uddd)", &e->aboard, &e->at[0], &e->at[1], &e->at[2]);
+	if (!isfinite(e->at[0]) || !isfinite(e->at[1]) || !isfinite(e->at[2]))
+		e->aboard = 0;
 }
 
 /* the trailer on @tug's hitch, as the server last said, or NULL */

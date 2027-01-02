@@ -439,6 +439,8 @@ struct _CraftTickRegion
 	guint           pollution_ticks; /* towards the next POLLUTION packets (craft-pollution.c) */
 	GHashTable     *stalls;       /* (owned) block key set of trade stalls near its players (craft-trade.c) */
 	GHashTable     *stall_scans;  /* (owned) chunk key → its revision + 1 when last searched for stalls */
+	gdouble        blow[3];       /* (0.127) which way, and how fast, what deals the next hit goes; zero: from its attacker */
+	gboolean       dry_hit;       /* (0.127) the next hit draws no blood (the sun, lightning) */
 };
 
 /*
@@ -785,6 +787,9 @@ gboolean       craft_mobile_grid_stand       (CraftServer       *self,
                                               CraftVehicle      *v,
                                               guint              seat,
                                               gdouble           *out);
+CraftVehicle  *craft_mobile_grid_aboard_at   (CraftTickRegion   *region,
+                                              const gdouble     *feet,
+                                              gdouble           *at);
 CraftVehicle  *craft_mobile_grid_aboard      (CraftTickRegion   *region,
                                               const gdouble     *feet);
 gboolean       craft_mobile_grid_comfort     (CraftServer       *self,
@@ -817,6 +822,38 @@ struct _CraftEntityTick
 	CraftTickRegion *region;
 	gdouble          dt;
 };
+
+/* craft-hits.c (0.127) */
+void         craft_hits_tell              (CraftEntityTick *ctx,
+                                           CraftEntity     *e,
+                                           gdouble          taken,
+                                           guint            attacker);
+void         craft_hits_run_over          (CraftServer     *self,
+                                           CraftTickRegion *region,
+                                           CraftSession    *s,
+                                           CraftVehicle    *v,
+                                           const gdouble   *from,
+                                           gdouble          speed);
+void         craft_hits_by_car            (CraftServer     *self,
+                                           CraftTickRegion *region,
+                                           const gdouble   *at,
+                                           gdouble          yaw,
+                                           gdouble          length,
+                                           gdouble          width,
+                                           gdouble          height,
+                                           gboolean         room,
+                                           gdouble          velocity);
+gboolean     craft_mob_struck             (CraftMob        *self,
+                                           guint            ticks);
+void         craft_item_entity_aboard     (CraftItemEntity *self,
+                                           guint64         *uid,
+                                           gdouble         *at);
+void         craft_item_entity_set_aboard (CraftItemEntity *self,
+                                           guint64          uid,
+                                           const gdouble   *at);
+gboolean     craft_grid_inv_dress         (CraftServer          *self,
+                                           CraftSession         *s,
+                                           const CraftItemStack *stack);
 
 /*
  * CraftBlockTick:

@@ -32,7 +32,7 @@
 #include <math.h>
 #include <string.h>
 
-#define MAX_BEAMS       (12)
+#define MAX_BEAMS       (32)
 #define EMITTER_RANGE   (64.0)
 #define TOWER_RANGE     (96.0)
 
@@ -155,6 +155,70 @@ craft_client_floodlights_clear(
 		if (self->lights != NULL)
 			lrg_light_set_remove_point_light(self->lights, g_array_index(self->spot_ids, guint, i));
 	g_array_set_size(self->spot_ids, 0);
+}
+
+/* where a train's lamps are gathered */
+typedef struct
+{
+	GArray        *beams;
+	const gdouble *eye;
+} LampWalk;
+
+/* what each lamp of a train throws.  Those on the two sides of a car are one
+ * light over its roof: thirty cars would fill the list */
+static void
+add_train_lamp(
+	const gdouble *pos,
+	gdouble        heading,
+	gdouble        tilt,
+	guint          which,
+	gpointer       user_data
+){
+	LampWalk *w = user_data;
+	GrlColor cold = { 235, 244, 255, 255 };
+	GrlColor warm = { 255, 214, 160, 255 };
+	gdouble d = hypot(pos[0] - w->eye[0], pos[2] - w->eye[2]);
+	Beam b;
+
+	if (d > TOWER_RANGE)
+		return;
+	memcpy(b.pos, pos, sizeof(b.pos));
+	b.dir = heading_dir(heading, tilt);
+	b.distance = d;
+	b.round = FALSE;
+	b.color = cold;
+	switch (which)
+	{
+	case CRAFT_TRAIN_LIGHTS_HEAD:
+		b.radius = 110.0f;
+		b.inner = 12.0f;
+		b.outer = 28.0f;
+		b.intensity = 6.0f;
+		/* (the one that matters most: never left out for a farther car's) */
+		b.distance = d * 0.25;
+		break;
+	case CRAFT_TRAIN_LIGHTS_INSIDE:
+		b.round = TRUE;
+		b.color = warm;
+		b.radius = 10.0f;
+		b.inner = b.outer = 0.0f;
+		b.intensity = 1.5f;
+		break;
+	case CRAFT_TRAIN_LIGHTS_OUTSIDE:
+		b.color = warm;
+		b.radius = 11.0f;
+		b.inner = 40.0f;
+		b.outer = 75.0f;
+		b.intensity = 1.4f;
+		break;
+	default:
+		b.radius = 75.0f;
+		b.inner = 34.0f;
+		b.outer = 60.0f;
+		b.intensity = 3.0f;
+		break;
+	}
+	g_array_append_val(w->beams, b);
 }
 
 /**
@@ -283,7 +347,14 @@ craft_client_floodlights_frame(
 				add_held(beams, craft_item_registry_get(self->items, p->held[i]), head, p->yaw, p->pitch, eye);
 	}
 
-	/* 4. the nearest MAX_BEAMS, into the light set */
+	/* 4. trains (0.127) */
+	{
+		LampWalk walk = { beams, eye };
+
+		craft_client_trains_lamps(self, add_train_lamp, &walk);
+	}
+
+	/* 5. the nearest MAX_BEAMS, into the light set */
 	g_array_sort(beams, beam_nearer);
 	for (i = 0; i < beams->len && i < MAX_BEAMS; i++)
 	{

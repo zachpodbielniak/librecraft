@@ -89,7 +89,7 @@ track(
 		g_hash_table_remove(self->machines, &key);
 		return;
 	}
-	m = g_new(CraftClientMachine, 1);
+	m = g_new0(CraftClientMachine, 1);
 	m->x = x;
 	m->y = y;
 	m->z = z;
@@ -171,6 +171,7 @@ craft_client_machines_chunk_added(
 	gint         cz
 ){
 	LrgVoxelChunk *chunk;
+	const gint64 now = g_get_monotonic_time();
 	gboolean any = FALSE;
 	gint x;
 	gint y;
@@ -194,8 +195,16 @@ craft_client_machines_chunk_added(
 				guint16 id = lrg_voxel_chunk_get(chunk, x, y, z);
 
 				if (is_tracked(self, id))
+				{
+					gint64 key = position_key(cx * CRAFT_CHUNK_SIZE + x, cy * CRAFT_CHUNK_SIZE + y, cz * CRAFT_CHUNK_SIZE + z);
+					CraftClientMachine *m;
+
 					track(self, cx * CRAFT_CHUNK_SIZE + x, cy * CRAFT_CHUNK_SIZE + y, cz * CRAFT_CHUNK_SIZE + z,
 					      id, lrg_voxel_chunk_get_state(chunk, x, y, z));
+					m = g_hash_table_lookup(self->machines, &key);
+					if (m != NULL)
+						m->since = now;
+				}
 			}
 }
 
@@ -418,6 +427,36 @@ second_of_two(
 	return (under & 1u) != 0;
 }
 
+/*
+ * stands_somewhere:
+ *
+ * A chunk comes with all its desks at once, and its floors and walls take a
+ * while to be meshed: from a train whole offices hung in the air (0.127).  So
+ * a model waits for what it stands on, its own chunk and the one below it.
+ * One with nothing in it to be drawn never gets a mesh: after a while it is
+ * shown all the same.
+ */
+#define WAITS_FOR_A_FLOOR (8 * G_USEC_PER_SEC)
+
+static gboolean
+stands_somewhere(
+	CraftClient        *self,
+	CraftClientMachine *m,
+	gint64              now
+){
+	CraftChunkPos own;
+	CraftChunkPos below;
+
+	if (m->shown || m->since == 0 || self->renderer == NULL)
+		return TRUE;
+	craft_chunk_pos_from_block(m->x, m->y, m->z, &own);
+	craft_chunk_pos_from_block(m->x, m->y - 1, m->z, &below);
+	m->shown = now - m->since > WAITS_FOR_A_FLOOR ||
+	           (lrg_voxel_renderer_get_chunk_mesh(self->renderer, below.x, below.y, below.z, NULL, NULL) &&
+	            lrg_voxel_renderer_get_chunk_mesh(self->renderer, own.x, own.y, own.z, NULL, NULL));
+	return m->shown;
+}
+
 /**
  * craft_client_machines_gather:
  * @self: a client, between craft_client_models_begin() and the first pass
@@ -434,6 +473,7 @@ craft_client_machines_gather(
 	gdouble eye[3];
 	gdouble dir[3];
 	gfloat t = (gfloat)GetTime();
+	const gint64 now = g_get_monotonic_time();
 
 	if (self->machines == NULL || self->model_table == NULL)
 		return;
@@ -441,7 +481,7 @@ craft_client_machines_gather(
 	g_hash_table_iter_init(&iter, self->machines);
 	while (g_hash_table_iter_next(&iter, NULL, &v))
 	{
-		const CraftClientMachine *m = v;
+		CraftClientMachine *m = v;
 		CraftClientModelInstance instance;
 		const CraftModelDef *def;
 		gdouble dx = m->x + 0.5 - eye[0];
@@ -452,6 +492,8 @@ craft_client_machines_gather(
 		if (model == 0 || dx * dx + dz * dz > (gdouble)def->range * def->range)
 			continue;
 		if (def->height > 1 && second_of_two(self, m))
+			continue;
+		if (!stands_somewhere(self, m, now))
 			continue;
 		instance.pos[0] = m->x + 0.5;
 		instance.pos[1] = m->y;

@@ -196,7 +196,7 @@ test_shots(
 	g_assert_cmpfloat(b->ringing, ==, 0.0);
 	house(w);
 	shoot(w, 1, 250);
-	BOT_WAIT(b, b->ringing > 60.0);
+	BOT_WAIT(b, b->ringing > 20.0);
 	rang = b->ringing;
 	g_test_message("one shot in the house: %.0f s", rang);
 	/* it wanes */
@@ -207,7 +207,7 @@ test_shots(
 	world_stop(w);
 	world_start(w);
 	b = w->bot;
-	BOT_WAIT(b, b->ringing > 30.0);
+	BOT_WAIT(b, b->ringing > 8.0);
 	g_assert_cmpfloat(b->ringing, <, rang);
 }
 
@@ -258,7 +258,7 @@ test_blast(
 	open_hurt = 20.0 - b->health;
 	open_rings = b->ringing;
 	g_test_message("in the open: %.1f hurt, rings %.0f s", open_hurt, open_rings);
-	g_assert_cmpfloat(open_rings, >, 200.0);
+	g_assert_cmpfloat(open_rings, >, 50.0);
 	/* on fresh ground further on, behind a wall that stands */
 	w->z += 40;
 	bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", w->x + 0.5, 65.0, w->z + 0.5, 0.0, 0.0, TRUE));

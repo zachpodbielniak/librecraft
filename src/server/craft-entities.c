@@ -20,6 +20,12 @@ struct _CraftItemEntity
 	CraftItemStack stack;
 	guint32        of_dead;   /* (0.97) who dropped it by dying (craft_lying_owner()), 0: nobody did */
 	guint          thrown_by; /* (0.97) the player who threw it away and stands by it yet, 0: nobody */
+	guint64        aboard;    /* (0.127) the camper or car it lies in, 0: none */
+	gdouble        at[3];     /* where in it, in its own blocks */
+	guint          car_id;    /* that one's entity, for the clients */
+	guint          missing;   /* ticks it was not found */
+	guint          serial;    /* what its interior looked like when it came to rest, + 1; 0: it moves */
+	gboolean       looked;    /* whether it starts in one was looked at */
 };
 
 G_DEFINE_FINAL_TYPE(CraftItemEntity, craft_item_entity, CRAFT_TYPE_ENTITY)
@@ -77,14 +83,110 @@ ride_belt(
 	craft_entity_set_velocity(entity, v[0], v[1], v[2]);
 }
 
+/*
+ * ride_car:
+ *
+ * What is dropped in a camper or a train's car falls on its floor and goes
+ * where it goes (0.127).  The world knows nothing of those floors: a coat
+ * thrown down in a car fell through onto the track, and the train left it
+ * there.  Out of its door, it is the world's again.
+ *
+ * Returns: whether it is in one
+ */
+static gboolean
+ride_car(
+	CraftItemEntity *self,
+	CraftEntityTick *ctx
+){
+	CraftEntity *entity = CRAFT_ENTITY(self);
+	CraftVehicle *v;
+	LrgVoxelGrid *grid;
+	LrgVoxelMoveD mv;
+	gdouble dt = craft_entity_tick_get_dt(ctx);
+	gdouble pos[3];
+	gdouble vel[3];
+	gdouble motion[3];
+	guint i;
+
+	if (!self->looked)
+	{
+		self->looked = TRUE;
+		craft_entity_get_position(entity, pos);
+		v = (self->aboard == 0) ? craft_mobile_grid_aboard_at(ctx->region, pos, self->at) : NULL;
+		if (v != NULL)
+			self->aboard = craft_vehicle_get_uid(v);
+	}
+	if (self->aboard == 0)
+		return FALSE;
+	v = craft_car_room_find(ctx->region, self->aboard);
+	if (v == NULL || craft_vehicle_get_camper(v) == NULL)
+	{
+		/* not there yet (the world was just loaded), or gone for good */
+		if (++self->missing < 100)
+		{
+			craft_entity_set_velocity(entity, 0.0, 0.0, 0.0);
+			return TRUE;
+		}
+		self->aboard = 0;
+		self->car_id = 0;
+		craft_entity_mark_data_changed(entity);
+		return FALSE;
+	}
+	self->missing = 0;
+	grid = ((CraftCamper *)craft_vehicle_get_camper(v))->grid;
+	if (self->car_id != craft_entity_get_id(CRAFT_ENTITY(v)))
+	{
+		self->car_id = craft_entity_get_id(CRAFT_ENTITY(v));
+		craft_entity_mark_data_changed(entity);
+	}
+	lrg_voxel_grid_to_world(grid, self->at, pos);
+	if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2]))
+		return TRUE;
+	/* at rest, for as long as nobody takes the floor away */
+	if (self->serial == lrg_voxel_grid_get_serial(grid) + 1u)
+	{
+		craft_entity_set_position(entity, pos[0], pos[1], pos[2]);
+		craft_entity_set_velocity(entity, 0.0, 0.0, 0.0);
+		return TRUE;
+	}
+	craft_entity_get_velocity(entity, vel);
+	vel[1] = MAX(vel[1] - 24.0 * dt, -30.0);
+	for (i = 0; i < 3; i++)
+		motion[i] = vel[i] * dt;
+	lrg_voxel_grid_move_aabb_d(grid, pos, 0.125, 0.25, motion, 0.0, &mv);
+	craft_entity_set_position(entity, mv.position[0], mv.position[1], mv.position[2]);
+	if (!lrg_voxel_grid_contains_point(grid, mv.position, 0.2))
+	{
+		self->aboard = 0;
+		self->car_id = 0;
+		craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
+		craft_entity_mark_data_changed(entity);
+		return FALSE;
+	}
+	lrg_voxel_grid_to_local(grid, mv.position, self->at);
+	self->serial = 0;
+	if (mv.hit_y)
+		vel[1] = 0.0;
+	if (mv.grounded || mv.hit_x || mv.hit_z)
+		vel[0] = vel[2] = 0.0;
+	if (mv.grounded)
+		self->serial = lrg_voxel_grid_get_serial(grid) + 1u;
+	craft_entity_set_velocity(entity, vel[0], vel[1], vel[2]);
+	craft_entity_mark_data_changed(entity);
+	return TRUE;
+}
+
 static void
 craft_item_entity_tick(
 	CraftEntity     *entity,
 	CraftEntityTick *ctx
 ){
-	if (ctx != NULL)
-		ride_belt(entity, ctx);
-	craft_entity_physics(entity, ctx, 24.0, 0.0);
+	if (ctx == NULL || ctx->region == NULL || !ride_car(CRAFT_ITEM_ENTITY(entity), ctx))
+	{
+		if (ctx != NULL)
+			ride_belt(entity, ctx);
+		craft_entity_physics(entity, ctx, 24.0, 0.0);
+	}
 	/* (what somebody lost by dying waits its days with somebody near as well: who
 	 * came back to life close by and sat out the night, nine minutes, found
 	 * nothing of it in the morning, 0.100) */
@@ -101,6 +203,7 @@ craft_item_entity_describe(
 
 	g_variant_builder_add(extra, "{sv}", "item", g_variant_new_uint16(self->stack.item));
 	g_variant_builder_add(extra, "{sv}", "count", g_variant_new_uint16(self->stack.count));
+	g_variant_builder_add(extra, "{sv}", "aboard", g_variant_new("(uddd)", self->car_id, self->at[0], self->at[1], self->at[2]));
 }
 
 static void
@@ -247,6 +350,40 @@ craft_item_entity_can_pick_up(
 	       !craft_entity_is_removed(CRAFT_ENTITY(self));
 }
 
+/**
+ * craft_item_entity_aboard: (skip)
+ * @self: a dropped item
+ * @uid: (out): the camper or car it lies in, 0: none
+ * @at: (out caller-allocates) (array fixed-size=3): where in it
+ */
+void
+craft_item_entity_aboard(
+	CraftItemEntity *self,
+	guint64         *uid,
+	gdouble         *at
+){
+	*uid = self->aboard;
+	memcpy(at, self->at, sizeof self->at);
+}
+
+/**
+ * craft_item_entity_set_aboard: (skip)
+ * @self: a dropped item
+ * @uid: the camper or car it lies in
+ * @at: (array fixed-size=3): where in it
+ */
+void
+craft_item_entity_set_aboard(
+	CraftItemEntity *self,
+	guint64          uid,
+	const gdouble   *at
+){
+	self->aboard = uid;
+	memcpy(self->at, at, sizeof self->at);
+	self->serial = 0;
+	self->looked = (uid != 0);
+}
+
 /* ── primed TNT ──────────────────────────────────────────────────────── */
 
 #define TNT_POWER (4.0)
@@ -336,6 +473,7 @@ typedef struct
 {
 	guint   attack_cooldown;
 	guint   stagger;         /* ticks it still goes where a blow threw it (0.97) */
+	guint64 struck;          /* the age at which something may run it over again (0.127) */
 	gdouble wander[2];   /* passive mobs: current direction */
 	guint   wander_ticks;
 	gdouble alert[3];    /* where a noise was heard (0.41) */
@@ -568,7 +706,12 @@ craft_mob_in_the_sun(
 		return;
 	if (!p->calm)
 	{
+		/* (burnt, not wounded) */
+		if (ctx->region != NULL)
+			ctx->region->dry_hit = TRUE;
 		craft_entity_hurt(CRAFT_ENTITY(self), ctx, SUN_DAMAGE, 0);
+		if (ctx->region != NULL)
+			ctx->region->dry_hit = FALSE;
 		return;
 	}
 	craft_entity_get_position(CRAFT_ENTITY(self), pos);
@@ -596,6 +739,27 @@ craft_mob_stagger(
 		return;
 	p = craft_mob_get_instance_private(self);
 	p->stagger = MAX(p->stagger, ticks);
+}
+
+/**
+ * craft_mob_struck: (skip)
+ * @self: a mob something drives into
+ * @ticks: how long it counts as one blow
+ *
+ * Returns: whether this is a new blow, and not the same one still (0.127)
+ */
+gboolean
+craft_mob_struck(
+	CraftMob *self,
+	guint     ticks
+){
+	CraftMobPrivate *p = craft_mob_get_instance_private(self);
+	guint64 age = craft_entity_get_age(CRAFT_ENTITY(self));
+
+	if (age < p->struck)
+		return FALSE;
+	p->struck = age + ticks;
+	return TRUE;
 }
 
 /**

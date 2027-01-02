@@ -1046,7 +1046,11 @@ craft_weather_strike(
 		craft_entity_get_position(e, p);
 		if (fabs(p[0] - (t[0] + 0.5)) <= STRIKE_REACH && fabs(p[2] - (t[2] + 0.5)) <= STRIKE_REACH &&
 		    fabs(p[1] - (t[1] + 1)) <= STRIKE_REACH + 1)
-			craft_entity_hurt(e, &ctx, STRIKE_HURT, 0);
+			{
+				region->dry_hit = TRUE;
+				craft_entity_hurt(e, &ctx, STRIKE_HURT, 0);
+				region->dry_hit = FALSE;
+			}
 	}
 	if (self->weather.fire_spreads)
 		light(self, region, t[0], t[1], t[2]);

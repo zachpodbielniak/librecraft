@@ -118,6 +118,8 @@ G_DEFINE_ENUM_TYPE(CraftPacketType, craft_packet_type,
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_INV_USE, "inv-use"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_JAM, "jam"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_AGAINST, "against"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_HIT, "hit"),
+	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TRAIN_LIGHTS, "train-lights"),
 	G_DEFINE_ENUM_VALUE(CRAFT_PACKET_TYPE_LAST, "last"))
 
 G_DEFINE_ENUM_TYPE(CraftCutsceneState, craft_cutscene_state,
@@ -226,7 +228,9 @@ static const gchar *const signatures[CRAFT_PACKET_TYPE_LAST] = {
 	"(ssa(ssb))",                        /* MENU: title, words, rows of label, command, may */
 	"(u)",                               /* INV_USE: an inventory slot */
 	"(uq)",                              /* JAM: a slot of the keys, the gun in it or 0 */
-	"(y)"                                /* AGAINST: a side of the next PLACE's cell */
+	"(y)",                               /* AGAINST: a side of the next PLACE's cell */
+	"(uddddddb)",                        /* HIT: a creature, where, which way, how hard, whether it died */
+	"(uy)"                               /* TRAIN_LIGHTS: a train, its lights */
 };
 
 #define FLAG_ZLIB (1u << 0)

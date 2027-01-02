@@ -2043,6 +2043,34 @@ craft_grid_inv_put_on_stack(
 }
 
 /**
+ * craft_grid_inv_dress: (skip)
+ * @self: the server
+ * @s: a player
+ * @stack: a thing from the ground there is no room for
+ *
+ * Puts on clothes, armour or ear protection where nothing is worn (0.127):
+ * with full bags a coat stayed on the floor while its wearer froze.  Never
+ * into the off hand, which is a hand.
+ *
+ * Returns: whether it was put on
+ */
+gboolean
+craft_grid_inv_dress(
+	CraftServer          *self,
+	CraftSession         *s,
+	const CraftItemStack *stack
+){
+	const CraftArmourSpec *a = (self->combat != NULL) ? craft_combat_table_armour(self->combat, stack->item) : NULL;
+
+	if (a == NULL || s->armour == NULL || stack->count != 1 || (guint)a->slot >= CRAFT_ARMOUR_N_SLOTS || a->slot == CRAFT_ARMOUR_OFFHAND ||
+	    !craft_item_stack_is_empty(craft_inventory_get(s->armour, (guint)a->slot)))
+		return FALSE;
+	craft_inventory_set(s->armour, (guint)a->slot, stack);
+	s->inv_dirty = TRUE;
+	return TRUE;
+}
+
+/**
  * craft_grid_inv_put_on: (skip)
  * @self: the server
  * @s: a player

@@ -21,6 +21,7 @@
 #include <math.h>
 
 #define MAX_LYING (4096)
+#define GIVE_UP     (1200u)  /* ticks a thing waits for the car it lay in, with somebody near */
 #define KEEP_DAYS CRAFT_LYING_DAYS
 #define FELL_WITHIN (96.0) /* blocks from where somebody died that their things roll, or a river carries them */
 
@@ -31,6 +32,9 @@ typedef struct
 	guint64        expires;   /* world time (ticks) it is forgotten at */
 	guint32        of_dead;   /* who dropped it by dying (craft_lying_owner()), 0: nobody */
 	CraftItemStack stack;
+	guint64        aboard;    /* (0.127) the camper or car it lies in, 0: none */
+	gdouble        at[3];     /* where in it */
+	guint          waited;    /* ticks somebody was where it lay and that car was not (not saved) */
 } Lying;
 
 /* what a thing on the ground is, to be put down again */
@@ -45,6 +49,8 @@ lying_record(
 	out->of_dead = craft_item_entity_get_of_dead(item);
 	out->expires = craft_server_get_level_time(self) + (out->of_dead ? KEEP_DAYS : 1) * 24000;
 	out->stack = *craft_item_entity_get_stack(item);
+	craft_item_entity_aboard(item, &out->aboard, out->at);
+	out->waited = 0;
 }
 
 /**
@@ -108,6 +114,38 @@ craft_lying_unpark(
 
 		if (now > l->expires)
 			continue;
+		/* (0.127) what lay in a car waits for the car, wherever that is now */
+		if (l->aboard != 0)
+		{
+			guint k;
+
+			for (k = 0; k < self->regions->len; k++)
+			{
+				CraftTickRegion *r = g_ptr_array_index(self->regions, k);
+				CraftVehicle *car = craft_car_room_find(r, l->aboard);
+
+				if (car != NULL && craft_vehicle_get_camper(car) != NULL)
+				{
+					lrg_voxel_grid_to_world(((CraftCamper *)craft_vehicle_get_camper(car))->grid, l->at, l->pos);
+					break;
+				}
+			}
+			if (k == self->regions->len)
+			{
+				CraftChunkPos lay;
+				gint64 key;
+
+				/* a car that is no more: then it lies where the car last was */
+				craft_chunk_pos_from_block((gint)floor(l->pos[0]), (gint)floor(l->pos[1]), (gint)floor(l->pos[2]), &lay);
+				key = craft_server_section_of_chunk(self, lay.x, lay.z);
+				if (g_hash_table_lookup(self->section_owner, &key) != NULL && ++l->waited > GIVE_UP)
+					l->aboard = 0;
+				if (left != i)
+					g_array_index(self->lying, Lying, left) = *l;
+				left++;
+				continue;
+			}
+		}
 		craft_chunk_pos_from_block((gint)floor(l->pos[0]), (gint)floor(l->pos[1]), (gint)floor(l->pos[2]), &c);
 		skey = craft_server_section_of_chunk(self, c.x, c.z);
 		owner = g_hash_table_lookup(self->section_owner, &skey);
@@ -126,6 +164,8 @@ craft_lying_unpark(
 		craft_entity_set_position(e, l->pos[0], l->pos[1], l->pos[2]);
 		craft_entity_set_age(e, l->age);
 		craft_item_entity_set_of_dead(CRAFT_ITEM_ENTITY(e), l->of_dead);
+		if (l->aboard != 0)
+			craft_item_entity_set_aboard(CRAFT_ITEM_ENTITY(e), l->aboard, l->at);
 		craft_entity_set_id(e, craft_server_next_id(self));
 		g_ptr_array_add(owner->entities, e);
 	}
@@ -260,9 +300,15 @@ lying_write(
 	const CraftItemDef *def = craft_item_registry_get(self->items, l->stack.item);
 
 	if (def != NULL && l->stack.count > 0)
-		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u, %u]\n",
+		g_string_append_printf(out, "  - [%.3f, %.3f, %.3f, %u, %" G_GUINT64_FORMAT ", %s, %u, %u, %u, %u",
 		                       l->pos[0], l->pos[1], l->pos[2], l->age, l->expires, def->name,
 		                       l->stack.count, l->stack.damage, l->stack.data, l->of_dead);
+	else
+		return;
+	/* (world format 61) and in which camper or car */
+	if (l->aboard != 0)
+		g_string_append_printf(out, ", \"%" G_GUINT64_FORMAT "\", %.3f, %.3f, %.3f", l->aboard, l->at[0], l->at[1], l->at[2]);
+	g_string_append(out, "]\n");
 }
 
 /**
@@ -363,10 +409,10 @@ craft_lying_load(
 		YamlSequence *row = yaml_sequence_get_sequence_element(list, i);
 		const CraftItemDef *def;
 		const gchar *name;
-		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, 0, { 0, 0, 0, 0 } };
+		Lying l = { { 0.0, 0.0, 0.0 }, 0, 0, 0, { 0, 0, 0, 0 }, 0, { 0.0, 0.0, 0.0 }, 0 };
 		guint k;
 
-		if (row == NULL || yaml_sequence_get_length(row) != 10)
+		if (row == NULL || (yaml_sequence_get_length(row) != 10 && yaml_sequence_get_length(row) != 14))
 			continue;
 		for (k = 0; k < 3; k++)
 			l.pos[k] = yaml_sequence_get_double_element(row, k);
@@ -385,6 +431,19 @@ craft_lying_load(
 		l.stack.damage = (guint16)CLAMP(yaml_sequence_get_int_element(row, 7), 0, G_MAXUINT16);
 		l.stack.data = (guint32)CLAMP(yaml_sequence_get_int_element(row, 8), 0, (gint64)G_MAXUINT32);
 		l.of_dead = (guint32)CLAMP(yaml_sequence_get_int_element(row, 9), 0, (gint64)G_MAXUINT32);
+		if (yaml_sequence_get_length(row) == 14)
+		{
+			const gchar *uid = yaml_sequence_get_string_element(row, 10);
+
+			l.aboard = (uid != NULL) ? g_ascii_strtoull(uid, NULL, 10) : 0;
+			for (k = 0; k < 3; k++)
+			{
+				l.at[k] = yaml_sequence_get_double_element(row, 11 + k);
+				/* Fix: CWE-1284 - no place in any car: it lies where it was */
+				if (!isfinite(l.at[k]) || l.at[k] < 0.0 || l.at[k] > 256.0)
+					l.aboard = 0;
+			}
+		}
 		g_array_append_val(self->lying, l);
 	}
 	return TRUE;

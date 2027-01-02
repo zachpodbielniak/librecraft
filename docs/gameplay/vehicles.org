@@ -63,6 +63,7 @@ All of them are data: =data/vehicles.yaml= (speeds, tanks, seats, boxes); the mo
 - *Ground*: wheels grip asphalt best (and go a quarter faster on it: roads are worth building, see [[file:oil/index.org][asphalt]]); grass and dirt 0.8 of that; sand and gravel half (and slower); snow 0.35; ice 0.15. Water slows wheels to a crawl.
 - *Climbing*: the motorcycle, ATV and truck drive up one-block steps; a two-block wall stops them.
 - *Crashes*: hitting a wall faster than 6 blocks a second, or landing harder than 12, damages the vehicle (more for a heavy one); past 12 the riders are hurt too, and past 14 a motorcycle throws its rider off.
+- *Running over* (0.127): from 3 blocks a second (11 km/h) a land vehicle hurts the creatures in its way by its speed and weight and throws them ahead: a truck kills a zombie at about 20 km/h, a motorcycle at speed only hurts it.  Slower it pushes its way through.  In somebody else's [[file:claims.org][claim]] only monsters are hurt, and players never are.
 - *The dashboard* above the hotbar shows the speed, the fuel and the health.
 - In first person the rider's eye is a seated player's; a closed cab (the truck's) is not drawn around its own rider.
 

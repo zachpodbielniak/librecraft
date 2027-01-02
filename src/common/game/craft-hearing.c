@@ -85,9 +85,9 @@ craft_hearing_table_init(
 	self->reference = 150.0;
 	self->threshold = 5.0;
 	self->fade = 25.0;
-	self->ring = 42.0;
+	self->ring = 9.0;
 	self->pile = 0.35;
-	self->longest = 1800.0;
+	self->longest = 120.0;
 }
 
 /* ── the file ────────────────────────────────────────────────────────── */
@@ -741,7 +741,8 @@ craft_hearing_table_recover(
 	ears->dose *= pow(0.5, seconds / self->fade);
 	if (ears->dose < 1.0e-4)
 		ears->dose = 0.0;
-	ears->ringing = MAX(ears->ringing - seconds, 0.0);
+	/* (also what was saved when they rang for half an hour, 0.127) */
+	ears->ringing = CLAMP(ears->ringing - seconds, 0.0, self->longest);
 }
 
 /**
@@ -756,7 +757,7 @@ gdouble
 craft_hearing_ring_strength(
 	gdouble ringing
 ){
-	return (isfinite(ringing) && ringing > 0.0) ? 1.0 - exp(-ringing / 150.0) : 0.0;
+	return (isfinite(ringing) && ringing > 0.0) ? 1.0 - exp(-ringing / 32.0) : 0.0;
 }
 
 /**
@@ -769,5 +770,5 @@ gdouble
 craft_hearing_ring_muffle(
 	gdouble ringing
 ){
-	return (isfinite(ringing) && ringing > 0.0) ? 34.0 * (1.0 - exp(-ringing / 260.0)) : 0.0;
+	return (isfinite(ringing) && ringing > 0.0) ? 34.0 * (1.0 - exp(-ringing / 56.0)) : 0.0;
 }

@@ -39,6 +39,7 @@ struct _CraftBody
 	guint64           expires;    /* world time (ticks) it is gone at */
 	gdouble           yaw;
 	guint64           aboard;     /* (0.96) the camper or car it lies in, 0: none */
+	guint             car_id;     /* (0.127) that one's entity, for the clients */
 	gdouble           at[3];      /* where in it, in its grid */
 	gboolean          players;    /* (0.97) a player's: people pick at it slowly */
 	guint64           pick_after; /* and not before then (world time) */
@@ -106,6 +107,11 @@ craft_body_tick(
 		{
 			gdouble pos[3];
 
+			if (self->car_id != craft_entity_get_id(CRAFT_ENTITY(v)))
+			{
+				self->car_id = craft_entity_get_id(CRAFT_ENTITY(v));
+				craft_entity_mark_data_changed(entity);
+			}
 			lrg_voxel_grid_to_world(((CraftCamper *)craft_vehicle_get_camper(v))->grid, self->at, pos);
 			if (isfinite(pos[0]) && isfinite(pos[1]) && isfinite(pos[2]))
 				craft_entity_set_position(entity, pos[0], pos[1], pos[2]);
@@ -140,6 +146,7 @@ craft_body_describe(
 	g_variant_builder_add(extra, "{sv}", "yaw", g_variant_new_double(self->yaw));
 	if (self->model != NULL)
 		g_variant_builder_add(extra, "{sv}", "model", g_variant_new_string(self->model));
+	g_variant_builder_add(extra, "{sv}", "aboard", g_variant_new("(uddd)", self->car_id, self->at[0], self->at[1], self->at[2]));
 }
 
 static void
@@ -277,13 +284,12 @@ craft_bodies_create(
 	b->players = TRUE;
 	b->pick_after = craft_server_get_level_time(self) + LEFT_ALONE;
 	{
-		CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
+		CraftVehicle *v = craft_mobile_grid_aboard_at(region, s->pos, b->at);
 
 		/* in a car or a camper: on its floor, and along with it */
 		if (v != NULL)
 		{
 			b->aboard = craft_vehicle_get_uid(v);
-			lrg_voxel_grid_to_local(((CraftCamper *)craft_vehicle_get_camper(v))->grid, s->pos, b->at);
 			craft_entity_set_position(CRAFT_ENTITY(b), s->pos[0], s->pos[1], s->pos[2]);
 		}
 		else

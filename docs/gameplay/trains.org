@@ -127,9 +127,12 @@ Cargo goes on and off at stations (below), from and into the chests and tanks be
 | F5 | the train from outside, or the view from the seat (0.121) |
 | mouse wheel | from outside: nearer, further |
 | G | into the nearest car with a room, also at full speed, and from that car back into the cab (0.121) |
+| L | the headlights (0.127, [[#lights][Lights]]) |
+| O | the lamps in and on the cars |
+| , and . | the floodlights to the left, and to the right |
 | sneak (Shift) | out, beside the cab |
 
-The keys are =client.controls.keys.train_reverse=, =horn=, =drive_view= and =go_inside=.  On a controller the view is the d-pad's right and the way inside a press of the right stick.
+The keys are =client.controls.keys.train_reverse=, =horn=, =drive_view= and =go_inside=.  On a controller the view is the View button (0.127; it was the d-pad's right), the way inside a press of the right stick, and the d-pad switches the lights.
 
 [[file:../images/m114-driving.png]]
 
@@ -140,6 +143,35 @@ The keys are =client.controls.keys.train_reverse=, =horn=, =drive_view= and =go_
 One sees the train one drives from behind and above (0.121): all of it when it is not longer than three cars.  The mouse or the right stick turns the view, and it turns with the train in bends.  In a tunnel the camera comes nearer; it never looks into a car.  Nothing is aimed at from out there.  F5 goes into the seat, and the game remembers it (=client.controls.train_view=).  Cars, trucks, boats and aircraft have the same key and begin in the seat (=client.controls.vehicle_view=).
 
 Food, drink and medicine in your hand are taken with the use key in the seat as well (0.122), in every vehicle.
+
+** Lights
+:PROPERTIES:
+:CUSTOM_ID: lights
+:END:
+[[file:../images/m120-train-lights.png]]
+
+Every train has lights (0.127), each switched for the whole train.  The dashboard's second line says which are on.
+
+| Lights | Key | Controller | What they light |
+|--------+-----+------------+-----------------|
+| headlights | L | d-pad up | the track ahead; running backwards, the last car's end |
+| cars | O | d-pad down | one after the other: inside, inside and outside, outside, off |
+| left floodlights | , | d-pad left | one on each car's left side: across a street |
+| right floodlights | . | d-pad right | the same on the right |
+
+- The keys work *in the cab and in the cars*; the d-pad only in the cab, since on foot it does other things.  Left and right are the driver's: in an engine coupled the other way round they are too.
+- Who may switch them: the driver, and in a car who may touch what is in it (its owner, their party, who is trusted).
+- They need no fuel and no battery, attract nobody, and stay as they are when the world is left.
+- A [[file:zombie-train.org][zombie train]] starts with its headlights and the lamps in its cars on.
+- The keys are =client.controls.keys.light_head=, =light_cars=, =light_left= and =light_right=, the buttons the same under =client.controls.pad=.  If your settings file already names =dpad-right= for =drive_view=, change one of the two on the controls screen.
+
+[[file:../images/m120-car-lamps.png]]
+
+** Creatures on the track
+:PROPERTIES:
+:CUSTOM_ID: run-over
+:END:
+Any train faster than 3 blocks a second runs over the monsters in its way (0.127): 2.5 damage for each block a second.  Animals and peaceful people are only thrown clear, or a line past a farm would empty it.
 
 ** Through the train
 :PROPERTIES:

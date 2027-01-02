@@ -2354,7 +2354,7 @@ trains_near(
 		GVariantBuilder cars;
 		gboolean near = FALSE;
 		guint i;
-		guint16 flags = (guint16)((t->horn ? 1 : 0) | (t->derailed ? 2 : 0) | (t->speed > 0.05 ? 4 : 0) | 8);
+		guint16 flags = (guint16)((t->horn ? 1 : 0) | (t->derailed ? 2 : 0) | (t->speed > 0.05 ? 4 : 0) | 8 | (t->lights << 8));
 
 		g_variant_builder_init(&cars, G_VARIANT_TYPE("a(qudddd)"));
 		for (i = 0; i < t->cars->len; i++)
@@ -2472,6 +2472,50 @@ hit_by_trains(
 			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_TELEPORT, "(ddddd)", s->pos[0], s->pos[1], s->pos[2],
 			                                              s->yaw, s->pitch));
 			return;
+		}
+	}
+}
+
+/* (0.127) creatures on the track are run over by any train */
+static void
+run_over(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftRailway    *rail
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	g_hash_table_iter_init(&iter, rail->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		Train *t = v;
+		guint i;
+
+		if (t->speed < 3.0)
+			continue;
+		for (i = 0; i < t->cars->len; i++)
+		{
+			const CraftRollingStock *rs = stock_of(rail, &g_array_index(t->cars, TrainCar, i));
+			gdouble pos[3];
+			gdouble yaw;
+			guint k;
+
+			if (rs == NULL)
+				continue;
+			craft_train_car_pose(rail, t, i, pos, &yaw);
+			/* Fix: CWE-400 - only where somebody is: every region went through
+			 * all its creatures for each car of every train in the world */
+			for (k = 0; k < region->sessions->len; k++)
+			{
+				const CraftSession *near = g_ptr_array_index(region->sessions, k);
+
+				if (fabs(near->pos[0] - pos[0]) < 128.0 && fabs(near->pos[2] - pos[2]) < 128.0)
+					break;
+			}
+			if (k == region->sessions->len)
+				continue;
+			craft_hits_by_car(self, region, pos, yaw, rs->length, rs->width, rs->height, rs->room != CRAFT_CAR_ROOM_NONE, t->speed * t->moving);
 		}
 	}
 }
@@ -2616,6 +2660,8 @@ craft_railway_session_tick(
 	if ((region->ticks + s->id) % 2 == 0 && g_hash_table_size(rail->trains) > 0)
 		near = trains_near(rail, s->pos);
 	hit_by_trains(self, region, rail, s);
+	if (region->sessions->len > 0 && g_ptr_array_index(region->sessions, 0) == s)
+		run_over(self, region, rail);
 	g_rec_mutex_unlock(&rail->lock);
 	if (near != NULL)
 		craft_session_send(s, craft_packet_new(CRAFT_PACKET_TRAINS, near));
@@ -3132,6 +3178,34 @@ craft_railway_handle(
 			g_rec_mutex_unlock(&rail->lock);
 			return TRUE;
 		}
+	case CRAFT_PACKET_TRAIN_LIGHTS:
+		{
+			guint id;
+			guchar lights;
+			Train *t;
+			guint car;
+			guint seat;
+
+			g_variant_get(body, "(uy)", &id, &lights);
+			g_rec_mutex_lock(&rail->lock);
+			/* Fix: CWE-862 - the driver's switches, and those of who stands in
+			 * one of its cars and may touch what is in it; nobody else's */
+			if (find_rider(rail, s->id, &t, &car, &seat))
+			{
+				if (t->id == id && seat == 0 && stock_of(rail, &g_array_index(t->cars, TrainCar, car))->traction != CRAFT_TRACTION_NONE)
+					t->lights = lights & CRAFT_TRAIN_LIGHTS_ALL;
+			}
+			else if (!s->dead && s->mode != CRAFT_GAME_MODE_SPECTATOR && (t = g_hash_table_lookup(rail->trains, GUINT_TO_POINTER(id))) != NULL)
+			{
+				CraftVehicle *v = craft_mobile_grid_aboard(region, s->pos);
+
+				for (car = 0; v != NULL && car < t->cars->len; car++)
+					if (g_array_index(t->cars, TrainCar, car).room == craft_vehicle_get_uid(v) && craft_mobile_grid_may_touch(v, s))
+						t->lights = lights & CRAFT_TRAIN_LIGHTS_ALL;
+			}
+			g_rec_mutex_unlock(&rail->lock);
+			return TRUE;
+		}
 	case CRAFT_PACKET_TRAIN_USE:
 		{
 			guint id;
@@ -3170,6 +3244,8 @@ craft_train_save(
 	/* 0.76 (world format 41): the hidden stop it still stands at */
 	if (t->site != 0)
 		g_string_append_printf(out, "\n    site: %" G_GINT64_FORMAT "\n    touched: %s", t->site, t->touched ? "true" : "false");
+	if (t->lights != 0)
+		g_string_append_printf(out, "\n    lights: %u", t->lights);
 	g_string_append_printf(out, "\n    front: %.6f\n    speed: %.4f\n    moving: %d\n    reverser: %d\n    throttle: %.3f\n"
 	                       "    brake: %.3f\n    automatic: %s\n    derailed: %s\n    stop: %u\n    path:\n",
 	                       t->front_u, t->speed, t->moving, t->reverser, t->throttle, t->brake, t->automatic ? "true" : "false",
@@ -3320,6 +3396,7 @@ craft_train_load(
 	t->brake = num(m, "brake", 0.0, 0.0, 1.0);
 	t->automatic = yes(m, "automatic");
 	t->derailed = yes(m, "derailed");
+	t->lights = (guint8)num(m, "lights", 0.0, 0.0, (gdouble)CRAFT_TRAIN_LIGHTS_ALL);
 	t->stop = (guint)num(m, "stop", 0.0, 0.0, RAIL_MAX_STOPS);
 	{
 		const gchar *site = yaml_mapping_get_string_member(m, "site");

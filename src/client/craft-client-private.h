@@ -107,6 +107,10 @@ typedef enum
 	CRAFT_KEY_SWAP_HANDS,
 	CRAFT_KEY_DRIVE_VIEW,   /* what one drives, from outside or from the seat (0.121) */
 	CRAFT_KEY_GO_INSIDE,    /* from a train's cab into the car behind, and back (0.121) */
+	CRAFT_KEY_LIGHT_HEAD,   /* a train's headlights (0.127) */
+	CRAFT_KEY_LIGHT_CARS,   /* the lamps in and on its cars, one after the other */
+	CRAFT_KEY_LIGHT_LEFT,   /* its floodlights to the left */
+	CRAFT_KEY_LIGHT_RIGHT,  /* and to the right */
 	CRAFT_N_KEYS
 } CraftKey;
 
@@ -165,7 +169,15 @@ typedef struct
 	gboolean seated;   /* a person who sits (0.97) */
 	gboolean lights;   /* a light tower's lights are on */
 	GVariant *extra;   /* (owned) (nullable) what the server last said of it (0.41: a projectile's flight) */
+	gint64   hit_at;   /* (0.127) when it was last hit: it flinches */
+	gint64   fell_at;  /* when it died, 0: it lives (craft-client-gore.c) */
+	gdouble  thrown[3]; /* and where the blow throws it, blocks a second */
+	guint    aboard;   /* (0.127) the camper or car it lies in, 0: none */
+	gdouble  at[3];    /* where in that, in its own blocks */
 } CraftClientEntity;
+
+/* blood, stains and the dead one sees (craft-client-gore.c, 0.127) */
+typedef struct _CraftClientGore CraftClientGore;
 
 /* another player */
 typedef struct
@@ -223,6 +235,8 @@ typedef struct
 	gint    z;
 	guint16 id;
 	guint16 state;
+	gint64  since;     /* when its chunk came, 0 for one set down since (0.127) */
+	gboolean shown;    /* the floor it stands on has been drawn */
 } CraftClientMachine;
 
 /* every sound effect under data/sounds (craft-client-audio.c) */
@@ -359,6 +373,7 @@ struct _CraftClient
 	gfloat                  daylight;     /* 0 (night) .. 1 (day), from the sky this frame */
 	LrgVoxelFluidFx        *fluid_fx;     /* (owned) splashes and ripples (craft-client-splash.c) */
 	guint                   fluid_fx_level; /* client.graphics.particles applied: 0 off .. 3 all */
+	CraftClientGore        *gore;         /* (owned) (nullable) blood and the fallen (craft-client-gore.c) */
 	gdouble                 wake_timer;   /* seconds since the player's last wake ring */
 	gdouble                 swim_timer;   /* seconds since the player's last swim stroke sound */
 	LrgVoxelWeatherFx      *weather_fx;   /* (owned) rain and snow (craft-client-weather.c) */
@@ -857,6 +872,44 @@ void     craft_client_audio_splash        (CraftClient     *self,
                                            const gdouble   *pos);
 
 /* craft-client-splash.c */
+void     craft_client_entity_free         (gpointer         data);
+void     craft_client_entity_place        (CraftClient             *self,
+                                           const CraftClientEntity *e,
+                                           gdouble                  f,
+                                           gdouble                 *out);
+void     craft_client_gore_reset          (CraftClient     *self);
+void     craft_client_gore_hit            (CraftClient     *self,
+                                           GVariant        *body);
+gboolean craft_client_gore_gone           (CraftClient       *self,
+                                           CraftClientEntity *e);
+void     craft_client_gore_body           (CraftClient       *self,
+                                           CraftClientEntity *body);
+void     craft_client_gore_frame          (CraftClient     *self,
+                                           gdouble          dt);
+void     craft_client_gore_draw           (CraftClient     *self);
+void     craft_client_gore_count          (CraftClient     *self,
+                                           guint           *drops,
+                                           guint           *stains,
+                                           guint           *fallen);
+gboolean craft_client_rv_to_world         (CraftClient     *self,
+                                           guint            id,
+                                           const gdouble   *at,
+                                           gdouble         *out);
+guint    craft_client_rv_train            (CraftClient     *self);
+void     craft_client_trains_on_foot      (CraftClient     *self);
+guint    craft_client_train_lights        (CraftClient     *self,
+                                           guint            train);
+guint    craft_client_train_switch        (CraftClient     *self,
+                                           guint            lights,
+                                           gboolean         turned);
+typedef void (*CraftClientLampFunc)(const gdouble *pos,
+                                    gdouble        heading,
+                                    gdouble        tilt,
+                                    guint          which,
+                                    gpointer       user_data);
+void     craft_client_trains_lamps        (CraftClient         *self,
+                                           CraftClientLampFunc  func,
+                                           gpointer             user_data);
 void     craft_client_splash_init         (CraftClient     *self);
 void     craft_client_splash_shutdown     (CraftClient     *self);
 void     craft_client_splash_reset        (CraftClient     *self);

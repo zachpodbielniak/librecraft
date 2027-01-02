@@ -78,6 +78,27 @@ craft_rail_geom_grade(
 /* ── rolling stock (data/rolling-stock.yaml) ─────────────────────────── */
 
 /**
+ * CraftTrainLights:
+ * @CRAFT_TRAIN_LIGHTS_HEAD: the headlights, at the end it runs to
+ * @CRAFT_TRAIN_LIGHTS_INSIDE: the lamps in its cars
+ * @CRAFT_TRAIN_LIGHTS_OUTSIDE: the lamps along its cars' outsides
+ * @CRAFT_TRAIN_LIGHTS_LEFT: floodlights to the left of who looks ahead along it
+ * @CRAFT_TRAIN_LIGHTS_RIGHT: and to the right
+ * @CRAFT_TRAIN_LIGHTS_ALL: all of them
+ *
+ * A train's lights (0.127), each switched for the whole train.
+ */
+typedef enum
+{
+	CRAFT_TRAIN_LIGHTS_HEAD = 1 << 0,
+	CRAFT_TRAIN_LIGHTS_INSIDE = 1 << 1,
+	CRAFT_TRAIN_LIGHTS_OUTSIDE = 1 << 2,
+	CRAFT_TRAIN_LIGHTS_LEFT = 1 << 3,
+	CRAFT_TRAIN_LIGHTS_RIGHT = 1 << 4,
+	CRAFT_TRAIN_LIGHTS_ALL = (1 << 5) - 1
+} CraftTrainLights;
+
+/**
  * CraftTraction:
  * @CRAFT_TRACTION_NONE: a car: pulled
  * @CRAFT_TRACTION_STEAM: a coal (or charcoal, coke) fire and a water tank

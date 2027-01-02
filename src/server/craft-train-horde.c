@@ -724,7 +724,11 @@ craft_train_horde_zombie(
 		craft_entity_set_velocity(e, u->side[0] * out * 4.0, 3.0, u->side[1] * out * 4.0);
 		if (front && u->plough == 0)
 			g_atomic_int_inc(&u->struck);
+		/* (0.127) which way it went, for the blood */
+		ctx->region->blow[0] = u->side[0] * out * u->speed;
+		ctx->region->blow[2] = u->side[1] * out * u->speed;
 		craft_entity_hurt(e, ctx, u->speed * (front ? 2.5 * (1.0 + u->plough) : 0.8), 0);
+		memset(ctx->region->blow, 0, sizeof ctx->region->blow);
 		return TRUE;
 	}
 

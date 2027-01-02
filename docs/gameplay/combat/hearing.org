@@ -21,21 +21,21 @@ The mark at the lower right says how long yet.
 | What | Bare ears | With ear muffs |
 |------+-----------+----------------|
 | a rifle, pistol or shotgun in the open, a few shots | nothing | nothing |
-| a magazine of the SMG in the open | some 3 minutes | nothing |
-| a rifle with a muzzle brake in the open, one shot | a minute and a half | nothing |
-| somebody fires a rifle a metre beside you, in the open | half a minute | nothing |
-| the same just ahead of the muzzle | a minute | nothing |
-| any gun in a small room, one shot | 5 to 7 minutes | nothing |
-| the same with a muzzle brake | 11 minutes | nothing |
-| five rifle shots in a small room | 20 minutes | nothing |
-| the same in a larger room with its door open | 2 to 4 minutes | nothing |
-| a rifle in a large hall, one shot | a few seconds | nothing |
-| TNT nine blocks off | 5 minutes | nothing |
-| TNT twenty blocks off | half a minute | nothing |
+| a magazine of the SMG in the open | three quarters of a minute | nothing |
+| a rifle with a muzzle brake in the open, one shot | 20 seconds | nothing |
+| somebody fires a rifle a metre beside you, in the open | 5 seconds | nothing |
+| the same just ahead of the muzzle | 13 seconds | nothing |
+| any gun in a small room, one shot | 70 to 90 seconds | nothing |
+| the same with a muzzle brake | 2 minutes | nothing |
+| five rifle shots in a small room | 2 minutes | nothing |
+| the same in a larger room with its door open | half a minute | nothing |
+| a rifle in a large hall, one shot | a second | nothing |
+| TNT nine blocks off | one to two minutes | nothing |
+| TNT twenty blocks off | 10 seconds | nothing |
 | TNT a hundred blocks off | nothing | nothing |
 
 - *It adds up.* Shots close together count together; half of it is forgotten every 25 seconds. While ears ring, each further bang makes it longer.
-- *The most is half an hour.*
+- *The most is two minutes* (0.127; it was half an hour, and hardly any fight in a house went without a quarter of one).
 - *It is kept* when you leave and come back. In creative nobody's ears ring.
 - *There is no sound without air*: outside on the Moon and Mars nothing rings.
 - *Walls help.* Round a corner a shot is much weaker, behind a wall it is harmless.

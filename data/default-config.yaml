@@ -101,6 +101,10 @@ client:
     # One of: all|decreased|minimal|off. Default: all.
     particles: all
 
+    # Blood when a creature is shot, hit or run over, and the stains it leaves for a minute and a half (0.127). Off: they still flinch and fall. How much there is follows client.graphics.particles.
+    # true or false. Default: true.
+    blood: true
+
     # How far and how sharp sun shadows are. Each cascade draws the terrain again: low is one 1024 px cascade over 64 blocks, medium two over 96, high three 2048 px cascades over 220.
     # One of: low|medium|high. Default: medium. Needs a restart.
     shadow_quality: medium
@@ -318,6 +322,22 @@ client:
       # Default: "G".
       go_inside: "G"
 
+      # In a train's cab or its cars: the headlights on or off (0.127).
+      # Default: "L".
+      light_head: "L"
+
+      # In a train's cab or its cars: the cars' lamps, one after the other: inside, inside and outside, outside, off (0.127).
+      # Default: "O".
+      light_cars: "O"
+
+      # In a train's cab or its cars: the floodlights to the left (0.127).
+      # Default: "COMMA".
+      light_left: "COMMA"
+
+      # In a train's cab or its cars: the floodlights to the right (0.127).
+      # Default: "PERIOD".
+      light_right: "PERIOD"
+
     # Gamepads (0.51): every controller libregnum knows (Xbox, PlayStation, Switch Pro, the Steam Controller, the Steam Deck and the Steam Frame, any other as generic). The left stick moves, the right looks, the bumpers step the hotbar, menu pauses; each action below is a role of the controller presets (face-south, face-east, face-west, face-north, trigger-left, trigger-right, page-previous, page-next, stick-left-click, stick-right-click, dpad-up, dpad-down, dpad-left, dpad-right, view, menu; on Valve's pads also back-left-upper, back-right-upper, back-left-lower, back-right-lower (the grips: L4 R4 L5 R5), quick-access, left-trackpad-click and right-trackpad-click (0.53); empty: none). See docs/gameplay/controllers.org.
     pad:
 
@@ -453,13 +473,29 @@ client:
       # Default: "back-right-lower".
       swap_hands: "back-right-lower"
 
-      # Driving: see the train or vehicle from outside, or from the seat (0.121). In a cab the button does not open the recipe book.
-      # Default: "dpad-right".
-      drive_view: "dpad-right"
+      # Driving: see the train or vehicle from outside, or from the seat (0.121). In a seat the button does not show or hide the recipe tracker.
+      # Default: "view".
+      drive_view: "view"
 
       # From a train's cab into the nearest car with a room, and back (0.121).
       # Default: "stick-right-click".
       go_inside: "stick-right-click"
+
+      # Driving a train: the headlights on or off (0.127). The four light buttons mean this only in a train's cab.
+      # Default: "dpad-up".
+      light_head: "dpad-up"
+
+      # Driving a train: the cars' lamps: inside, inside and outside, outside, off (0.127).
+      # Default: "dpad-down".
+      light_cars: "dpad-down"
+
+      # Driving a train: the floodlights to the left (0.127).
+      # Default: "dpad-left".
+      light_left: "dpad-left"
+
+      # Driving a train: the floodlights to the right (0.127).
+      # Default: "dpad-right".
+      light_right: "dpad-right"
 
   # The recipe book (B) and the recipe tracker (0.45).
   recipes:

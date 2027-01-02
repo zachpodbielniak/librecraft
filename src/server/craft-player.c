@@ -3516,6 +3516,7 @@ craft_player_handle(
 			craft_vehicles_dismount(self, region, s);
 		return TRUE;
 	case CRAFT_PACKET_TRAIN_CONTROL:
+	case CRAFT_PACKET_TRAIN_LIGHTS:
 	case CRAFT_PACKET_TRAIN_USE:
 		return craft_railway_handle(self, region, s, packet);
 	case CRAFT_PACKET_GRID_TAKE:
@@ -3632,6 +3633,27 @@ craft_player_handle(
 
 /* ── the per-tick rules ──────────────────────────────────────────────── */
 
+/* (0.127) no room for it, but a place to wear it; whether it was put on */
+static gboolean
+dress(
+	CraftServer     *self,
+	CraftSession    *s,
+	CraftItemEntity *item
+){
+	const CraftItemDef *def = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);
+	g_autofree gchar *name = NULL;
+	g_autofree gchar *line = NULL;
+
+	if (def == NULL || !craft_grid_inv_dress(self, s, craft_item_entity_get_stack(item)))
+		return FALSE;
+	craft_item_entity_set_count(item, 0);
+	s->ground_moved = TRUE;
+	name = craft_recipe_humanize(def->name);
+	line = g_strdup_printf("Put on: %s", name);
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
+	return TRUE;
+}
+
 /*
  * pick_up:
  *
@@ -3684,6 +3706,8 @@ pick_up(
 		/* (0.71) what fits in no grid stays where it lies */
 		if (!craft_grid_inv_has_room(self, s, craft_item_entity_get_stack(item)))
 		{
+			if (dress(self, s, item))
+				continue;
 			stays = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);
 			continue;
 		}
@@ -3694,7 +3718,7 @@ pick_up(
 			s->inv_dirty = TRUE;
 			s->ground_moved = TRUE;
 		}
-		else
+		else if (!dress(self, s, item))
 			stays = craft_item_registry_get(self->items, craft_item_entity_get_stack(item)->item);
 	}
 	/* (0.97) why it stays there is said, now and then: it looked broken */

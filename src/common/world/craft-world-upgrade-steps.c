@@ -1541,6 +1541,20 @@ upgrade_59_to_60(
 	return TRUE;
 }
 
+/* 60 → 61 (0.127): a train may have its lights on, and what lies on the floor
+ * of a car or camper says so */
+static gboolean
+upgrade_60_to_61(
+	CraftWorldUpgradeContext  *ctx,
+	gpointer                   user_data,
+	GError                   **error
+){
+	(void)ctx;
+	(void)user_data;
+	(void)error;
+	return TRUE;
+}
+
 /**
  * craft_world_upgrade_add_default_steps:
  * @self: an upgrader
@@ -1670,4 +1684,6 @@ craft_world_upgrade_add_default_steps(
 	                              upgrade_58_to_59, NULL, NULL);
 	craft_world_upgrader_add_step(self, 59, "which car of a train a player is in: more in players/ (nothing to convert)",
 	                              upgrade_59_to_60, NULL, NULL);
+	craft_world_upgrader_add_step(self, 60, "trains' lights, and what lies in their cars: more in railways.yaml and lying.yaml (nothing to convert)",
+	                              upgrade_60_to_61, NULL, NULL);
 }

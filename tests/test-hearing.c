@@ -121,8 +121,8 @@ test_machine_gun(void)
 	gdouble one = ringing(FIELD, "smg", 30, 0.1, 0, 0, NULL, FALSE, FALSE);
 	gdouble three = ringing(FIELD, "smg", 90, 0.12, 0, 0, NULL, FALSE, FALSE);
 
-	g_assert_cmpfloat(one, >, 45.0);
-	g_assert_cmpfloat(one, <, 300.0);
+	g_assert_cmpfloat(one, >, 10.0);
+	g_assert_cmpfloat(one, <, 65.0);
 	g_assert_cmpfloat(three, >, one * 1.2);
 	g_assert_cmpfloat(ringing(FIELD, "smg", 3, 0.1, 0, 0, NULL, FALSE, FALSE), ==, 0.0);
 }
@@ -134,7 +134,7 @@ test_beside(void)
 	gdouble beside = ringing(FIELD, "bolt_rifle", 1, 0, 1.0, 0.0, NULL, FALSE, FALSE);
 	gdouble before = ringing(FIELD, "bolt_rifle", 1, 0, 0.8, 0.8, NULL, FALSE, FALSE);
 
-	g_assert_cmpfloat(beside, >, 5.0);
+	g_assert_cmpfloat(beside, >, 1.0);
 	g_assert_cmpfloat(before, >, beside);
 	g_assert_cmpfloat(ringing(FIELD, "bolt_rifle", 3, 1.2, 12.0, 0.0, NULL, FALSE, FALSE), ==, 0.0);
 	/* and behind them all is well */
@@ -151,15 +151,17 @@ test_indoors(void)
 	guint i;
 
 	for (i = 0; i < G_N_ELEMENTS(guns); i++)
-		g_assert_cmpfloat(ringing(ROOM, guns[i], 1, 0, 0, 0, NULL, FALSE, FALSE), >, 40.0);
+		g_assert_cmpfloat(ringing(ROOM, guns[i], 1, 0, 0, 0, NULL, FALSE, FALSE), >, 9.0);
 	bare = ringing(ROOM, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE);
 	braked = ringing(ROOM, "bolt_rifle", 1, 0, 0, 0, NULL, TRUE, FALSE);
 	g_assert_cmpfloat(braked, >, bare * 1.2);
-	g_assert_cmpfloat(ringing(FIELD, "bolt_rifle", 1, 0, 0, 0, NULL, TRUE, FALSE), >, 10.0);
+	g_assert_cmpfloat(ringing(FIELD, "bolt_rifle", 1, 0, 0, 0, NULL, TRUE, FALSE), >, 2.0);
 	/* a hall is kinder than a room, a second shot is not */
-	g_assert_cmpfloat(ringing(HALL, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE), >, 1.0);
+	g_assert_cmpfloat(ringing(HALL, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE), >, 0.2);
 	g_assert_cmpfloat(ringing(HALL, "bolt_rifle", 1, 0, 0, 0, NULL, FALSE, FALSE), <, bare * 0.6);
-	g_assert_cmpfloat(ringing(ROOM, "bolt_rifle", 5, 1.2, 0, 0, NULL, FALSE, FALSE), >, bare * 1.5);
+	g_assert_cmpfloat(ringing(ROOM, "bolt_rifle", 5, 1.2, 0, 0, NULL, FALSE, FALSE), >, MIN(bare * 1.3, 119.0));
+	/* two minutes, and not a second more, whatever one does to them (0.127) */
+	g_assert_cmpfloat(ringing(ROOM, "anti_materiel_rifle", 40, 0.5, 0, 0, NULL, TRUE, FALSE), ==, 120.0);
 	/* an open door in line with the shooter lets a little out, and it is a room
 	 * all the same; a field is none */
 	{
@@ -223,8 +225,8 @@ blast(
 static void
 test_blast(void)
 {
-	g_assert_cmpfloat(blast(4.0, 9.0, 0.0), >, 240.0);
-	g_assert_cmpfloat(blast(4.0, 20.0, 0.0), >, 30.0);
+	g_assert_cmpfloat(blast(4.0, 9.0, 0.0), >, 50.0);
+	g_assert_cmpfloat(blast(4.0, 20.0, 0.0), >, 6.0);
 	g_assert_cmpfloat(blast(4.0, 20.0, 0.0), <, blast(4.0, 9.0, 0.0));
 	g_assert_cmpfloat(blast(4.0, 100.0, 0.0), ==, 0.0);
 	g_assert_cmpfloat(blast(4.0, 9.0, 27.0), ==, 0.0);
@@ -242,7 +244,7 @@ test_wane(void)
 	guint i;
 
 	craft_hearing_table_expose(table, &ears, 172.0, 1.0);
-	g_assert_cmpfloat(ears.ringing, >, 200.0);
+	g_assert_cmpfloat(ears.ringing, >, 100.0);
 	for (i = 0; ears.ringing > 0.0 && i < 4000; i++)
 	{
 		gdouble now = craft_hearing_ring_strength(ears.ringing);
@@ -253,7 +255,7 @@ test_wane(void)
 		craft_hearing_table_recover(table, &ears, 1.0);
 	}
 	g_assert_cmpuint(i, <, 4000);
-	g_assert_cmpfloat(was, <, 0.02);
+	g_assert_cmpfloat(was, <, 0.05);
 	g_assert_cmpfloat(craft_hearing_ring_strength(0.0), ==, 0.0);
 	/* the world may do without, and nonsense does nothing */
 	memset(&ears, 0, sizeof(ears));
@@ -263,7 +265,7 @@ test_wane(void)
 	/* it never lasts longer than the most */
 	for (i = 0; i < 200; i++)
 		craft_hearing_table_expose(table, &ears, 200.0, 1.0);
-	g_assert_cmpfloat(ears.ringing, <=, 1800.0);
+	g_assert_cmpfloat(ears.ringing, <=, 120.0);
 }
 
 /* ways: straight, round the door's corner, through the wall */

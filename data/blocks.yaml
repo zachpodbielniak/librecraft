@@ -2218,7 +2218,9 @@ blocks:
   - name: curtain_wall
     tiles: {all: 459}
     mode: transparent
-    color: "#5d8fc0b0"
+    # (0.127: nearly a mirror from the street, as office glass is; at b0 one
+    # saw rows of desks and hardly a floor)
+    color: "#5d8fc0dc"
     light-opacity: 0
     roughness: 0.05
   - name: stucco

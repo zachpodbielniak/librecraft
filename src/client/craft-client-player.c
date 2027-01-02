@@ -30,7 +30,7 @@ static const KeyName key_names[] = {
 	{ "BACKSPACE", KEY_BACKSPACE }, { "LEFT_SHIFT", KEY_LEFT_SHIFT }, { "RIGHT_SHIFT", KEY_RIGHT_SHIFT },
 	{ "LEFT_CONTROL", KEY_LEFT_CONTROL }, { "RIGHT_CONTROL", KEY_RIGHT_CONTROL },
 	{ "LEFT_ALT", KEY_LEFT_ALT }, { "RIGHT_ALT", KEY_RIGHT_ALT }, { "UP", KEY_UP }, { "DOWN", KEY_DOWN },
-	{ "LEFT", KEY_LEFT }, { "RIGHT", KEY_RIGHT }, { "SLASH", KEY_SLASH }, { "GRAVE", KEY_GRAVE },
+	{ "LEFT", KEY_LEFT }, { "RIGHT", KEY_RIGHT }, { "SLASH", KEY_SLASH }, { "COMMA", KEY_COMMA }, { "PERIOD", KEY_PERIOD }, { "GRAVE", KEY_GRAVE },
 	{ "F1", KEY_F1 }, { "F2", KEY_F2 }, { "F3", KEY_F3 }, { "F4", KEY_F4 }, { "F5", KEY_F5 },
 	{ "F6", KEY_F6 }, { "F7", KEY_F7 }, { "F8", KEY_F8 }, { "F9", KEY_F9 }, { "F10", KEY_F10 },
 	{ "F11", KEY_F11 }, { "F12", KEY_F12 },
@@ -51,7 +51,9 @@ static const gchar *const key_options[CRAFT_N_KEYS] = {
 	"client.controls.keys.recipe_book", "client.controls.keys.tracker",
 	"client.controls.keys.train_reverse", "client.controls.keys.horn",
 	"client.controls.keys.party_mark", "client.controls.keys.photo", "client.controls.keys.swap_hands",
-	"client.controls.keys.drive_view", "client.controls.keys.go_inside"
+	"client.controls.keys.drive_view", "client.controls.keys.go_inside",
+	"client.controls.keys.light_head", "client.controls.keys.light_cars",
+	"client.controls.keys.light_left", "client.controls.keys.light_right"
 };
 
 static gint key_code(const gchar *name);
@@ -256,6 +258,30 @@ craft_client_key_pressed(
 	return craft_client_key_hit(self, key);
 }
 
+/* whether what one drives has the controller's button of @key for itself: the
+ * view and the way inside in any seat, the lights in a train's cab (0.127),
+ * and nowhere else */
+static gboolean
+taken_by_cab(
+	CraftClient *self,
+	CraftKey     key
+){
+	static const CraftKey cab[] = {
+		CRAFT_KEY_DRIVE_VIEW, CRAFT_KEY_GO_INSIDE, CRAFT_KEY_LIGHT_HEAD, CRAFT_KEY_LIGHT_CARS, CRAFT_KEY_LIGHT_LEFT, CRAFT_KEY_LIGHT_RIGHT
+	};
+	gboolean train = self->train_driving && self->train != 0;
+	guint n = train ? G_N_ELEMENTS(cab) : self->driving ? 2 : 0;
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(cab); i++)
+		if (key == cab[i])
+			return i >= 2 && !train;
+	for (i = 0; i < n; i++)
+		if (craft_pad_same(self->pad, key, cab[i]))
+			return TRUE;
+	return FALSE;
+}
+
 /**
  * craft_client_key_hit: (skip)
  * @self: the client
@@ -272,11 +298,9 @@ craft_client_key_hit(
 ){
 	gint code = self->keys[key];
 
-	/* (0.121) in a cab two buttons of a controller mean something else than on
+	/* (0.121) in a cab some buttons of a controller mean something else than on
 	 * foot: they do not open the recipe book as well */
-	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key) &&
-	    (((!self->train_driving || self->train == 0) && !self->driving) || key == CRAFT_KEY_DRIVE_VIEW || key == CRAFT_KEY_GO_INSIDE ||
-	     (!craft_pad_same(self->pad, key, CRAFT_KEY_DRIVE_VIEW) && !craft_pad_same(self->pad, key, CRAFT_KEY_GO_INSIDE))))
+	if (!craft_ui_takes_pad() && craft_pad_pressed(self->pad, key) && !taken_by_cab(self, key))
 		return TRUE;
 	if (code >= MOUSE_BASE)
 		return IsMouseButtonPressed(code - MOUSE_BASE);

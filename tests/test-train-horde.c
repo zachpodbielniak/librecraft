@@ -1368,6 +1368,184 @@ test_seat_kept(
 	g_assert_cmpuint(session(w, "Hero")->train, ==, 0);
 }
 
+/* into the living car, as one gets out of its cab into it */
+static void
+get_in(
+	World *w
+){
+	TrainCar *car = NULL;
+	guint64 uid;
+
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, "living_car", &car, NULL));
+	uid = car->room;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	if (!in_room(w, "Hero"))
+	{
+		use_car(w, "gasoline_railcar", 0);
+		WAIT_FOR(w->bot, 10, session(w, "Hero")->train != 0);
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DISMOUNT, "(u)", 1));
+	}
+	WAIT_FOR(w->bot, 20, in_room(w, "Hero"));
+	g_assert_cmpuint(uid, !=, 0);
+}
+
+/* (0.127) what is dropped in a car lies on its floor, goes where it goes and
+ * comes back with the world; it fell through onto the track */
+static void
+test_dropped_aboard(
+	World         *w,
+	gconstpointer  data
+){
+	TrainCar *car = NULL;
+	guint16 thing = CRAFT_ITEM_NONE;
+	gdouble feet[3] = { 0.0, 0.0, 0.0 };
+
+	(void)data;
+	aboard(w);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	g_assert_nonnull(train_of(w, "living_car", &car, NULL));
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	get_in(w);
+	memcpy(feet, session(w, "Hero")->pos, sizeof feet);
+	/* 1. thrown down where they stand, with the drop key */
+	{
+		guint i;
+
+		for (i = 0; i < 9 && w->bot->inv[i].item == CRAFT_ITEM_NONE; i++)
+			;
+		g_assert_cmpuint(i, <, 9);
+		thing = w->bot->inv[i].item;
+		bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	}
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", TRUE));
+	WAIT_FOR(w->bot, 5, bot_count(w->bot, thing) == 0);
+	{
+		guint64 uid = 0;
+		gdouble at[3];
+		CraftEntity *found = NULL;
+		gint64 until = g_get_monotonic_time() + 20 * G_USEC_PER_SEC;
+		g_autofree gchar *path = g_build_filename(w->dir, "lying.yaml", NULL);
+		g_autofree gchar *saved = NULL;
+		g_autofree gchar *row = NULL;
+
+		while (found == NULL && g_get_monotonic_time() < until)
+		{
+			CraftSession *s = session(w, "Hero");
+			guint i;
+
+			bot_pump(w->bot, 200);
+			for (i = 0; s != NULL && s->region != NULL && i < s->region->entities->len; i++)
+			{
+				CraftEntity *e = g_ptr_array_index(s->region->entities, i);
+
+				if (CRAFT_IS_ITEM_ENTITY(e) && craft_item_entity_get_stack(CRAFT_ITEM_ENTITY(e))->item == thing)
+					found = e;
+			}
+		}
+		g_assert_nonnull(found);
+		bot_pump(w->bot, 1500);
+		craft_item_entity_aboard(CRAFT_ITEM_ENTITY(found), &uid, at);
+		g_assert_cmpuint(uid, !=, 0);
+		craft_entity_get_position(found, at);
+		/* on the floor they stand on, not under it */
+		g_assert_cmpfloat(fabs(at[1] - feet[1]), <, 0.3);
+		g_assert_nonnull(craft_car_room_find(session(w, "Hero")->region, uid));
+		/* 2. the world knows in which car it lies; who wakes up beside it has it again */
+		stop(w);
+		g_assert_true(g_file_get_contents(path, &saved, NULL, NULL));
+		row = g_strdup_printf("\"%" G_GUINT64_FORMAT "\", ", uid);
+		g_assert_nonnull(strstr(saved, row));
+		start(w);
+		WAIT_FOR(w->bot, 30, bot_count(w->bot, thing) > 0);
+	}
+}
+
+/* (0.127) the same at full speed: what a client says is late, and the car has
+ * gone on since */
+static void
+test_dropped_running(
+	World         *w,
+	gconstpointer  data
+){
+	guint thing = CRAFT_ITEM_NONE;
+	guint i;
+	guint lies = 0;
+
+	(void)data;
+	aboard(w);
+	say(w->bot, "/pursuit off");
+	get_in(w);
+	set_rolling(w, 14.0);
+	bot_pump(w->bot, 700);
+	g_assert_true(in_room(w, "Hero"));
+	for (i = 0; i < 9 && w->bot->inv[i].item == CRAFT_ITEM_NONE; i++)
+		;
+	g_assert_cmpuint(i, <, 9);
+	thing = w->bot->inv[i].item;
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", i));
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_DROP, "(b)", TRUE));
+	bot_pump(w->bot, 1500);
+	{
+		CraftSession *s = session(w, "Hero");
+
+		for (i = 0; i < s->region->entities->len; i++)
+		{
+			CraftEntity *e = g_ptr_array_index(s->region->entities, i);
+			guint64 uid = 0;
+			gdouble at[3];
+
+			if (!CRAFT_IS_ITEM_ENTITY(e) || craft_item_entity_get_stack(CRAFT_ITEM_ENTITY(e))->item != thing)
+				continue;
+			craft_item_entity_aboard(CRAFT_ITEM_ENTITY(e), &uid, at);
+			g_assert_cmpuint(uid, !=, 0);
+			lies++;
+		}
+	}
+	/* in the car, or in their bags again when the car carried them over it */
+	g_assert_true(lies == 1 || bot_count(w->bot, thing) > 0);
+}
+
+/* (0.127) the driver switches the lights, and who stands in a car; they are kept;
+ * nobody else does */
+static void
+test_lights(
+	World         *w,
+	gconstpointer  data
+){
+	guint id;
+	Bot *other;
+	TrainCar *car = NULL;
+	Train *t;
+
+	(void)data;
+	aboard(w);
+	g_rec_mutex_lock(&RAIL(w)->lock);
+	t = train_of(w, "living_car", &car, NULL);
+	g_assert_nonnull(t);
+	id = t->id;
+	g_rec_mutex_unlock(&RAIL(w)->lock);
+	/* it stands there lit */
+	WAIT_FOR(w->bot, 10, w->bot->train_lights == (CRAFT_TRAIN_LIGHTS_HEAD | CRAFT_TRAIN_LIGHTS_INSIDE));
+	get_in(w);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_LIGHTS, "(uy)", id, (guchar)255));
+	WAIT_FOR(w->bot, 10, w->bot->train_lights == CRAFT_TRAIN_LIGHTS_ALL);
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_LIGHTS, "(uy)", id, (guchar)CRAFT_TRAIN_LIGHTS_LEFT));
+	WAIT_FOR(w->bot, 10, w->bot->train_lights == CRAFT_TRAIN_LIGHTS_LEFT);
+	/* a train that is not there, and a stranger beside it */
+	bot_send(w->bot, craft_packet_new_printf(CRAFT_PACKET_TRAIN_LIGHTS, "(uy)", id + 1000u, (guchar)0));
+	other = bot_join(w->server, "Eve");
+	BOT_WAIT(other, other->id != 0);
+	bot_send(other, craft_packet_new_printf(CRAFT_PACKET_TRAIN_LIGHTS, "(uy)", id, (guchar)0));
+	bot_pump(other, 800);
+	bot_pump(w->bot, 800);
+	g_assert_cmpuint(w->bot->train_lights, ==, CRAFT_TRAIN_LIGHTS_LEFT);
+	bot_free(other);
+	stop(w);
+	start(w);
+	WAIT_FOR(w->bot, 30, w->bot->train_lights == CRAFT_TRAIN_LIGHTS_LEFT);
+}
+
 int
 main(
 	int    argc,
@@ -1375,6 +1553,9 @@ main(
 ){
 	g_test_init(&argc, &argv, NULL);
 	g_test_add("/train-horde/seat-kept", World, NULL, setup, test_seat_kept, teardown);
+	g_test_add("/train-horde/dropped-aboard", World, NULL, setup, test_dropped_aboard, teardown);
+	g_test_add("/train-horde/dropped-running", World, NULL, setup, test_dropped_running, teardown);
+	g_test_add("/train-horde/lights", World, NULL, setup, test_lights, teardown);
 	g_test_add("/train-horde/pace", World, NULL, setup, test_pace, teardown);
 	g_test_add("/train-horde/through", World, NULL, setup, test_through, teardown);
 	g_test_add("/train-horde/comes-back", World, NULL, setup, test_comes_back, teardown);

@@ -106,8 +106,12 @@ remote_player_free(
 	g_free(p);
 }
 
-static void
-client_entity_free(
+/**
+ * craft_client_entity_free: (skip)
+ * @data: (transfer full): an entity the client knew
+ */
+void
+craft_client_entity_free(
 	gpointer data
 ){
 	CraftClientEntity *e = data;
@@ -370,7 +374,7 @@ craft_client_init(
 ){
 	self->cancellable = g_cancellable_new();
 	self->players = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, remote_player_free);
-	self->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, client_entity_free);
+	self->entities = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, craft_client_entity_free);
 	self->health = 20.0;
 	self->food = 20.0;
 	self->air = 1.0;
@@ -717,6 +721,7 @@ reset_session(
 	g_clear_pointer(&self->board_said, g_free);
 	craft_client_party_reset(self);
 	craft_client_splash_reset(self);
+	craft_client_gore_reset(self);
 	craft_client_weather_reset(self);
 	craft_client_vehicles_reset(self);
 	craft_client_trains_reset(self);
@@ -2193,6 +2198,8 @@ pump_packets(
 				craft_client_rv_data(self, e->id, extra);
 				e->extra = g_variant_ref(extra);
 				e->born = e->moved_at = g_get_monotonic_time();
+				if (g_strcmp0(e->kind, "body") == 0)
+					craft_client_gore_body(self, e);
 				g_hash_table_replace(self->entities, GUINT_TO_POINTER(e->id), e);
 				break;
 			}
@@ -2255,10 +2262,16 @@ pump_packets(
 						if (dx * dx + dy * dy + dz * dz < 2.5 * 2.5)
 							craft_client_audio_play(self, CRAFT_SOUND_PICKUP, NULL);
 					}
+					/* (0.127) the dead are seen to fall */
+					if (craft_client_gore_gone(self, e))
+						break;
 				}
 				g_hash_table_remove(self->entities, GUINT_TO_POINTER(id));
 				break;
 			}
+		case CRAFT_PACKET_HIT:
+			craft_client_gore_hit(self, body);
+			break;
 		case CRAFT_PACKET_EXPLOSION:
 			{
 				gdouble pos[3];
@@ -2593,6 +2606,7 @@ draw_world(
 	scene.horizon = apply_sky(self, &day);
 	/* spray and rings move with the frame (and hold still while paused) */
 	craft_client_splash_frame(self, eye, day);
+	craft_client_gore_frame(self, GetFrameTime());
 	if (!craft_client_world_paused(self))
 		craft_client_hands_update(self, GetFrameTime());
 	craft_client_weather_frame(self, eye, day);
@@ -2734,6 +2748,7 @@ draw_scene(
 
 	/* models draw lit (the light set's shader) in the colour pass */
 	craft_client_draw_entities(self);
+	craft_client_gore_draw(self);
 	if (indoors)
 		craft_client_models_draw(self);
 	craft_client_racks_draw(self);
@@ -3041,6 +3056,9 @@ handle_global_keys(
 		craft_client_recipes_open(self, NULL);
 	if (craft_client_key_pressed(self, CRAFT_KEY_PARTY_MARK) && !self->dead)
 		craft_client_party_mark(self);
+	/* (0.127) in a train's car: its lights */
+	if (self->train == 0)
+		craft_client_trains_on_foot(self);
 	if (craft_client_key_pressed(self, CRAFT_KEY_TRACKER))
 	{
 		self->tracker_hud = !self->tracker_hud;
@@ -3689,6 +3707,7 @@ craft_client_run(
 	g_clear_pointer(&self->pad_script, g_free);
 	craft_ui_reset();
 	craft_client_splash_shutdown(self);
+	craft_client_gore_reset(self);
 	g_clear_object(&self->renderer);
 	g_clear_object(&self->sky);
 	craft_client_floodlights_clear(self);

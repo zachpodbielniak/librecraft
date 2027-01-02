@@ -43,6 +43,12 @@ typedef struct
 	guint            hearings;
 	guint16          jammed[9];    /* JAM (0.123): the gun in each key's slot */
 	guint            hordes;       /* HORDE packets: what follows the train */
+	guint            hits;         /* HIT (0.127): how many, and the last of them */
+	guint            hit_id;
+	gdouble          hit_way[2];
+	gdouble          hit_hard;
+	guint            hit_dead;     /* the last that died of one */
+	guint            train_lights; /* the last TRAINS' first train's */
 	gdouble          room_fumes;   /* GASES (0.94) */
 	gdouble          room_oxygen;
 	gdouble          room_gas;
@@ -375,6 +381,17 @@ bot_pump(
 			g_variant_get(body, "(uqq)", &b->held_by, &b->held[0], &b->held[1]);
 			b->helds++;
 			break;
+		case CRAFT_PACKET_HIT:
+			{
+				gdouble at[3];
+				gboolean died;
+
+				g_variant_get(body, "(uddddddb)", &b->hit_id, &at[0], &at[1], &at[2], &b->hit_way[0], &b->hit_way[1], &b->hit_hard, &died);
+				b->hits++;
+				if (died)
+					b->hit_dead = b->hit_id;
+				break;
+			}
 		case CRAFT_PACKET_HORDE:
 			b->hordes++;
 			break;
@@ -468,6 +485,13 @@ bot_pump(
 
 				b->trains_seen = (guint)g_variant_n_children(list);
 				b->trains_packets++;
+				if (b->trains_seen > 0)
+				{
+					g_autoptr(GVariant) first = g_variant_get_child_value(list, 0);
+					g_autoptr(GVariant) flags = g_variant_get_child_value(first, 1);
+
+					b->train_lights = g_variant_get_uint16(flags) >> 8;
+				}
 				break;
 			}
 		case CRAFT_PACKET_RADIATION:

@@ -232,6 +232,9 @@ set_down(
 				car->fuel = MAX(rs->tank, rs->firebox) * ms->start_fuel;
 		}
 	}
+	/* (0.127) it stands there lit: one finds it, and sees what is in it */
+	if (t != NULL)
+		t->lights = CRAFT_TRAIN_LIGHTS_HEAD | CRAFT_TRAIN_LIGHTS_INSIDE;
 	return t;
 }
 

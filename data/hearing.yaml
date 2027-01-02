@@ -17,7 +17,7 @@
 # most `longest`; while they ring, each further bang adds a part (`pile`) of its
 # own on top.
 version: 1
-dose: { reference: 150, threshold: 5, fade: 25, ring: 42, pile: 0.35, longest: 1800 }
+dose: { reference: 150, threshold: 5, fade: 25, ring: 9, pile: 0.35, longest: 120 }
 # decibels at 0, 45, 90, 135 and 180 degrees off the barrel
 bare:   [4, 3, 0, -5, -9]
 braked: [2, 4, 6, 5, 3]

@@ -479,6 +479,41 @@ craft_client_draw_item_art(
 	return TRUE;
 }
 
+/* (0.127) how far a fall has come, 0 standing .. 1 down: slowly at first */
+static gfloat
+fallen_by(
+	gint64 fell_at
+){
+	gdouble t = (gdouble)(g_get_monotonic_time() - fell_at) / (0.55 * G_USEC_PER_SEC);
+
+	return (gfloat)CLAMP(t * t, 0.0, 1.0);
+}
+
+/**
+ * craft_client_entity_place: (skip)
+ * @self: a client
+ * @e: an entity
+ * @f: how far it has come from its last place to its new one, 0..1
+ * @out: (out caller-allocates) (array fixed-size=3): where to draw it
+ *
+ * What lies in a camper or a car is drawn where that is drawn, not where it
+ * was when the server last said (0.127): at speed it hung behind the train.
+ */
+void
+craft_client_entity_place(
+	CraftClient             *self,
+	const CraftClientEntity *e,
+	gdouble                  f,
+	gdouble                 *out
+){
+	guint i;
+
+	if (e->aboard != 0 && craft_client_rv_to_world(self, e->aboard, e->at, out))
+		return;
+	for (i = 0; i < 3; i++)
+		out[i] = e->prev[i] + (e->pos[i] - e->prev[i]) * f;
+}
+
 /**
  * craft_client_draw_mob:
  * @self: a client
@@ -581,6 +616,32 @@ craft_client_draw_mob(
 			                        (Vector3){ mob->scale * size, mob->scale * size, mob->scale * size }, WHITE, (gfloat)l / 255.0f);
 			rlPopMatrix();
 			return TRUE;
+		}
+		/* (0.127) hit: red for a moment, and bent back; dead: over onto its
+		 * back, or an animal onto its side */
+		{
+			gdouble since = (e->hit_at > 0) ? (gdouble)(g_get_monotonic_time() - e->hit_at) / G_USEC_PER_SEC : 10.0;
+			gboolean legs = (mob->anim_count == 0);
+			gfloat over = (e->fell_at > 0) ? fallen_by(e->fell_at) : 0.0f;
+
+			if (since < 0.35 || e->fell_at > 0)
+			{
+				Color hit = (since < 0.16) ? (Color){ 255, 120, 110, 255 } : sheared ? (Color){ 255, 205, 190, 255 } : WHITE;
+				gfloat bend = (since < 0.35) ? 16.0f * sinf((gfloat)(since / 0.35 * G_PI)) * (1.0f - over) : 0.0f;
+				gfloat half = art->width * size * 0.3f;
+
+				rlPushMatrix();
+				rlTranslatef(feet.x, feet.y + (legs ? half : 0.16f) * over, feet.z);
+				rlRotatef((gfloat)e->yaw + 180.0f, 0.0f, 1.0f, 0.0f);
+				if (legs)
+					rlRotatef(88.0f * over, 0.0f, 0.0f, 1.0f);
+				rlRotatef(-bend - (legs ? 0.0f : 88.0f * over), 1.0f, 0.0f, 0.0f);
+				craft_client_draw_model(self, &mob->model, (Vector3){ 0.0f, lift * size, 0.0f }, 0.0f,
+				                        (Vector3){ mob->scale * size * (sheared ? 0.78f : 1.0f), mob->scale * size, mob->scale * size },
+				                        hit, (gfloat)l / 255.0f);
+				rlPopMatrix();
+				return TRUE;
+			}
 		}
 		/* models face +Z; a yaw of 0 looks toward -Z, so turn half a circle more */
 		craft_client_draw_model(self, &mob->model, (Vector3){ feet.x, feet.y + lift * size, feet.z }, (gfloat)e->yaw + 180.0f,
@@ -689,10 +750,15 @@ craft_client_draw_lying(
 	craft_client_model_shader(self, &mob->model);
 	light = craft_client_light_at(self, e->pos[0], e->pos[1] + 0.5, e->pos[2], self->model_shader == NULL);
 	rlPushMatrix();
-	rlTranslatef(feet.x, feet.y + 0.16f, feet.z);
-	rlRotatef((gfloat)yaw + 180.0f, 0.0f, 1.0f, 0.0f);
-	rlTranslatef(0.0f, 0.0f, 0.9f);
-	rlRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
+	{
+		/* (0.127) who was just seen to die falls into it */
+		gfloat over = (e->fell_at > 0) ? fallen_by(e->fell_at) : 1.0f;
+
+		rlTranslatef(feet.x, feet.y + 0.16f * over, feet.z);
+		rlRotatef((gfloat)yaw + 180.0f, 0.0f, 1.0f, 0.0f);
+		rlTranslatef(0.0f, 0.0f, 0.9f * over);
+		rlRotatef(-90.0f * over, 1.0f, 0.0f, 0.0f);
+	}
 	craft_client_draw_model(self, &mob->model, (Vector3){ 0.0f, 0.0f, 0.0f }, 0.0f, (Vector3){ mob->scale, mob->scale, mob->scale }, WHITE, light);
 	rlPopMatrix();
 	return TRUE;
@@ -900,10 +966,11 @@ craft_client_draw_model_casters(
 	{
 		CraftClientEntity *e = v;
 		gdouble f = MIN(1.0, (now - e->moved_at) / 50000.0);
-		Vector3 p = { (gfloat)(e->prev[0] + (e->pos[0] - e->prev[0]) * f - self->origin[0]),
-		              (gfloat)(e->prev[1] + (e->pos[1] - e->prev[1]) * f - self->origin[1]),
-		              (gfloat)(e->prev[2] + (e->pos[2] - e->prev[2]) * f - self->origin[2]) };
+		gdouble w[3];
+		Vector3 p;
 
+		craft_client_entity_place(self, e, f, w);
+		p = (Vector3){ (gfloat)(w[0] - self->origin[0]), (gfloat)(w[1] - self->origin[1]), (gfloat)(w[2] - self->origin[2]) };
 		if (g_strcmp0(e->kind, "body") == 0)
 			craft_client_draw_lying(self, e, p);
 		else
@@ -917,6 +984,7 @@ craft_client_draw_model_casters(
 
 		craft_client_draw_person(self, &p->body, p->name, p->seated, at);
 	}
+	craft_client_gore_draw(self);
 	craft_client_models_draw(self);
 	craft_client_racks_draw(self);
 	self->shadow_pass = FALSE;

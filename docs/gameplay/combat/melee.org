@@ -16,6 +16,18 @@ Every weapon has a cooldown in ticks (20 a second). An attack does its damage sc
 
 *Blows move what they hit* (0.97). A monster that is struck is thrown back and needs four tenths of a second to find its feet; the big ones, which keep their distance, stand like rocks. Monsters stop an arm's length from you instead of standing in you, and edge apart from each other. Those that see nobody wander about.
 
+* Hits you see
+:PROPERTIES:
+:CUSTOM_ID: hits
+:END:
+[[file:../../images/m120-hits.png]]
+
+A creature that is hit flinches and is red for a moment (0.127), whatever hit it: a blade, a bullet, a blast, a car or a train.  Blood flies the way the blow went and leaves stains that dry up after a minute and a half.  One that dies falls over, thrown by the last blow, and lies there for 25 seconds; a person falls into the body you can loot.  Stone, steel and ash creatures give sparks.  What the sun burns does not bleed.
+
+- =client.graphics.blood= (true) turns the blood off; they still flinch and fall.  =client.graphics.particles= says how much there is.
+- *How it works*: the server sends HIT to everybody within 72 blocks (=src/server/craft-hits.c=, from =craft_entity_hurt()=); the client makes all the rest (=src/client/craft-client-gore.c=), and nothing in the game's rules depends on it.
+- *Tests*: =tests/test-hits.c=, =tests/client/test-hands.c=.
+
 * Weapon classes
 :PROPERTIES:
 :CUSTOM_ID: classes

@@ -798,6 +798,200 @@ craft_client_trains_foreach(
 	}
 }
 
+/**
+ * craft_client_train_lights: (skip)
+ * @self: a client
+ * @train: a train
+ *
+ * Returns: which of its lights are on, #CraftTrainLights (0.127)
+ */
+guint
+craft_client_train_lights(
+	CraftClient *self,
+	guint        train
+){
+	const ClientTrain *t = (self->trains != NULL) ? g_hash_table_lookup(self->trains, GUINT_TO_POINTER(train)) : NULL;
+
+	return (t != NULL) ? ((guint)t->flags >> 8) & CRAFT_TRAIN_LIGHTS_ALL : 0;
+}
+
+/**
+ * craft_client_train_switch: (skip)
+ * @self: a client
+ * @lights: the lights that are on, #CraftTrainLights
+ * @turned: who drives sits in a cab that faces the train's back: their left is its right
+ *
+ * Returns: @lights after the keys pressed this frame
+ */
+guint
+craft_client_train_switch(
+	CraftClient *self,
+	guint        lights,
+	gboolean     turned
+){
+	if (craft_client_key_pressed(self, CRAFT_KEY_LIGHT_HEAD))
+		lights ^= CRAFT_TRAIN_LIGHTS_HEAD;
+	if (craft_client_key_pressed(self, CRAFT_KEY_LIGHT_LEFT))
+		lights ^= turned ? CRAFT_TRAIN_LIGHTS_RIGHT : CRAFT_TRAIN_LIGHTS_LEFT;
+	if (craft_client_key_pressed(self, CRAFT_KEY_LIGHT_RIGHT))
+		lights ^= turned ? CRAFT_TRAIN_LIGHTS_LEFT : CRAFT_TRAIN_LIGHTS_RIGHT;
+	if (craft_client_key_pressed(self, CRAFT_KEY_LIGHT_CARS))
+	{
+		/* off, inside, both, outside, and off again */
+		gboolean in = (lights & CRAFT_TRAIN_LIGHTS_INSIDE) != 0;
+		gboolean out = (lights & CRAFT_TRAIN_LIGHTS_OUTSIDE) != 0;
+
+		lights &= ~(guint)(CRAFT_TRAIN_LIGHTS_INSIDE | CRAFT_TRAIN_LIGHTS_OUTSIDE);
+		if (!out)
+			lights |= CRAFT_TRAIN_LIGHTS_INSIDE | (in ? CRAFT_TRAIN_LIGHTS_OUTSIDE : 0);
+		else if (in)
+			lights |= CRAFT_TRAIN_LIGHTS_OUTSIDE;
+	}
+	return lights;
+}
+
+/* the light keys, for the train one drives or stands in */
+static void
+switch_lights(
+	CraftClient *self,
+	guint        train,
+	gboolean     turned
+){
+	ClientTrain *t = (self->trains != NULL) ? g_hash_table_lookup(self->trains, GUINT_TO_POINTER(train)) : NULL;
+	guint now = craft_client_train_lights(self, train);
+	guint want = (t != NULL) ? craft_client_train_switch(self, now, turned) : now;
+
+	if (want == now)
+		return;
+	craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_TRAIN_LIGHTS, "(uy)", train, (guchar)want));
+	/* (at once: two presses in a row both count; the server's word follows) */
+	t->flags = (guint16)((t->flags & 0xffu) | (want << 8));
+	craft_client_audio_play_named(self, "click", NULL, 0.6);
+}
+
+/**
+ * craft_client_trains_on_foot: (skip)
+ * @self: a client whose player sits nowhere
+ *
+ * In a car of a train the light keys work as they do in its cab (0.127).
+ */
+void
+craft_client_trains_on_foot(
+	CraftClient *self
+){
+	guint train = self->dead ? 0 : craft_client_rv_train(self);
+
+	if (train != 0)
+		switch_lights(self, train, FALSE);
+}
+
+/**
+ * craft_client_trains_lamps: (skip)
+ * @self: a client
+ * @func: (scope call): called for every lamp that is on: where it is, its
+ *   heading and how far down it points (degrees), which one of
+ *   #CraftTrainLights it is
+ * @user_data: for @func
+ */
+void
+craft_client_trains_lamps(
+	CraftClient         *self,
+	CraftClientLampFunc  func,
+	gpointer             user_data
+){
+	GHashTableIter iter;
+	gpointer v;
+
+	if (self->trains == NULL || self->rolling_stock == NULL)
+		return;
+	g_hash_table_iter_init(&iter, self->trains);
+	while (g_hash_table_iter_next(&iter, NULL, &v))
+	{
+		ClientTrain *t = v;
+		guint on = ((guint)t->flags >> 8) & CRAFT_TRAIN_LIGHTS_ALL;
+		gboolean back = (t->speed < -0.05);
+		guint i;
+
+		for (i = 0; on != 0 && i < t->cars->len; i++)
+		{
+			const CraftRollingStock *rs = craft_rolling_stock_table_get(self->rolling_stock, g_array_index(t->cars, Car, i).kind);
+			gboolean flipped = g_array_index(t->cars, Car, i).flipped;
+			gdouble pos[3];
+			gdouble at[3];
+			gdouble yaw;
+			gdouble r;
+			gint side;
+
+			if (rs == NULL)
+				continue;
+			/* (@yaw is the way the train's front looks, whichever way the car is coupled) */
+			car_now(t, i, pos, &yaw);
+			if (flipped)
+				yaw += 180.0;
+			r = yaw * G_PI / 180.0;
+			if ((on & CRAFT_TRAIN_LIGHTS_HEAD) && i == (back ? t->cars->len - 1 : 0))
+			{
+				gdouble way = back ? -1.0 : 1.0;
+
+				at[0] = pos[0] - sin(r) * way * (rs->length * 0.5 + 0.2);
+				at[1] = pos[1] + RAIL_LIFT + MIN(rs->height * 0.55, 2.2);
+				at[2] = pos[2] - cos(r) * way * (rs->length * 0.5 + 0.2);
+				func(at, yaw + (back ? 180.0 : 0.0), 3.0, CRAFT_TRAIN_LIGHTS_HEAD, user_data);
+			}
+			/* two in each car, a quarter of its length from the middle */
+			for (side = -1; (on & CRAFT_TRAIN_LIGHTS_INSIDE) && (rs->room || rs->seats > 0) && side <= 1; side += 2)
+			{
+				at[0] = pos[0] - sin(r) * side * rs->length * 0.25;
+				at[1] = pos[1] + RAIL_LIFT + rs->height * 0.6;
+				at[2] = pos[2] - cos(r) * side * rs->length * 0.25;
+				func(at, 0.0, 90.0, CRAFT_TRAIN_LIGHTS_INSIDE, user_data);
+			}
+			/* left is half the circle on: a heading of 0 looks to -z, its left is -x */
+			for (side = -1; side <= 1; side += 2)
+			{
+				guint which = (side < 0) ? CRAFT_TRAIN_LIGHTS_LEFT : CRAFT_TRAIN_LIGHTS_RIGHT;
+				gdouble out = rs->width * 0.5 + 0.25;
+
+				at[0] = pos[0] + cos(r) * side * out;
+				at[1] = pos[1] + RAIL_LIFT + rs->height * 0.8;
+				at[2] = pos[2] - sin(r) * side * out;
+				if (on & which)
+					func(at, yaw - 90.0 * side, 9.0, which, user_data);
+				if (on & CRAFT_TRAIN_LIGHTS_OUTSIDE)
+				{
+					at[1] = pos[1] + RAIL_LIFT + rs->height * 0.62;
+					func(at, yaw - 90.0 * side, 60.0, CRAFT_TRAIN_LIGHTS_OUTSIDE, user_data);
+				}
+			}
+		}
+	}
+}
+
+/* a lamp's housing and its lens, bright: what shines is craft-client-floodlights.c's */
+static void
+draw_lamp(
+	const gdouble *pos,
+	gdouble        heading,
+	gdouble        tilt,
+	guint          which,
+	gpointer       user_data
+){
+	CraftClient *self = user_data;
+	gfloat big = (which == CRAFT_TRAIN_LIGHTS_OUTSIDE) ? 0.14f : 0.3f;
+	Color lens = (which == CRAFT_TRAIN_LIGHTS_OUTSIDE) ? (Color){ 255, 214, 150, 255 } : (Color){ 244, 250, 255, 255 };
+
+	(void)tilt;
+	/* (the lamps inside are blocks; and the driver looks out over the headlight) */
+	if (which == CRAFT_TRAIN_LIGHTS_INSIDE || (which == CRAFT_TRAIN_LIGHTS_HEAD && self->train_driving && !craft_client_photo_outside(self)))
+		return;
+	rlPushMatrix();
+	rlTranslatef((gfloat)(pos[0] - self->origin[0]), (gfloat)(pos[1] - self->origin[1]), (gfloat)(pos[2] - self->origin[2]));
+	rlRotatef((gfloat)heading, 0.0f, 1.0f, 0.0f);
+	craft_client_draw_cube(self, (Vector3){ 0.0f, 0.0f, 0.06f }, big * 1.5f, big * 1.1f, 0.22f, (Color){ 46, 50, 56, 255 }, 0.8f);
+	craft_client_draw_cube(self, (Vector3){ 0.0f, 0.0f, -0.07f }, big * 1.2f, big * 0.8f, 0.05f, lens, 1.0f);
+	rlPopMatrix();
+}
+
 static TrainArt *
 art_for(
 	CraftClient *self,
@@ -1173,6 +1367,8 @@ craft_client_trains_draw(
 			}
 		}
 	}
+	/* (0.127) the lamps that are on */
+	craft_client_trains_lamps(self, draw_lamp, self);
 }
 
 /* ── aiming at a car ─────────────────────────────────────────────────── */
@@ -1407,6 +1603,8 @@ craft_client_trains_update(
 	}
 	if (!self->train_driving)
 		return TRUE;
+	if (keys)
+		switch_lights(self, self->train, g_array_index(t->cars, Car, self->train_car).flipped);
 
 	/* the driver's controls */
 	{
@@ -1461,6 +1659,33 @@ glyph_or(
 	return (g != NULL) ? g : "?";
 }
 
+/* the lights that are on and what switches them, for the driver (0.127) */
+static void
+lights_hud(
+	CraftClient *self,
+	GString     *out,
+	gboolean     turned
+){
+	static const CraftKey keys[4] = { CRAFT_KEY_LIGHT_HEAD, CRAFT_KEY_LIGHT_CARS, CRAFT_KEY_LIGHT_LEFT, CRAFT_KEY_LIGHT_RIGHT };
+	static const gchar *const names[4] = { "headlights", "cars", "left", "right" };
+	guint on = craft_client_train_lights(self, self->train);
+	guint i;
+
+	g_string_append(out, "\nlights:");
+	for (i = 0; i < 4; i++)
+	{
+		guint bit = (i == 0) ? CRAFT_TRAIN_LIGHTS_HEAD : ((i == 2) != turned) ? CRAFT_TRAIN_LIGHTS_LEFT : CRAFT_TRAIN_LIGHTS_RIGHT;
+		const gchar *state = (on & bit) ? "on" : "off";
+		g_autofree gchar *key = craft_config_get_string(self->config, craft_client_key_option(keys[i]));
+
+		if (i == 1)
+			state = (on & CRAFT_TRAIN_LIGHTS_INSIDE) ? ((on & CRAFT_TRAIN_LIGHTS_OUTSIDE) ? "in and out" : "inside")
+			        : (on & CRAFT_TRAIN_LIGHTS_OUTSIDE) ? "outside" : "off";
+		g_string_append_printf(out, "   %s %s %s", craft_pad_connected(self->pad) ? glyph_or(self, keys[i])
+		                       : g_strcmp0(key, "COMMA") == 0 ? "," : g_strcmp0(key, "PERIOD") == 0 ? "." : key, names[i], state);
+	}
+}
+
 /**
  * craft_client_trains_hud: (skip)
  * @self: a client
@@ -1498,6 +1723,9 @@ craft_client_trains_hud(
 	}
 	if (self->train_status != NULL && *self->train_status != '\0')
 		g_string_append_printf(out, "  (%s)", self->train_status);
+	/* Fix: CWE-125 - the car is the server's word, and a train may come without any */
+	if (self->train_driving && t != NULL && self->train_car < t->cars->len)
+		lights_hud(self, out, g_array_index(t->cars, Car, self->train_car).flipped);
 	if (self->train_driving && craft_pad_connected(self->pad))
 		g_string_append_printf(out, "\nleft stick throttle   %s brake   %s direction   %s horn   %s view   %s into the train   %s get out",
 		                       glyph_or(self, CRAFT_KEY_JUMP), glyph_or(self, CRAFT_KEY_TRAIN_REVERSE),

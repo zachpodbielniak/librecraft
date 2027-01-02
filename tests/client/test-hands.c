@@ -8,6 +8,8 @@
 #include <librecraft-client.h>
 #include "client/craft-client-private.h"
 
+#include <math.h>
+
 /* puts @item (or nothing) into the client's hand or off hand */
 static void
 take(
@@ -272,6 +274,89 @@ test_place_in_trench(
 	g_assert_cmpint(cell[2], ==, 13);
 }
 
+/* (0.127) in a cab only the lights, the view and the way inside share buttons
+ * with what one does on foot, and each of the six has its own */
+static void
+test_light_keys(void)
+{
+	static const CraftKey cab[] = {
+		CRAFT_KEY_LIGHT_HEAD, CRAFT_KEY_LIGHT_CARS, CRAFT_KEY_LIGHT_LEFT, CRAFT_KEY_LIGHT_RIGHT, CRAFT_KEY_DRIVE_VIEW, CRAFT_KEY_GO_INSIDE,
+		CRAFT_KEY_JUMP, CRAFT_KEY_SNEAK, CRAFT_KEY_TRAIN_REVERSE, CRAFT_KEY_HORN, CRAFT_KEY_INVENTORY
+	};
+	g_autoptr(CraftConfig) config = craft_config_new();
+	guint i;
+	guint k;
+
+	for (i = 0; i < G_N_ELEMENTS(cab); i++)
+	{
+		g_autofree gchar *key = craft_config_get_string(config, craft_client_key_option(cab[i]));
+		g_autofree gchar *button = craft_config_get_string(config, craft_pad_option(cab[i]));
+
+		g_assert_cmpint(craft_client_key_code(key), >, 0);
+		for (k = 0; k < i; k++)
+		{
+			g_autofree gchar *other_key = craft_config_get_string(config, craft_client_key_option(cab[k]));
+			g_autofree gchar *other = craft_config_get_string(config, craft_pad_option(cab[k]));
+
+			g_assert_cmpstr(key, !=, other_key);
+			g_assert_cmpstr(button, !=, other);
+		}
+	}
+}
+
+/* (0.127) a hit bleeds, the dead are kept to be seen, and no server fills the
+ * memory with either */
+static void
+test_gore(void)
+{
+	g_autoptr(CraftConfig) config = craft_config_new();
+	g_autoptr(CraftClient) client = craft_client_new(config);
+	guint drops = 0;
+	guint fallen = 0;
+	guint i;
+
+	for (i = 1; i <= 120; i++)
+	{
+		CraftClientEntity *e = g_new0(CraftClientEntity, 1);
+		g_autoptr(GVariant) hit = NULL;
+
+		e->id = i;
+		e->kind = g_strdup("zombie");
+		g_hash_table_replace(client->entities, GUINT_TO_POINTER(i), e);
+		hit = g_variant_ref_sink(g_variant_new("(uddddddb)", i, 1.0, 2.0, 3.0, 4.0, 0.0, 1.0e300, i % 2 == 0));
+		craft_client_gore_hit(client, hit);
+		/* only one that died is taken over */
+		g_assert_true(craft_client_gore_gone(client, e) == (i % 2 == 0));
+		g_assert_true(g_hash_table_contains(client->entities, GUINT_TO_POINTER(i)) == (i % 2 != 0));
+	}
+	craft_client_gore_count(client, &drops, NULL, &fallen);
+	g_assert_cmpuint(drops, >, 0);
+	g_assert_cmpuint(drops, <=, 600);
+	g_assert_cmpuint(fallen, ==, 48);
+	/* places that are none, and creatures nobody knows */
+	{
+		g_autoptr(GVariant) nowhere = g_variant_ref_sink(g_variant_new("(uddddddb)", 1u, (gdouble)NAN, 2.0, 3.0, 0.0, 0.0, 5.0, TRUE));
+		g_autoptr(GVariant) nobody = g_variant_ref_sink(g_variant_new("(uddddddb)", 99999u, 1.0, 2.0, 3.0, 0.0, 0.0, 5.0, TRUE));
+
+		craft_client_gore_hit(client, nowhere);
+		craft_client_gore_hit(client, nobody);
+		g_assert_false(craft_client_gore_gone(client, g_hash_table_lookup(client->entities, GUINT_TO_POINTER(1u))));
+	}
+	craft_client_gore_reset(client);
+	/* without blood they still fall */
+	craft_config_set_boolean(config, "client.graphics.blood", FALSE, NULL);
+	{
+		g_autoptr(GVariant) hit = g_variant_ref_sink(g_variant_new("(uddddddb)", 1u, 1.0, 2.0, 3.0, 0.0, 0.0, 5.0, TRUE));
+
+		craft_client_gore_hit(client, hit);
+		g_assert_true(craft_client_gore_gone(client, g_hash_table_lookup(client->entities, GUINT_TO_POINTER(1u))));
+	}
+	craft_client_gore_count(client, &drops, NULL, &fallen);
+	g_assert_cmpuint(drops, ==, 0);
+	g_assert_cmpuint(fallen, ==, 1);
+	craft_client_gore_reset(client);
+}
+
 int
 main(
 	int   argc,
@@ -285,5 +370,7 @@ main(
 	g_test_add_func("/client/hands/light", test_light);
 	g_test_add_func("/client/hands/keys", test_keys);
 	g_test_add_func("/client/hands/aimed", test_aimed);
+	g_test_add_func("/hands/light-keys", test_light_keys);
+	g_test_add_func("/hands/gore", test_gore);
 	return g_test_run();
 }

@@ -89,6 +89,10 @@ When anything puts something into your inventory (picking up, a trade, a machine
 
 *Looting* (0.97). A container's window has a *Take all* button (G; on a controller the left stick, pressed in, 0.119), and is called what it is: a locker, a fridge, a gun rack. Toolboxes, barrels and pallets are containers too (0.97): what the world had put in them could not be reached before. A shift click or /Take all/ takes what there is room for; armour and clothes go on when nothing is worn there; the rest stays where it is ("No room for the rest") and no longer falls at your feet.
 
+*Clothes from the ground* (0.127). When there is no room for a coat, a helmet, armour or ear protection lying at your feet but nothing is worn there, it is put on ("Put on: Winter coat"), in every mode. A shield is not: the off hand is a hand.
+
+*Dropped in a car or camper* (0.127). It lies on that floor, goes where the car goes, and is still there when the world is opened again. It used to fall through onto the track and stay behind.
+
 *A tool over the back* (0.122). A pickaxe is two by three cells and fits no rig. It used to go into the melee slot if only a knife was there, and with a bat or a crowbar in it you could not carry one at all without a backpack. Now what has no room is slung over the back, into the secondary slot, when that is empty: key 2 takes it into your hand.
 
 The panel, its cells and the window beside it are as large as the screen allows for what you wear.

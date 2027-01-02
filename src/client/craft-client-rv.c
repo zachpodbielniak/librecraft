@@ -799,6 +799,56 @@ craft_client_rv_settle(
 }
 
 /**
+ * craft_client_rv_to_world: (skip)
+ * @self: a client
+ * @id: a camper's or car room's entity
+ * @at: (array fixed-size=3): a place in it, in its own blocks
+ * @out: (out caller-allocates) (array fixed-size=3): where that is now
+ *
+ * Returns: %FALSE when its interior is not known here (0.127)
+ */
+gboolean
+craft_client_rv_to_world(
+	CraftClient   *self,
+	guint          id,
+	const gdouble *at,
+	gdouble       *out
+){
+	const Rv *rv = (self->rvs != NULL) ? g_hash_table_lookup(self->rvs, GUINT_TO_POINTER(id)) : NULL;
+
+	if (rv == NULL || !rv->posed)
+		return FALSE;
+	lrg_voxel_grid_to_world(rv->grid, at, out);
+	return TRUE;
+}
+
+/**
+ * craft_client_rv_train: (skip)
+ * @self: a client
+ *
+ * Returns: the train the player stands in a car of, 0: none (0.127)
+ */
+guint
+craft_client_rv_train(
+	CraftClient *self
+){
+	GHashTableIter iter;
+	gpointer value;
+
+	if (self->rvs == NULL)
+		return 0;
+	g_hash_table_iter_init(&iter, self->rvs);
+	while (g_hash_table_iter_next(&iter, NULL, &value))
+	{
+		const Rv *rv = value;
+
+		if (rv->train != 0 && rv->posed && lrg_voxel_grid_contains_point(rv->grid, self->pos, 0.0))
+			return rv->train;
+	}
+	return 0;
+}
+
+/**
  * craft_client_rv_in_car: (skip)
  * @self: a client
  *

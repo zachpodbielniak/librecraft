@@ -33,6 +33,7 @@
 #define MEET_LOOKS  (2)       /* and between two for somebody to meet */
 #define NEAR_STEP   (12)      /* blocks between two places asked what stands there */
 #define NEAR_RINGS  (34)      /* and so many rings of them: some four hundred blocks */
+#define NEAR_WIDER  (3)       /* and so many times as far, once all that is nearer was looked through (0.134) */
 #define POOL_STEP   (32)      /* the same for a lava pool: squares of so many blocks, */
 #define POOL_RINGS  (63)      /* out to two thousand blocks, */
 #define SEEP_HIGH   (64)      /* blocks over the sea a seep may be: nobody is sent up a peak for one */
@@ -897,7 +898,7 @@ look_for_building(
 ){
 	const gboolean pool = craft_guide_near_is_far(step->near[0]);
 	const gint pace = pool ? POOL_STEP : NEAR_STEP;
-	const guint rings = pool ? POOL_RINGS : NEAR_RINGS;
+	const guint rings = pool ? POOL_RINGS : NEAR_RINGS * (1u + s->guide_near_wide);
 	const guint worked = (strcmp(step->near[0], "oil_seep") == 0) ? SEEP_WORKED : pool ? POOL_WORKED : NEAR_SEARCHED;
 
 	/* another step with buildings of its own begins afresh; a meal or a night in
@@ -910,6 +911,7 @@ look_for_building(
 		s->guide_near_ring = 0;
 		s->guide_near_cell = 0;
 		s->guide_near_for = 0;
+		s->guide_near_wide = 0;
 		s->guide_been_n = 0;
 	}
 	/* (the other worlds have no towns, and no way leads there from them) */
@@ -949,7 +951,16 @@ look_for_building(
 	 * missed or has come back.  In a town it led nowhere any more, 0.122) */
 	else if (s->guide_near_ring == rings && s->guide_been_n > 0 && !s->guide_has_place)
 	{
-		s->guide_been_n = 0;
+		/* (0.134) further out before that: it led round and round between two
+		 * garages that had been emptied, for an hour and a half, and the next
+		 * warehouse stood six hundred blocks away */
+		if (!pool && s->guide_near_wide + 1u < NEAR_WIDER)
+			s->guide_near_wide++;
+		else
+		{
+			s->guide_near_wide = 0;
+			s->guide_been_n = 0;
+		}
 		s->guide_near_ring = 0;
 		s->guide_near_cell = 0;
 	}

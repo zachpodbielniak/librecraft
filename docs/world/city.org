@@ -178,7 +178,7 @@ The same street in 0.119 and in 0.120.
 
 - *Search it* from behind: use any of the four cells at its back, and the boot opens (=wreck_trunk=, loot table =wreck=).
 - *Siphon it* from any side with a siphon hose and a jerry can. A wreck has one tank with 4 to 30 litres of gasoline, by where it stands. What does not fit into the can stays in the tank.
-- *Take it apart:* break any part of it and all of it goes. It leaves two or three iron ingots, often a tire, sometimes glass, and what was in the boot.
+- *Take it apart:* break any part of it and all of it goes. It leaves two iron ingots, a steel ingot three times out of four (0.134), often a tire, sometimes glass, and what was in the boot.
 - *In creative* each of the six is a block: its front looks at whoever places it, and it needs four by two free cells.
 
 How it works:

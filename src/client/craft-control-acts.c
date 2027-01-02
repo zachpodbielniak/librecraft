@@ -1875,6 +1875,54 @@ on_surface(
 	}
 }
 
+/**
+ * craft_control_only_rubble: (skip)
+ * @line: what the server said
+ * @wanted: (nullable): what is being got
+ *
+ * Whether it speaks of no room for nothing but earth and stone, and ore or wood
+ * is what one is after (0.134).  In a small bag every digging for tin broke off
+ * over the first stone that lay there, and something useful was thrown away to
+ * make room for it.
+ *
+ * Returns: whether that may lie
+ */
+gboolean
+craft_control_only_rubble(
+	const gchar *line,
+	const gchar *wanted
+){
+	static const gchar *const kinds[] = { "cobblestone", "stone", "dirt", "gravel", "sand", "red_sand", "sandstone", "limestone", "basalt", "granite", "marble",
+	                                      "deepslate", "clay", "mud", "magma", "moss_block", NULL };
+	g_autoptr(GString) said = NULL;
+	g_auto(GStrv) names = NULL;
+	const gchar *open;
+	const gchar *shut;
+	guint i;
+	guint k;
+
+	if (line == NULL || wanted == NULL || !g_str_has_prefix(line, "No room for: ") || (strstr(wanted, "_ore") == NULL && strstr(wanted, "_log") == NULL && strstr(wanted, "raw_") == NULL))
+		return FALSE;
+	/* (without the sizes first: there are commas in those as well) */
+	said = g_string_new(line + strlen("No room for: "));
+	while ((open = strstr(said->str, " (")) != NULL && (shut = strchr(open, ')')) != NULL)
+		g_string_erase(said, open - said->str, shut - open + 1);
+	names = g_strsplit(said->str, ", ", -1);
+	for (i = 0; names[i] != NULL; i++)
+	{
+		for (k = 0; kinds[k] != NULL; k++)
+		{
+			g_autofree gchar *label = craft_recipe_humanize(kinds[k]);
+
+			if (g_ascii_strcasecmp(names[i], label) == 0)
+				break;
+		}
+		if (kinds[k] == NULL)
+			return FALSE;
+	}
+	return i > 0;
+}
+
 /* whether the server said since the job began that what lies here does not fit */
 static gboolean
 no_room(
@@ -1884,7 +1932,8 @@ no_room(
 	guint i;
 
 	for (i = self->said->len; i > 0 && self->said_n - (self->said->len - i) > job->said_from; i--)
-		if (g_str_has_prefix(g_ptr_array_index(self->said, i - 1), "No room for:"))
+		if (g_str_has_prefix(g_ptr_array_index(self->said, i - 1), "No room for:") &&
+		    !craft_control_only_rubble(g_ptr_array_index(self->said, i - 1), job->what))
 			return TRUE;
 	return FALSE;
 }

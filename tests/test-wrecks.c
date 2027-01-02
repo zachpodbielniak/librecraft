@@ -377,6 +377,7 @@ test_apart(
 		guint i;
 		guint iron = 0;
 		guint held = bot_count(w->bot, ITEM("iron_ingot"));
+		guint steel = bot_count(w->bot, ITEM("steel_ingot"));
 
 		commandf(w, "/gamemode creative");
 		commandf(w, "/tp %d.5 %d %d.5", x, y, z - 2);
@@ -395,7 +396,7 @@ test_apart(
 		BOT_WAIT(w->bot, bot_block(w->bot, h[0], h[1], h[2]) == LRG_VOXEL_AIR);
 		BOT_WAIT(w->bot, count_looks(w) == 0 && count_of(w, w->wreck.body) + count_of(w, w->wreck.tail) + count_of(w, w->wreck.cabin) +
 		                 count_of(w, w->wreck.boot) + count_of(w, w->wreck.trunk) == 0);
-		/* two or three ingots, never fourteen times that */
+		/* two ingots, never fourteen times that */
 		commandf(w, "/tp %.1f %d %.1f", h[0] + 0.5, y, h[2] + 0.5);
 		for (i = 0; i < 40 && iron < 2; i++)
 		{
@@ -404,8 +405,9 @@ test_apart(
 		}
 		bot_pump(w->bot, 700);
 		iron = bot_count(w->bot, ITEM("iron_ingot")) - held;
-		g_assert_cmpuint(iron, >=, 2);
-		g_assert_cmpuint(iron, <=, 3);
+		g_assert_cmpuint(iron, ==, 2);
+		/* (0.134) and steel out of three in four of them */
+		g_assert_cmpuint(bot_count(w->bot, ITEM("steel_ingot")) - steel, <=, 1);
 	}
 }
 

@@ -423,6 +423,22 @@ test_way_on(void)
 	}
 }
 
+/* earth and stone may lie when it is ore one is after (0.134) */
+static void
+test_only_rubble(void)
+{
+	g_assert_true(craft_control_only_rubble("No room for: Cobblestone", "tin_ore"));
+	g_assert_true(craft_control_only_rubble("No room for: Cobblestone, Dirt", "raw_copper"));
+	g_assert_true(craft_control_only_rubble("No room for: Dirt (1x1, for a bigger bag)", "oak_log"));
+	g_assert_false(craft_control_only_rubble("No room for: Raw tin", "tin_ore"));
+	g_assert_false(craft_control_only_rubble("No room for: Cobblestone, Raw tin", "tin_ore"));
+	/* the stone itself is wanted */
+	g_assert_false(craft_control_only_rubble("No room for: Cobblestone", "stone"));
+	g_assert_false(craft_control_only_rubble("No room for: Cobblestone", NULL));
+	g_assert_false(craft_control_only_rubble("No room: it fell at your feet.", "tin_ore"));
+	g_assert_false(craft_control_only_rubble(NULL, "tin_ore"));
+}
+
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */
 
 typedef struct
@@ -1297,6 +1313,7 @@ main(
 	g_test_add_func("/control/study", test_study);
 	g_test_add_func("/control/easiest", test_easiest);
 	g_test_add_func("/control/way-on", test_way_on);
+	g_test_add_func("/control/only-rubble", test_only_rubble);
 	g_test_add_func("/control/gets-off", test_gets_off);
 	g_test_add_func("/control/foes", test_foes);
 	g_test_add_func("/control/open-road", test_open_road);

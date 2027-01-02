@@ -3566,6 +3566,46 @@ only_waits(
 	return TRUE;
 }
 
+/* an old car in the street, taken apart for its metal (0.134); FALSE: none about */
+static gboolean
+breaks_up_car(
+	CraftBrain     *b,
+	CraftBrainRule  rule
+){
+	static const gchar *const cars[] = { "car_wreck_red", "car_wreck_blue", "car_wreck_rust", "car_wreck_taxi", "pickup_wreck_white", "pickup_wreck_green", NULL };
+	const gchar *nearest = NULL;
+	gdouble best = 48.0;
+	JsonObject *o;
+	guint i;
+
+	if (resting(b, "old car"))
+		return FALSE;
+	for (i = 0; cars[i] != NULL; i++)
+	{
+		const gdouble *at = b->control->client->pos;
+		gint cell[3];
+		gdouble d;
+
+		if (!craft_control_nearest(b->control, cars[i], 48, TRUE, cell))
+			continue;
+		d = hypot(cell[0] + 0.5 - at[0], cell[2] + 0.5 - at[2]);
+		if (d < best)
+		{
+			best = d;
+			nearest = cars[i];
+		}
+	}
+	if (nearest == NULL)
+		return FALSE;
+	o = with_string("block", nearest);
+	json_object_set_int_member(o, "count", 1);
+	json_object_set_double_member(o, "seconds", 60.0);
+	if (tool_for(b->control->client, nearest) != NULL)
+		json_object_set_string_member(o, "with", tool_for(b->control->client, nearest)->name);
+	act(b, rule, "old car", "dig", o);
+	return TRUE;
+}
+
 static gboolean
 obtain(
 	CraftBrain     *b,
@@ -3799,6 +3839,16 @@ obtain(
 
 			metal = r->need > r->have && (g_str_has_prefix(r->name, "raw_") || g_str_has_suffix(r->name, "_ore") || g_str_has_suffix(r->name, "_ingot") ||
 			                              g_str_has_suffix(r->name, "_battery") || g_str_has_suffix(r->name, "_wire"));
+		}
+		/* (0.134) old cars in the street break up into iron and steel: it opened
+		 * two hundred and forty boxes for five pieces of steel */
+		for (i = 0; i < plan->raw->len && metal; i++)
+		{
+			const CraftRecipePlanRaw *r = g_ptr_array_index(plan->raw, i);
+
+			if (r->need > r->have && (strcmp(r->name, "raw_iron") == 0 || strcmp(r->name, "iron_ingot") == 0 || strcmp(r->name, "steel_ingot") == 0) &&
+			    breaks_up_car(b, rule))
+				return TRUE;
 		}
 		if (metal && box_near(b, box))
 		{
@@ -10530,7 +10580,9 @@ craft_brain_frame(
 		guint i;
 
 		for (i = said->len; i > 0 && b->control->said_n - (said->len - i) > b->heard; i--)
-			full |= g_str_has_prefix(g_ptr_array_index(said, i - 1), "No room");
+			/* (0.134: nothing is thrown away for a stone it did not want) */
+			full |= g_str_has_prefix(g_ptr_array_index(said, i - 1), "No room") &&
+			        !(c->grid_on && craft_control_only_rubble(g_ptr_array_index(said, i - 1), (b->getting != NULL) ? b->getting : b->target));
 		/* (what a box still holds is worth more than what fills the pockets: the
 		 * wrench stayed in it for a dozen saplings, 0.122) */
 		if (full && c->grid_on && b->no_room == 0 && !s.window && !s.dead)

@@ -146,6 +146,8 @@ JsonObject *craft_control_state        (CraftControl  *self,
                                         gdouble        radius);
 JsonObject *craft_control_screen       (CraftControl  *self);
 const gchar *craft_control_window_kind (CraftClient   *c);
+gboolean    craft_control_only_rubble  (const gchar   *line,
+                                        const gchar   *wanted);
 gint        craft_control_count        (CraftControl  *self,
                                         const gchar   *item);
 JsonArray  *craft_control_find         (CraftControl  *self,

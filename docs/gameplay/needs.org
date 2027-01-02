@@ -29,6 +29,7 @@ Ten drops over the food bar: 20 points, like food.
 
 - *Empty bottles*: three glass in a V (=data/recipes/needs.yaml=).
 - *Filling*: use an empty bottle while looking at water within five blocks. You get dirty water.
+- *By hand* (0.132): with nothing or a tool in your hand, use any water you look at within five blocks. A handful is 3 points, and one in four makes you sick. =by-hand:= in =data/needs.yaml=. When you get very thirsty the chat tells you so.
 - *Boiling*: a furnace turns a dirty water bottle into a water bottle.
 - *Sickness* (from dirty water): hunger and thirst drain three times as fast for a minute. The drops turn brown. "You feel better" when it passes.
 

@@ -106,6 +106,7 @@ struct _CraftBrain
 	CraftBrainWay    way;         /* the long way it is on */
 	gdouble          roam;        /* which way it wanders, degrees */
 	guint            rolls;
+	gboolean         quenching;   /* it drinks out of a lake until it has enough */
 	guint            cooling;     /* times in a row it went to where it is cooler */
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
@@ -8193,6 +8194,51 @@ warms_up(
 }
 
 /*
+ * quenches:
+ *
+ * Thirsty, and nothing to drink in the bag (0.132): out of a lake or a river,
+ * by the hand.  It died of thirst in the hills, with bandages for an hour.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+quenches(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	const CraftItemDef *with = NULL;
+	gint lake[3];
+	JsonObject *o;
+	guint i;
+
+	if ((c->needs_flags & 1u) == 0 || c->train != 0 || c->vehicle != 0 || c->thirst > (b->quenching ? 15.0 : 7.0) ||
+	    carried_one(c, is_drink) != NULL || resting(b, "water"))
+	{
+		b->quenching = FALSE;
+		return FALSE;
+	}
+	if (!craft_control_nearest(b->control, "water", 64, TRUE, lake))
+	{
+		b->quenching = FALSE;
+		rest(b, "water", 15 * G_USEC_PER_SEC);
+		return FALSE;
+	}
+	b->quenching = TRUE;
+	for (i = 0; i < 9 && with == NULL; i++)
+	{
+		const CraftItemDef *def = craft_item_stack_is_empty(&c->inv[i]) ? NULL : craft_item_registry_get(c->items, c->inv[i].item);
+
+		if (def != NULL && def->kind == CRAFT_ITEM_KIND_TOOL && (c->combat == NULL || craft_combat_table_gun(c->combat, def->id) == NULL))
+			with = def;
+	}
+	o = with_string("block", "water");
+	if (with != NULL)
+		json_object_set_string_member(o, "with", with->name);
+	act(b, CRAFT_BRAIN_RULE_DRINK, "water", "use", o);
+	return TRUE;
+}
+
+/*
  * cools_down:
  *
  * Too hot (0.131): out of the mine, or away from whatever it is.  It sat still
@@ -10676,7 +10722,7 @@ craft_brain_frame(
 		}
 	}
 	/* (frozen four times within sight of its heated car, 0.122) */
-	if (!s.dead && !s.window && s.foe < 0.0 && (cools_down(b) || warms_up(b)))
+	if (!s.dead && !s.window && s.foe < 0.0 && (cools_down(b) || quenches(b) || warms_up(b)))
 		return;
 	switch (craft_brain_decide(&s))
 	{

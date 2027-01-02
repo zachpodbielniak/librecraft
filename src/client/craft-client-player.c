@@ -937,6 +937,36 @@ taken_in(
 	                        g_strcmp0(held->name, "pocket_computer") == 0 || g_strcmp0(held->name, "cleaning_kit") == 0);
 }
 
+/* whether the use key is a handful of water (0.132): thirsty, with nothing or a
+ * tool in the hand, and water under the crosshair before anything solid.  The
+ * server looks for itself (craft_needs_drink()) */
+static gboolean
+drinks_by_hand(
+	CraftClient        *self,
+	const CraftItemDef *held,
+	const gdouble      *eye,
+	const gdouble      *dir
+){
+	gdouble t;
+
+	if ((self->needs_flags & 1u) == 0 || self->thirst >= 19.5 || self->mode != CRAFT_GAME_MODE_SURVIVAL)
+		return FALSE;
+	if (held != NULL && (held->kind != CRAFT_ITEM_KIND_TOOL || (self->combat != NULL && craft_combat_table_gun(self->combat, held->id) != NULL)))
+		return FALSE;
+	for (t = 0.0; t <= 5.0; t += 0.1)
+	{
+		guint16 id = lrg_voxel_world_get_voxel(self->world, (gint)floor(eye[0] + dir[0] * t), (gint)floor(eye[1] + dir[1] * t), (gint)floor(eye[2] + dir[2] * t));
+
+		if (id == LRG_VOXEL_AIR)
+			continue;
+		if (g_strcmp0(lrg_voxel_block_registry_get_name(self->registry, id), "water") == 0)
+			return TRUE;
+		if (lrg_voxel_block_registry_is_collidable(self->registry, id))
+			return FALSE;
+	}
+	return FALSE;
+}
+
 /* the trader of a stall: the nearest within a few blocks of it, 0 for none */
 static guint
 trader_at(
@@ -1620,6 +1650,17 @@ interact(
 				craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_INTERACT, "(ub)", trader, TRUE));
 				return;
 			}
+		}
+		/* (0.132) a handful of water, with nothing or a tool in the hand.  Before
+		 * the block behind it, which an empty hand would touch, unless that
+		 * answers: a chest on the bed of a lake is opened */
+		if (!craft_client_offhand_acts(self) && drinks_by_hand(self, craft_client_held(self), eye, dir) &&
+		    !(self->has_target && self->usable != NULL &&
+		      g_hash_table_contains(self->usable, GUINT_TO_POINTER((guint)craft_parts_whole(self->parts, t->id)))))
+		{
+			craft_client_hands_swing(self, FALSE);
+			craft_client_send(self, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+			return;
 		}
 		if (self->has_target && is_usable_block(self, t->id) && !craft_client_key_down(self, CRAFT_KEY_SNEAK))
 		{

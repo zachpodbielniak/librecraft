@@ -37,3 +37,7 @@ drinks:
   dirty_water_bottle: { thirst: 6, sick: 0.5, returns: empty_bottle }
   milk_bucket: { thirst: 4 }
   soda: { thirst: 5 }
+
+# by-hand:     water drunk straight out of a lake or river, with nothing or a
+#              tool in the hand (0.132): thirst points and the chance of sickness
+by-hand: { thirst: 3, sick: 0.25 }

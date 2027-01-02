@@ -712,6 +712,36 @@ test_server_quick_wild(
 		bot_pump(b, 100);
 		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
 		BOT_WAIT(b, bot_count(b, ITEM("dirty_water_bottle")) == 1);
+		/* 4b. (0.132) a tool in the hand: a handful, and the tool stays; with a
+		 * loaf in it nobody drinks out of their hand */
+		command(w, "/give Hero stone_shovel 1");
+		BOT_WAIT(b, bot_count(b, ITEM("stone_shovel")) == 1);
+		slot = slot_with(b, ITEM("stone_shovel"));
+		g_assert_cmpint(slot, <, 9);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot));
+		WAIT_FOR(w, 20, b->thirst < 12.0);
+		before = b->thirst;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		WAIT_FOR(w, 3, b->thirst > before + 1.0);
+		g_assert_cmpuint(bot_count(b, ITEM("stone_shovel")), ==, 1);
+		/* and with nothing in it (the client sends that before the lake's bed
+		 * is touched) */
+		for (slot = 0; slot < 9 && b->inv[slot].count > 0; slot++)
+			;
+		g_assert_cmpint(slot, <, 9);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_SELECT_SLOT, "(u)", (guint)slot));
+		WAIT_FOR(w, 20, b->thirst < 12.0);
+		before = b->thirst;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		WAIT_FOR(w, 3, b->thirst > before + 1.0);
+		/* looking away from it there is none */
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 180.0, 40.0, TRUE));
+		bot_pump(b, 100);
+		before = b->thirst;
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_USE_ITEM, "(u)", 0u));
+		bot_pump(b, 1200);
+		g_assert_cmpfloat(b->thirst, <=, before);
+		bot_send(b, craft_packet_new_printf(CRAFT_PACKET_MOVE, "(dddddb)", b->spawn[0], 65.0, b->spawn[2], 0.0, -40.0, TRUE));
 	}
 
 	/* 5. death keeps everything (the mode's rule); the kit comes again */

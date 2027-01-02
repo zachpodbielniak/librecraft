@@ -226,6 +226,8 @@ struct _CraftSession
 	guint             needs_ticks;   /* ticks to the next needs update */
 	gboolean          sick;          /* drank dirty water: food and thirst drain fast for a while */
 	guint             sick_seconds;
+	guint64              scooped;         /* the tick of their last handful of water (0.132) */
+	guint64              dry_told;        /* the tick they were told where there is water (0.132) */
 	guint64              hot_told;        /* the tick they were told why they are too hot (0.131) */
 	guint64              heater_told;     /* the tick they were told that the heater beside them is off (0.119) */
 	gboolean          track_started; /* a track layer was used once (0.48): */

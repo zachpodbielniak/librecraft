@@ -51,6 +51,8 @@ static GHashTable *heat_by_block;     /* block id (guint) → HeatSource */
 static GHashTable *insulation_by_item;/* item id → gdouble* */
 static GHashTable *drink_by_item;     /* item id → Drink */
 static gdouble     heat_reach;        /* the largest radius */
+static gdouble     scoop_thirst = 3.0;    /* what a handful of water quenches, and how likely it makes sick (0.132) */
+static gdouble     scoop_sick = 0.25;
 
 static void
 drink_free(
@@ -142,6 +144,12 @@ load_data(
 		d->returns = yaml_mapping_has_member(e, "returns") ? g_strdup(yaml_mapping_get_string_member(e, "returns")) : NULL;
 		g_hash_table_replace(drink_by_item, GUINT_TO_POINTER((guint)id), d);
 	}
+	/* water out of the hand */
+	m = (top != NULL) ? yaml_mapping_get_mapping_member(top, "by-hand") : NULL;
+	if (m != NULL && yaml_mapping_has_member(m, "thirst"))
+		scoop_thirst = CLAMP(yaml_mapping_get_double_member(m, "thirst"), 0.0, 20.0);
+	if (m != NULL && yaml_mapping_has_member(m, "sick"))
+		scoop_sick = CLAMP(yaml_mapping_get_double_member(m, "sick"), 0.0, 1.0);
 	g_mutex_unlock(&data_lock);
 }
 
@@ -163,6 +171,8 @@ craft_needs_reset(
 	s->wetness = 0.0;
 	s->sick = FALSE;
 	s->sick_seconds = 0;
+	s->dry_told = 0;
+	s->hot_told = 0;
 }
 
 /* what the worn items insulate, °C */
@@ -489,6 +499,14 @@ craft_needs_session_tick(
 	{
 		if (survival && self->level->difficulty != CRAFT_DIFFICULTY_PEACEFUL)
 			s->thirst = MAX(0.0, s->thirst - craft_needs_thirst_per_second(s->body_temp, s->sick, ms->water_rate));
+		/* (0.132) before it hurts, and then every few minutes: what to do */
+		if (survival && s->thirst <= 4.0 && self->level->difficulty != CRAFT_DIFFICULTY_PEACEFUL &&
+		    (s->dry_told == 0 || region->ticks >= s->dry_told + 180u * tps))
+		{
+			s->dry_told = MAX(region->ticks, 1u);
+			craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)",
+			                                              "You are very thirsty. With nothing to drink, look at a lake or a river with an empty hand or a tool and use it."));
+		}
 		if (survival && s->thirst <= 0.0 && region->ticks / tps % 4 == 0)
 			craft_player_hurt_by(self, region, s, 1.0, "thirst");
 		flags |= 1u;
@@ -511,9 +529,9 @@ craft_needs_session_tick(
 	s->health_dirty = TRUE;
 }
 
-/* fills an empty bottle from water the player looks at (dirty water) */
+/* whether the player looks at water within five blocks, with nothing before it */
 static gboolean
-fill_bottle(
+looks_at_water(
 	CraftServer     *self,
 	CraftTickRegion *region,
 	CraftSession    *s
@@ -533,22 +551,75 @@ fill_bottle(
 			return FALSE;
 		id = lrg_voxel_world_get_voxel(region->world, c[0], c[1], c[2]);
 		if (id == self->fluid.water)
-		{
-			CraftItemStack held = *craft_inventory_get(s->inventory, s->selected);
-			CraftItemStack dirty = { 0, 1, 0, 0 };
-
-			dirty.item = craft_item_registry_lookup(self->items, "dirty_water_bottle");
-			if (dirty.item == CRAFT_ITEM_NONE)
-				return FALSE;
-			held.count--;
-			craft_inventory_set(s->inventory, s->selected, held.count > 0 ? &held : NULL);
-			craft_session_give_item(self, region, s, &dirty);
 			return TRUE;
-		}
 		if (id != LRG_VOXEL_AIR && lrg_voxel_block_registry_is_collidable(self->registry, id))
 			return FALSE;
 	}
 	return FALSE;
+}
+
+/* fills an empty bottle from water the player looks at (dirty water) */
+static gboolean
+fill_bottle(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	CraftItemStack held = *craft_inventory_get(s->inventory, s->selected);
+	CraftItemStack dirty = { 0, 1, 0, 0 };
+
+	dirty.item = craft_item_registry_lookup(self->items, "dirty_water_bottle");
+	if (dirty.item == CRAFT_ITEM_NONE || !looks_at_water(self, region, s))
+		return FALSE;
+	held.count--;
+	craft_inventory_set(s->inventory, s->selected, held.count > 0 ? &held : NULL);
+	craft_session_give_item(self, region, s, &dirty);
+	return TRUE;
+}
+
+/* the water was bad, by chance */
+static void
+turns_sick(
+	CraftSession *s,
+	gdouble       chance
+){
+	if (chance <= 0.0 || g_random_double() >= chance)
+		return;
+	s->sick = TRUE;
+	s->sick_seconds = 60;
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That water was bad: you feel sick."));
+}
+
+/*
+ * scoops:
+ *
+ * Drinks out of the hand (0.132): with nothing in it, or a tool, at any water.
+ * Who had no bottle died of thirst beside a lake.  Less than a bottle holds, and
+ * as dirty.
+ *
+ * Returns: whether they drank
+ */
+static gboolean
+scoops(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s
+){
+	const CraftWorldModeSettings *ms = craft_server_mode_settings(self);
+	guint64 now = region->ticks;
+
+	if (ms == NULL || !ms->need_water || s->mode != CRAFT_GAME_MODE_SURVIVAL || s->thirst >= 20.0)
+		return FALSE;
+	/* (a handful takes a moment, however fast the key is pressed) */
+	if (s->scooped != 0 && now >= s->scooped && now < s->scooped + MAX(self->tick_rate, 2u) / 2u)
+		return FALSE;
+	if (!looks_at_water(self, region, s))
+		return FALSE;
+	s->scooped = MAX(now, 1u);
+	s->thirst = MIN(20.0, s->thirst + scoop_thirst);
+	turns_sick(s, scoop_sick);
+	s->health_dirty = TRUE;
+	return TRUE;
 }
 
 /**
@@ -595,10 +666,12 @@ craft_needs_drink(
 	Drink *d;
 	CraftItemStack held;
 
-	if (s->dead || craft_item_stack_is_empty(st))
+	if (s->dead)
 		return FALSE;
 	load_data(self);
-	def = craft_item_registry_get(self->items, st->item);
+	def = craft_item_stack_is_empty(st) ? NULL : craft_item_registry_get(self->items, st->item);
+	if (def == NULL || (def->kind == CRAFT_ITEM_KIND_TOOL && craft_combat_table_gun(self->combat, st->item) == NULL))
+		return scoops(self, region, s);
 	if (def != NULL && g_strcmp0(def->name, "empty_bottle") == 0)
 		return fill_bottle(self, region, s);
 	g_mutex_lock(&data_lock);
@@ -616,12 +689,7 @@ craft_needs_drink(
 			return FALSE;
 	}
 	s->thirst = MIN(20.0, s->thirst + copy.thirst);
-	if (copy.sick > 0.0 && g_random_double() < copy.sick)
-	{
-		s->sick = TRUE;
-		s->sick_seconds = 60;
-		craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", "That water was bad: you feel sick."));
-	}
+	turns_sick(s, copy.sick);
 	held = *st;
 	held.count--;
 	craft_inventory_set(s->inventory, s->selected, held.count > 0 ? &held : NULL);

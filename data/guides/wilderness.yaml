@@ -6,7 +6,7 @@ chapters:
     steps:
       - id: fill
         title: Fill a bottle
-        text: "The drops over your food are thirst. Find a lake or a river, hold an empty bottle and press {use} on the water. Don't drink it yet: it can make you sick."
+        text: "The drops over your food are thirst. Find a lake or a river, hold an empty bottle and press {use} on the water. Don't drink it yet: it can make you sick. An empty hand scoops some too."
         goal: { have: [dirty_water_bottle, water_bottle] }
   - id: warmth
     title: Warmth

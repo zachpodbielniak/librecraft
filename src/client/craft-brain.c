@@ -53,6 +53,7 @@
 #define WAY_NEARER   (20.0)                  /* blocks a leg of a long way has to bring it nearer */
 #define WAY_LEG      (70.0)                  /* blocks it goes to the side, round what is in the way */
 #define WAY_ROUNDS   (4u)                    /* one leg to one side, two to the other, four, eight; then anew */
+#define STASHED_AT_ONCE (8u)                 /* stacks it puts into a cabinet in one go */
 
 /* how many plants it grows at once of what it needs */
 #define PLOTS (6)
@@ -107,6 +108,7 @@ struct _CraftBrain
 	gdouble          roam;        /* which way it wanders, degrees */
 	guint            rolls;
 	gboolean         quenching;   /* it drinks out of a lake until it has enough */
+	guint            stashing;    /* so many things it still puts into the open cabinet */
 	guint            cooling;     /* times in a row it went to where it is cooler */
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
@@ -1729,6 +1731,33 @@ least_worth(
 		return def;
 	}
 	return last;
+}
+
+/*
+ * stashes:
+ *
+ * No room, and its train or camper beside it (0.135): what it would throw away
+ * goes into the cabinets there.  Everything a train player found lay about in
+ * the grass, and it made the same table nine times.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+stashes(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+	guint rv = 0;
+	gint cell[3];
+
+	if (!c->grid_on || resting(b, "cabinet") || c->train != 0 || c->vehicle != 0 || least_worth(b) == NULL ||
+	    !craft_client_rv_find(c, "camper_cabinet", 20.0, &rv, cell))
+		return FALSE;
+	/* (one visit is good for a while: they may be full, or out of reach) */
+	rest(b, "cabinet", 2 * 60 * G_USEC_PER_SEC);
+	b->stashing = STASHED_AT_ONCE;
+	act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "use", with_string("block", "camper_cabinet"));
+	return TRUE;
 }
 
 /* @def, unless that is what it was sent for last and has no whole stack of: the
@@ -6690,7 +6719,7 @@ take_out(
 	{
 		const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
 
-		if (s->item == item && (top == NULL || s->y < top->y))
+		if (s->item == item && s->box >= 0 && (top == NULL || s->y < top->y))
 			top = s;
 	}
 	if (top == NULL)
@@ -10381,7 +10410,7 @@ craft_brain_frame(
 		{
 			const CraftScreenSlot *q = &g_array_index(slots, CraftScreenSlot, i);
 
-			if (top == NULL || q->y < top->y)
+			if (q->box >= 0 && (top == NULL || q->y < top->y))
 				top = q;
 		}
 		if (top != NULL)
@@ -10484,6 +10513,22 @@ craft_brain_frame(
 		return;
 	}
 	/* a searched box is emptied before its window is shut */
+	/* (0.135) into the cabinet, a stack at a time */
+	if (b->stashing > 0)
+	{
+		const CraftItemDef *out = (s.window && c->container_kind != NULL) ? least_worth(b) : NULL;
+		JsonObject *o;
+
+		b->stashing = (out != NULL) ? b->stashing - 1 : 0;
+		if (out != NULL)
+		{
+			o = with_string("item", out->name);
+			json_object_set_boolean_member(o, "shift", TRUE);
+			json_object_set_boolean_member(o, "own", TRUE);
+			act(b, CRAFT_BRAIN_RULE_LOOT, NULL, "click", o);
+			return;
+		}
+	}
 	if (b->looting && s.window && c->container_kind != NULL)
 	{
 		guint i;
@@ -10590,6 +10635,8 @@ craft_brain_frame(
 		full |= b->no_room > 0;
 		if (!s.window && !s.dead)
 			b->heard = b->control->said_n;
+		if (full && !s.window && !s.dead && s.foe < 0.0 && stashes(b))
+			return;
 		if (full && !s.window && !s.dead && s.foe < 0.0 && (b->no_room > 0 || !resting(b, "drop")))
 		{
 			const CraftItemDef *out = not_wanted(b, surplus(c, b->target, b->read));

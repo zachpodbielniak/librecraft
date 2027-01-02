@@ -135,6 +135,11 @@ $ librecraftctl brain lines=4
 | step | metal is missing, in a mode with a grid (0.122) | searches the boxes about before it mines any |
 | step | a research the step names (0.120) | knows it by its name as well as by its id ("engines" is =vehicles=), and when it is not open yet goes for what comes before it; it gathered flint, leather and seeds for other research for an hour and a half |
 | step | every way down leads into water or an old shaft of its own (0.120) | looks for ore at least 72 blocks from there for ten minutes, and does not go back there in between, not even to its machines |
+| loot | no room, in a mode with a grid, and the cabinets of its train or camper within twenty blocks (0.135) | puts up to eight stacks of what it would throw away in there; again after two minutes |
+| step | an old car in the street while iron or steel is missing (0.134) | takes it apart |
+| loot | only earth or stone has no room while it is after ore or wood (0.134) | lets it lie |
+| drink | very thirsty and nothing to drink in the bag (0.132) | drinks out of the nearest lake by hand until it has enough |
+| step | a long way that does not bring it nearer (0.131) | goes round: one leg to one side, two to the other, four, eight |
 | loot | a wooden pickaxe beside a better one (0.120) | keeps it while it has no third: the spare one for a mine was made and thrown away in turns |
 | any | its own machines shut it in on all four sides (0.119) | goes up over them on a block of rubble, with a pickaxe as well, as no way is dug through what is set up; it built its rubber works about the dip it stood in, and was there for a quarter of an hour |
 | step | it leaves a mine, with its bench or furnace standing there (0.118) | packs them up in any case, also when it has just put them down or its pickaxe is worn out; it left the bench at the bottom, had no wood for another, and climbed a hundred blocks by hand |

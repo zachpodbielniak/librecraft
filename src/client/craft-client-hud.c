@@ -475,7 +475,9 @@ draw_slot(
 	gboolean over = (mouse.x >= x && mouse.x < x + cell && mouse.y >= y && mouse.y < y + cell);
 
 	craft_ui_target((Rectangle){ (gfloat)x, (gfloat)y, (gfloat)cell, (gfloat)cell });
-	craft_input_note_slot(st->item, st->count, x, y, cell);
+	/* (one of the open window's is known by where it is kept) */
+	craft_input_note_slot(st->item, st->count, x, y, cell,
+	                      (st >= self->container && st < self->container + G_N_ELEMENTS(self->container)) ? (gint)(st - self->container) : -1);
 	craft_look_slot(x, y, cell, cell, scale);
 	draw_icon(self, st, x, y, cell, scale);
 	if (over)

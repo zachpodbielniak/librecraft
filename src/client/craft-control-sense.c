@@ -873,6 +873,8 @@ craft_control_screen(
 		json_object_set_int_member(l, "count", s->count);
 		json_object_set_int_member(l, "x", s->x + s->size / 2);
 		json_object_set_int_member(l, "y", s->y + s->size / 2);
+		if (s->box >= 0)
+			json_object_set_int_member(l, "box", s->box);
 		json_array_add_object_element(a, l);
 	}
 	json_object_set_array_member(o, "slots", a);

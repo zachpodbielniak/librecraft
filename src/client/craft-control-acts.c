@@ -4144,7 +4144,7 @@ with_item(
 static gboolean
 shown(
 	guint16  item,
-	guint    from,
+	gboolean own,
 	gfloat  *x,
 	gfloat  *y
 );
@@ -4229,7 +4229,7 @@ step_clear(
 		if (job->timer < ((job->done == 0) ? 0.25 : 0.12))
 			return CRAFT_JOB_GOES_ON;
 		/* (not heard, or no more of it: one try for every slot there is, and some) */
-		if (craft_control_count(self, job->what) <= job->keeps || ++job->done > CRAFT_CLIENT_INV_SLOTS + 8 || !shown(job->block, 0, &x, &y))
+		if (craft_control_count(self, job->what) <= job->keeps || ++job->done > CRAFT_CLIENT_INV_SLOTS + 8 || !shown(job->block, FALSE, &x, &y))
 		{
 			if (craft_control_count(self, job->what) > job->keeps)
 				job->why = g_strdup("the inventory does not let go of it");
@@ -4791,22 +4791,23 @@ on_fight(
 	with_item(job, call);
 }
 
-/* where the screen shows a stack of @item, from slot @from on; FALSE when it does not */
+/* where the screen shows a stack of @item, with @own only what one carries and
+ * not what lies in the open window; FALSE when it does not */
 static gboolean
 shown(
 	guint16  item,
-	guint    from,
+	gboolean own,
 	gfloat  *x,
 	gfloat  *y
 ){
 	const GArray *slots = craft_input_slots();
 	guint i;
 
-	for (i = from; slots != NULL && i < slots->len; i++)
+	for (i = 0; slots != NULL && i < slots->len; i++)
 	{
 		const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
 
-		if (s->item == item)
+		if (s->item == item && !(own && s->box >= 0))
 		{
 			*x = s->x + s->size / 2.0f;
 			*y = s->y + s->size / 2.0f;
@@ -4844,7 +4845,7 @@ step_stow(
 	case 1:
 		if (job->timer < 0.3)
 			return CRAFT_JOB_GOES_ON;
-		if (!shown(job->block, 0, &x, &y))
+		if (!shown(job->block, FALSE, &x, &y))
 		{
 			job->why = g_strdup("the inventory does not show it");
 			return CRAFT_JOB_FAILED;
@@ -5033,13 +5034,12 @@ step_smelt(
 		 * or it is just what is wanted */
 		if (job->tries < 4)
 		{
-			const GArray *slots = craft_input_slots();
 			gint old = !craft_item_stack_is_empty(&c->container[2]) ? 2 :
 			           (!craft_item_stack_is_empty(&c->container[0]) && c->container[0].item != job->block) ? 0 : -1;
 
-			if (old >= 0 && slots != NULL && slots->len > 2)
+			if (craft_input_box_slot(old) != NULL)
 			{
-				points_at(&g_array_index(slots, CraftScreenSlot, old));
+				points_at(craft_input_box_slot(old));
 				job->tries++;
 				job->phase = 11;
 				job->timer = 0.0;
@@ -5052,8 +5052,8 @@ step_smelt(
 			job->timer = 0.0;
 			return CRAFT_JOB_GOES_ON;
 		}
-		/* what it is made of (the furnace's own three slots come first) */
-		if (shown(job->block, 3, &x, &y))
+		/* what it is made of (not what lies in the furnace already) */
+		if (shown(job->block, TRUE, &x, &y))
 		{
 			craft_input_point(x, y);
 			if (job->halves)
@@ -5102,10 +5102,10 @@ step_smelt(
 		if (job->timer < 0.35)
 			return CRAFT_JOB_GOES_ON;
 		{
-			const GArray *slots = craft_input_slots();
+			const CraftScreenSlot *slot = craft_input_box_slot((job->phase == 17) ? 0 : 1);
 
-			if (slots != NULL && slots->len > 2)
-				points_at_only(&g_array_index(slots, CraftScreenSlot, (job->phase == 17) ? 0 : 1));
+			if (slot != NULL)
+				points_at_only(slot);
 		}
 		job->phase++;
 		job->timer = 0.0;
@@ -5126,13 +5126,12 @@ step_smelt(
 	case 13:
 		/* done: the rest of the ore and of the fuel goes back into the bag */
 		{
-			const GArray *slots = craft_input_slots();
 			gint left = (job->empties && !craft_item_stack_is_empty(&c->container[2])) ? 2 :
 			            !craft_item_stack_is_empty(&c->container[0]) ? 0 : !craft_item_stack_is_empty(&c->container[1]) ? 1 : -1;
 
-			if (left >= 0 && slots != NULL && slots->len > 2 && job->sides < (job->empties ? 5u : 3u))
+			if (craft_input_box_slot(left) != NULL && job->sides < (job->empties ? 5u : 3u))
 			{
-				points_at(&g_array_index(slots, CraftScreenSlot, left));
+				points_at(craft_input_box_slot(left));
 				job->sides++;
 				job->phase = 14;
 			}
@@ -5149,7 +5148,7 @@ step_smelt(
 		fuel = fuel_carried(self);
 		if (!craft_item_stack_is_empty(&c->container[1]) || c->container_burn > 0.0)
 			job->phase = 7;
-		else if (fuel != CRAFT_ITEM_NONE && shown(fuel, 3, &x, &y))
+		else if (fuel != CRAFT_ITEM_NONE && shown(fuel, TRUE, &x, &y))
 		{
 			craft_input_point(x, y);
 			if (job->halves)
@@ -5188,11 +5187,9 @@ step_smelt(
 		    (c->container[2].count + craft_control_count(self, job->what) >= (gint)(job->number[0] + job->count) || craft_item_stack_is_empty(&c->container[0]) ||
 		     job->took > job->limit - 4.0))
 		{
-			const GArray *slots = craft_input_slots();
-
-			if (slots != NULL && slots->len > 2)
+			if (craft_input_box_slot(2) != NULL)
 			{
-				points_at(&g_array_index(slots, CraftScreenSlot, 2));
+				points_at(craft_input_box_slot(2));
 				job->phase = 8;
 				job->timer = 0.0;
 			}
@@ -5447,6 +5444,7 @@ on_click(
 	{
 		const GArray *slots = craft_input_slots();
 		const gboolean own = lrg_command_call_get_boolean(call, "own", FALSE);
+		gint pass;
 
 		/* (one's own things are drawn below what is in the box: the lowest of
 		 * them.  Five ingots were taken back out of a desk by the click that was
@@ -5456,23 +5454,26 @@ on_click(
 			const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
 			const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
 
-			if (def != NULL && g_strcmp0(def->name, item) == 0 && s->y + s->size / 2 > y)
+			if (def != NULL && s->box < 0 && g_strcmp0(def->name, item) == 0 && s->y + s->size / 2 > y)
 			{
 				x = s->x + s->size / 2;
 				y = s->y + s->size / 2;
 			}
 		}
-		for (i = 0; !own && slots != NULL && i < slots->len && x < 0; i++)
-		{
-			const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
-			const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
+		/* (what lies in the open window before what one carries, whichever the
+		 * screen draws first, 0.135) */
+		for (pass = 0; !own && pass < 2 && x < 0; pass++)
+			for (i = 0; slots != NULL && i < slots->len && x < 0; i++)
+			{
+				const CraftScreenSlot *s = &g_array_index(slots, CraftScreenSlot, i);
+				const CraftItemDef *def = (s->item != CRAFT_ITEM_NONE) ? craft_item_registry_get(self->client->items, s->item) : NULL;
 
-			if (def != NULL && g_strcmp0(def->name, item) == 0 && --nth == 0)
-			{
-				x = s->x + s->size / 2;
-				y = s->y + s->size / 2;
+				if (def != NULL && (s->box >= 0) == (pass == 0) && g_strcmp0(def->name, item) == 0 && --nth == 0)
+				{
+					x = s->x + s->size / 2;
+					y = s->y + s->size / 2;
+				}
 			}
-		}
 	}
 	if (x < 0 || y < 0)
 	{

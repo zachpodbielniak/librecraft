@@ -187,7 +187,7 @@ draw_item_over(
 ){
 	gint side = MIN(w, h);
 
-	craft_input_note_slot(st->item, st->count, x + (w - side) / 2, y + (h - side) / 2, side);
+	craft_input_note_slot(st->item, st->count, x + (w - side) / 2, y + (h - side) / 2, side, -1);
 	DrawRectangle(x + scale, y + scale, w - 2 * scale, h - 2 * scale, (Color){ 70, 76, 86, 235 });
 	DrawRectangleLines(x + scale, y + scale, w - 2 * scale, h - 2 * scale, (Color){ 150, 160, 175, 255 });
 	/* the icon square in the middle, as big as the narrow side */

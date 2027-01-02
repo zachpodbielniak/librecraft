@@ -439,6 +439,37 @@ test_only_rubble(void)
 	g_assert_false(craft_control_only_rubble(NULL, "tin_ore"));
 }
 
+/* a window's slots are known for that, wherever among the others they are drawn:
+ * with the grid inventory they come last (0.135) */
+static void
+test_box_slots(void)
+{
+	const CraftScreenSlot *s;
+
+	craft_input_set_controlled(TRUE);
+	craft_input_begin(0.02);
+	craft_input_note_slot(7, 1, 10, 10, 20, -1);
+	craft_input_note_slot(8, 2, 40, 10, 20, -1);
+	craft_input_note_slot(7, 3, 300, 10, 20, 0);
+	craft_input_note_slot(0, 0, 330, 10, 20, 1);
+	craft_input_note_slot(9, 4, 360, 10, 20, 2);
+	g_assert_null(craft_input_box_slot(2));     /* (this frame is not over) */
+	craft_input_begin(0.02);
+	s = craft_input_box_slot(0);
+	g_assert_nonnull(s);
+	g_assert_cmpint(s->x, ==, 300);
+	s = craft_input_box_slot(2);
+	g_assert_nonnull(s);
+	g_assert_cmpuint(s->item, ==, 9);
+	g_assert_cmpint(craft_input_box_slot(1)->item, ==, 0);
+	g_assert_null(craft_input_box_slot(3));
+	g_assert_null(craft_input_box_slot(-1));
+	craft_input_begin(0.02);
+	g_assert_null(craft_input_box_slot(0));
+	craft_input_reset();
+	craft_input_set_controlled(FALSE);
+}
+
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */
 
 typedef struct
@@ -1314,6 +1345,7 @@ main(
 	g_test_add_func("/control/easiest", test_easiest);
 	g_test_add_func("/control/way-on", test_way_on);
 	g_test_add_func("/control/only-rubble", test_only_rubble);
+	g_test_add_func("/control/box-slots", test_box_slots);
 	g_test_add_func("/control/gets-off", test_gets_off);
 	g_test_add_func("/control/foes", test_foes);
 	g_test_add_func("/control/open-road", test_open_road);

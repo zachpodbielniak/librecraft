@@ -339,9 +339,10 @@ craft_input_note_slot(
 	guint16 count,
 	gint    x,
 	gint    y,
-	gint    size
+	gint    size,
+	gint    box
 ){
-	CraftScreenSlot s = { item, count, x, y, size };
+	CraftScreenSlot s = { item, count, x, y, size, box };
 
 	if (!in.controlled)
 		return;
@@ -359,4 +360,19 @@ const GArray *
 craft_input_slots(void)
 {
 	return in.last_slots;
+}
+
+/* where the last frame drew slot @box of the open window, NULL when it did not.
+ * (0.135) They were taken for the first ones drawn, and with the grid inventory
+ * they are the last: what a furnace had made was left in it, every time */
+const CraftScreenSlot *
+craft_input_box_slot(
+	gint box
+){
+	guint i;
+
+	for (i = 0; box >= 0 && in.last_slots != NULL && i < in.last_slots->len; i++)
+		if (g_array_index(in.last_slots, CraftScreenSlot, i).box == box)
+			return &g_array_index(in.last_slots, CraftScreenSlot, i);
+	return NULL;
 }

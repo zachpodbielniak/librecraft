@@ -38,6 +38,7 @@ typedef struct
 	gint    x;
 	gint    y;
 	gint    size;
+	gint    box;      /* which slot of the open window it is (0.135), -1: one's own */
 } CraftScreenSlot;
 
 /* what raylib's functions answer, and what a controller holds besides */
@@ -73,9 +74,11 @@ void     craft_input_note_slot       (guint16      item,
                                       guint16      count,
                                       gint         x,
                                       gint         y,
-                                      gint         size);
+                                      gint         size,
+                                      gint         box);
 const GArray *craft_input_texts      (void);
 const GArray *craft_input_slots      (void);
+const CraftScreenSlot *craft_input_box_slot (gint  box);
 
 /* a mouse button's code among the keys' */
 #define CRAFT_INPUT_MOUSE_BASE (1000)

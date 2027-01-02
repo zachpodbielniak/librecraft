@@ -650,6 +650,40 @@ test_server_quick_wild(
 	WAIT_FOR(w, 5, b->feels < 19.0);
 	command(w, "/time set noon");
 
+	/* 2c. (0.131) magma shut in by rock on every side warms nobody through it;
+	 * laid bare it does, and who gets too hot is told of what */
+	{
+		const gint x = (gint)floor(b->spawn[0]);
+		const gint z = (gint)floor(b->spawn[2]);
+		g_autofree gchar *home = g_strdup_printf("/tp Hero %.2f 65 %.2f", b->spawn[0], b->spawn[2]);
+		g_autofree gchar *rock = g_strdup_printf("/fill %d 61 %d %d 64 %d stone", x - 3, z - 3, x + 3, z + 3);
+		g_autofree gchar *under = g_strdup_printf("/fill %d 63 %d %d 63 %d magma", x - 1, z - 1, x + 1, z + 1);
+		g_autofree gchar *beside = g_strdup_printf("/fill %d 65 %d %d 65 %d magma", x + 1, z - 1, x + 1, z + 1);
+		g_autofree gchar *other = g_strdup_printf("/fill %d 65 %d %d 65 %d magma", x - 1, z - 1, x - 1, z + 1);
+		g_autofree gchar *gone = g_strdup_printf("/fill %d 65 %d %d 65 %d air", x - 1, z - 1, x + 1, z + 1);
+		guint told = b->needs_packets;
+		gdouble cool;
+
+		command(w, home);
+		command(w, rock);
+		WAIT_FOR(w, 5, b->needs_packets > told + 2);
+		cool = b->feels;
+		command(w, under);
+		BOT_WAIT(b, bot_block(b, x, 63, z) == (gint)lrg_voxel_block_registry_lookup(w->blocks, "magma"));
+		told = b->needs_packets;
+		WAIT_FOR(w, 5, b->needs_packets > told + 2);
+		g_assert_cmpfloat(b->feels, <, cool + 2.0);
+		g_assert_false(bot_chat_contains(b, "You are too hot"));
+		command(w, beside);
+		command(w, other);
+		WAIT_FOR(w, 5, b->feels > cool + 15.0);
+		/* (in a coat it does not take as long) */
+		command(w, "/wear winter_coat");
+		WAIT_FOR(w, 90, bot_chat_contains(b, "You are too hot: Magma is close by"));
+		command(w, gone);
+		WAIT_FOR(w, 5, b->feels < cool + 2.0);
+	}
+
 	/* 3. drinking: up again, the empty bottle back */
 	command(w, "/give Hero water_bottle 1");
 	BOT_WAIT(b, bot_count(b, ITEM("water_bottle")) == 1);

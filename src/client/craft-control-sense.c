@@ -215,6 +215,8 @@ ailments(
 		json_array_add_string_element(a, "hungry");
 	if ((c->needs_flags & 2u) != 0 && c->body_temp < 35.5)
 		json_array_add_string_element(a, "cold");
+	if ((c->needs_flags & 2u) != 0 && c->body_temp > 38.5)
+		json_array_add_string_element(a, "hot");
 	return a;
 }
 

@@ -237,6 +237,31 @@ craft_brain_meant(
 	const gchar * const *names
 );
 
+/**
+ * CraftBrainWay:
+ * @to: where it goes
+ * @best: how near it has been
+ * @round: how often it has gone round something
+ * @legs: how many legs of this round are left
+ *
+ * A long way on foot, and what is in the way of it.
+ */
+typedef struct
+{
+	gdouble to[2];
+	gdouble best;
+	guint   round;
+	guint   legs;
+} CraftBrainWay;
+
+gboolean
+craft_brain_way_on(
+	CraftBrainWay *way,
+	const gdouble  from[2],
+	const gdouble  to[2],
+	gdouble        next[2]
+);
+
 const gchar *
 craft_brain_easiest(
 	CraftRecipeIndex *index,

@@ -374,6 +374,55 @@ test_easiest(void)
 	g_assert_null(craft_brain_easiest(index, none, have));
 }
 
+/* a long way, round what is in it (0.131) */
+static void
+test_way_on(void)
+{
+	CraftBrainWay way;
+	const gdouble to[2] = { 1000.0, 0.0 };
+	gdouble at[2] = { 0.0, 0.0 };
+	gdouble next[2];
+	guint legs = 0;
+	guint i;
+
+	/* straight on while it gets nearer */
+	memset(&way, 0, sizeof(way));
+	for (i = 0; i < 5; i++)
+	{
+		g_assert_false(craft_brain_way_on(&way, at, to, next));
+		g_assert_cmpfloat(next[0], ==, 1000.0);
+		at[0] += 60.0;
+	}
+	/* a ridge at 400, open to one side from 150 on: it is over there in the end */
+	for (i = 0; i < 60 && at[0] < 990.0; i++)
+	{
+		gdouble d;
+		gdouble step;
+
+		legs += craft_brain_way_on(&way, at, to, next) ? 1 : 0;
+		d = hypot(next[0] - at[0], next[1] - at[1]);
+		step = MIN(d, 100.0);
+		{
+			const gboolean before = at[0] < 400.0;
+
+			at[0] += (next[0] - at[0]) / d * step;
+			at[1] += (next[1] - at[1]) / d * step;
+			/* (up to the ridge and along it, no further) */
+			if (before && at[1] > -150.0)
+				at[0] = MIN(at[0], 399.0);
+		}
+	}
+	g_assert_cmpfloat(at[0], >=, 990.0);
+	g_assert_cmpuint(legs, >, 2);
+	/* another place is another way */
+	{
+		const gdouble home[2] = { 0.0, 500.0 };
+
+		g_assert_false(craft_brain_way_on(&way, at, home, next));
+		g_assert_cmpfloat(next[1], ==, 500.0);
+	}
+}
+
 /* ── judgments, by a stand-in: no test asks a model ──────────────────── */
 
 typedef struct
@@ -1247,6 +1296,7 @@ main(
 	g_test_init(&argc, &argv, NULL);
 	g_test_add_func("/control/study", test_study);
 	g_test_add_func("/control/easiest", test_easiest);
+	g_test_add_func("/control/way-on", test_way_on);
 	g_test_add_func("/control/gets-off", test_gets_off);
 	g_test_add_func("/control/foes", test_foes);
 	g_test_add_func("/control/open-road", test_open_road);

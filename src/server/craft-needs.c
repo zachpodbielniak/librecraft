@@ -185,13 +185,42 @@ insulation_of(
 	return sum;
 }
 
-/* heat from fires and heaters near the player, °C */
+/* whether a block has a side that is not against rock: magma shut in on all six
+ * warms nobody (0.131: in a mine it did through three blocks of stone, and a
+ * player died of heat with nothing hot in sight) */
+static gboolean
+lies_bare(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	gint             x,
+	gint             y,
+	gint             z
+){
+	static const gint sides[6][3] = { { 0, 1, 0 }, { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(sides); i++)
+	{
+		const gint at[3] = { x + sides[i][0], y + sides[i][1], z + sides[i][2] };
+
+		/* (what is not loaded is not known to be open) */
+		if (lrg_voxel_world_has_chunk(region->world, at[0] >> CRAFT_CHUNK_SHIFT, at[1] >> CRAFT_CHUNK_SHIFT, at[2] >> CRAFT_CHUNK_SHIFT) &&
+		    !lrg_voxel_block_registry_is_opaque(self->registry, lrg_voxel_world_get_voxel(region->world, at[0], at[1], at[2])))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* heat from fires and heaters near the player, °C; @hottest (out): the block
+ * that gives most of it, 0 for none */
 static gdouble
 heat_near(
 	CraftServer     *self,
 	CraftTickRegion *region,
-	CraftSession    *s
+	CraftSession    *s,
+	guint16         *hottest
 ){
+	gdouble most = 0.0;
 	gint r = (gint)ceil(heat_reach);
 	gint px = (gint)floor(s->pos[0]);
 	gint py = (gint)floor(s->pos[1]);
@@ -201,6 +230,7 @@ heat_near(
 	gint y;
 	gint z;
 
+	*hottest = LRG_VOXEL_AIR;
 	if (r <= 0)
 		return 0.0;
 	for (y = py - 2; y <= py + 3; y++)
@@ -226,7 +256,15 @@ heat_near(
 					continue;
 				if (h->lit && (lrg_voxel_world_get_state(region->world, x, y, z) & CRAFT_MACHINE_STATE_RUNNING) == 0)
 					continue;
-				sum += h->heat * (1.0 - d / h->radius);
+				if (!lies_bare(self, region, x, y, z))
+					continue;
+				d = h->heat * (1.0 - d / h->radius);
+				sum += d;
+				if (d > most)
+				{
+					most = d;
+					*hottest = id;
+				}
 			}
 	/* (0.97) and those in the room of the car or camper they are in: a
 	 * campfire on a deck car warmed nobody */
@@ -258,8 +296,57 @@ heat_near(
 					}
 		}
 	}
-	(void)self;
 	return MIN(sum, 25.0);
+}
+
+/*
+ * tell_hot:
+ *
+ * Who is too hot learns why, and what to do about it (0.131), once a minute:
+ * the number in the corner says neither.  @hottest is what warms them most, or
+ * 0; without one it is what they wear, or the weather.
+ */
+static void
+tell_hot(
+	CraftServer     *self,
+	CraftTickRegion *region,
+	CraftSession    *s,
+	guint16          hottest
+){
+	const guint tps = MAX(self->tick_rate, 1u);
+	const gchar *worn = NULL;
+	gdouble best = 3.0;
+	g_autofree gchar *what = NULL;
+	g_autofree gchar *line = NULL;
+	guint i;
+
+	if (s->hot_told != 0 && region->ticks < s->hot_told + 60u * tps)
+		return;
+	s->hot_told = MAX(region->ticks, 1u);
+	for (i = 0; s->armour != NULL && i < craft_inventory_get_size(s->armour); i++)
+	{
+		const CraftItemStack *st = craft_inventory_get(s->armour, i);
+		const gdouble *c = craft_item_stack_is_empty(st) ? NULL : g_hash_table_lookup(insulation_by_item, GUINT_TO_POINTER((guint)st->item));
+
+		if (c != NULL && i != CRAFT_ARMOUR_OFFHAND && *c > best)
+		{
+			best = *c;
+			worn = craft_item_registry_get(self->items, st->item)->name;
+		}
+	}
+	if (hottest != LRG_VOXEL_AIR)
+	{
+		what = craft_recipe_humanize(lrg_voxel_block_registry_get_name(self->registry, hottest));
+		line = g_strdup_printf("You are too hot: %s is close by. Get away from it.", what);
+	}
+	else if (worn != NULL)
+	{
+		what = craft_recipe_humanize(worn);
+		line = g_strdup_printf("You are too hot: take off your %s.", what);
+	}
+	else
+		line = g_strdup("You are too hot: go into the shade or into water.");
+	craft_session_send(s, craft_packet_new_printf(CRAFT_PACKET_CHAT, "(s)", line));
 }
 
 /* a roof: something solid within 24 blocks over the head */
@@ -309,6 +396,7 @@ craft_needs_session_tick(
 	guint flags = 0;
 	gboolean comfort = FALSE;
 	gboolean cab_warm = FALSE;
+	guint16 hottest = LRG_VOXEL_AIR;
 
 	if (ms == NULL || (!ms->need_water && !ms->need_warmth))
 		return;
@@ -334,7 +422,7 @@ craft_needs_session_tick(
 			air.sheltered = TRUE;
 	}
 	air.raining = (weather.kind == CRAFT_WEATHER_RAIN || weather.kind == CRAFT_WEATHER_STORM) && !air.sheltered;
-	air.heat = heat_near(self, region, s);
+	air.heat = heat_near(self, region, s, &hottest);
 	if (in_water)
 		s->wetness = 1.0;
 	else if (air.raining)
@@ -384,6 +472,11 @@ craft_needs_session_tick(
 		case CRAFT_NEEDS_STATE_HEATSTROKE:
 			if (region->ticks / tps % 5 == 0)
 				craft_player_hurt_by(self, region, s, 1.0, "heat");
+			G_GNUC_FALLTHROUGH;
+		case CRAFT_NEEDS_STATE_HOT:
+			/* (not while it cools down already) */
+			if (survival && craft_needs_body_target(feels) > s->body_temp)
+				tell_hot(self, region, s, hottest);
 			break;
 		default:
 			break;

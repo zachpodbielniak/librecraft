@@ -74,7 +74,9 @@ Your body heads for 37 °C plus 0.12 °C for every degree the air feels above 18
 
 They warm in the room of a camper, a ship or a train car as well (0.97).
 
-Heat falls off to nothing at the radius. All the heat you stand in is added up, at most 25 °C.
+Heat falls off to nothing at the radius. All the heat you stand in is added up, at most 25 °C. A block shut in by rock on all six sides warms nobody (0.131): magma in the wall of a mine only counts where it is laid bare.
+
+*Too hot?* From 38.5 °C on, and while you still get hotter, the chat says why, once a minute (0.131): what hot block is close by, which piece of clothing to take off, or that it is the weather.
 
 | Clothing | Insulation |
 |----------+------------|

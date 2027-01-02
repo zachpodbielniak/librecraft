@@ -50,6 +50,9 @@
 #define MOST_HUNTS   (24u)                   /* ... for so many legs */
 #define RUBBER_WANTED (3)                   /* pieces of rubber: a robot's chassis */
 #define FAR_ENOUGH   (34.0)                  /* blocks a wander goes */
+#define WAY_NEARER   (20.0)                  /* blocks a leg of a long way has to bring it nearer */
+#define WAY_LEG      (70.0)                  /* blocks it goes to the side, round what is in the way */
+#define WAY_ROUNDS   (4u)                    /* one leg to one side, two to the other, four, eight; then anew */
 
 /* how many plants it grows at once of what it needs */
 #define PLOTS (6)
@@ -100,8 +103,10 @@ struct _CraftBrain
 	GPtrArray       *journal;
 	guint            done;
 	guint            failed;
+	CraftBrainWay    way;         /* the long way it is on */
 	gdouble          roam;        /* which way it wanders, degrees */
 	guint            rolls;
+	guint            cooling;     /* times in a row it went to where it is cooler */
 	guint            lost;        /* wanders in a row that led nowhere */
 	gboolean         hid;         /* it dug in for the night, and is still down there */
 	gboolean         led;         /* the guide leads somewhere */
@@ -747,6 +752,61 @@ craft_brain_meant(
 		if (strcmp(names[i], kind) == 0)
 			return names[i];
 	return plain;
+}
+
+/**
+ * craft_brain_way_on:
+ * @way: the way so far; all zero to begin with
+ * @from: (array fixed-size=2): where it stands
+ * @to: (array fixed-size=2): where it goes
+ * @next: (out caller-allocates) (array fixed-size=2): where to walk now
+ *
+ * The next leg of a long way (0.131).  Straight on while that brings it nearer.
+ * Where it does not, round what is there: one leg to one side and on, then two
+ * to the other, then four, then eight.  One looks only as far as the land is loaded, and a
+ * player stood on the same mountain for a quarter of an hour, with the village
+ * behind it.
+ *
+ * Returns: whether this leg goes round something
+ */
+gboolean
+craft_brain_way_on(
+	CraftBrainWay *way,
+	const gdouble  from[2],
+	const gdouble  to[2],
+	gdouble        next[2]
+){
+	gdouble d = hypot(to[0] - from[0], to[1] - from[1]);
+	gdouble a;
+
+	if (way->best <= 0.0 || hypot(way->to[0] - to[0], way->to[1] - to[1]) > 30.0)
+	{
+		memset(way, 0, sizeof(*way));
+		way->to[0] = to[0];
+		way->to[1] = to[1];
+		way->best = d + 2.0 * WAY_NEARER;
+	}
+	next[0] = to[0];
+	next[1] = to[1];
+	if (d < way->best - WAY_NEARER)
+	{
+		way->best = d;
+		way->round = 0;
+		way->legs = 0;
+		return FALSE;
+	}
+	if (way->legs == 0)
+	{
+		way->round = way->round % WAY_ROUNDS + 1;
+		way->legs = (1u << (way->round - 1)) + 1;
+	}
+	/* (the last leg of each round is straight on again) */
+	if (--way->legs == 0)
+		return FALSE;
+	a = atan2(to[1] - from[1], to[0] - from[0]) + ((way->round % 2 == 1) ? 1.0 : -1.0) * G_PI * 0.45;
+	next[0] = floor(from[0] + cos(a) * WAY_LEG);
+	next[1] = floor(from[1] + sin(a) * WAY_LEG);
+	return TRUE;
 }
 
 /**
@@ -1629,11 +1689,15 @@ static const CraftItemDef *
 least_worth(
 	CraftBrain *b
 ){
+	/* (0.131) what its research and its works are made of goes last: on its way to
+	 * bronze it threw the tin away for the copper and the copper for the tin */
+	static const gchar *const works[] = { "raw_copper", "raw_tin", "raw_iron", "raw_lead", "copper_ingot", "tin_ingot", "coal", "research_desk", "furnace", NULL };
 	static const gchar *const keeps[] = {
 		"canister", "gasoline_canister", "jerry_can", "crowbar", "wrench", "lockpick", "keycard", "torch", "flashlight", "lantern", "stick", "car_battery",
 		"steel_ingot", "iron_ingot", "copper_wire", "duct_tape", "base_core", "ear_muffs", NULL
 	};
 	CraftClient *c = b->control->client;
+	const CraftItemDef *last = NULL;
 	guint drinks = 0;
 	guint meals = 0;
 	guint i;
@@ -1656,9 +1720,14 @@ least_worth(
 			continue;
 		if (is_meal(def) && (meals += c->inv[i].count) <= 3)
 			continue;
+		if (g_strv_contains(works, def->name))
+		{
+			last = def;
+			continue;
+		}
 		return def;
 	}
-	return NULL;
+	return last;
 }
 
 /* @def, unless that is what it was sent for last and has no whole stack of: the
@@ -8123,6 +8192,38 @@ warms_up(
 	return TRUE;
 }
 
+/*
+ * cools_down:
+ *
+ * Too hot (0.131): out of the mine, or away from whatever it is.  It sat still
+ * to heal beside magma, and died of it a minute later.
+ *
+ * Returns: whether it does something about it
+ */
+static gboolean
+cools_down(
+	CraftBrain *b
+){
+	CraftClient *c = b->control->client;
+
+	if (c->body_temp < 39.3)
+		b->cooling = 0;
+	if ((c->needs_flags & 2u) == 0 || c->body_temp < 39.3 || c->train != 0 || c->vehicle != 0 || resting(b, "cool"))
+		return FALSE;
+	/* (and if that does not help, what it was at: it is not known what would) */
+	if (++b->cooling > 4)
+	{
+		b->cooling = 0;
+		rest(b, "cool", 60 * G_USEC_PER_SEC);
+		return FALSE;
+	}
+	if ((craft_brain_deep_down(c) || under_ground(c)) && b->cooling % 2 == 1)
+		climb(b, CRAFT_BRAIN_RULE_FLEE, "surface");
+	else
+		roam(b, CRAFT_BRAIN_RULE_FLEE);
+	return TRUE;
+}
+
 /* a vehicle of one's own that stands about: the nearest with one of these names */
 static guint
 nearest_vehicle(
@@ -9797,11 +9898,19 @@ follow(
 	    !(resting(b, "spoilt ground") && hypot(x - b->spoilt[0], z - b->spoilt[1]) < SPOILT_REACH))
 	{
 		JsonObject *o = json_object_new();
+		const gdouble from[2] = { c->pos[0], c->pos[2] };
+		const gdouble to[2] = { x, z };
+		gdouble next[2] = { x, z };
+		const gboolean far = hypot(x - c->pos[0], z - c->pos[2]) > 60.0;
+		gboolean round = far && craft_brain_way_on(&b->way, from, to, next);
 
-		json_object_set_double_member(o, "x", x);
-		json_object_set_double_member(o, "z", z);
-		json_object_set_double_member(o, "within", 5.0);
-		act(b, rule, "step", "walk", o);
+		json_object_set_double_member(o, "x", next[0]);
+		json_object_set_double_member(o, "z", next[1]);
+		json_object_set_double_member(o, "within", round ? 8.0 : 5.0);
+		if (round)
+			json_object_set_double_member(o, "seconds", 40.0);
+		/* (a long way that is shut is not given up for a while: round it) */
+		act(b, rule, far ? NULL : "step", "walk", o);
 		return;
 	}
 	/* (nobody walks off from the wheel without getting up) */
@@ -10567,7 +10676,7 @@ craft_brain_frame(
 		}
 	}
 	/* (frozen four times within sight of its heated car, 0.122) */
-	if (!s.dead && !s.window && s.foe < 0.0 && warms_up(b))
+	if (!s.dead && !s.window && s.foe < 0.0 && (cools_down(b) || warms_up(b)))
 		return;
 	switch (craft_brain_decide(&s))
 	{

@@ -2061,6 +2061,10 @@ void         craft_zombies_session_tick      (CraftServer       *self,
                                               CraftTickRegion   *region,
                                               CraftSession      *s);
 gboolean     craft_zombies_cure              (CraftSession      *s);
+gdouble      craft_people_reaction           (gdouble            accuracy);
+gdouble      craft_people_spread             (gdouble            accuracy,
+                                              gdouble            seconds,
+                                              gdouble            speed);
 void         craft_people_init               (CraftServer       *self);
 void         craft_people_free               (CraftServer       *self);
 gint         craft_people_reputation         (CraftServer       *self,

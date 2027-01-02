@@ -74,6 +74,7 @@ Each is a mob kind, for spawn tables and =/summon=.
 - *Fighting with a gun.*
   - It keeps to its gun's range (about 10 blocks with a pistol or shotgun, 22 with a rifle), closing in when too far or when it cannot see, backing off when too close.
   - It steps to the side now and then, and shoots at its gun's rate, less tightly the worse it shoots, through the same projectiles as players' guns.
+  - *It takes a moment* (0.133). From seeing you to the first shot is about a second for a scav and half of one for a soldier. Its first shots go wide and it aims better over three seconds; lose it for two and it starts anew. Somebody who runs is harder to hit. After three to five shots (five to seven with an automatic) it pauses about a second: that is your turn. So corners, cover and moving help.
   - It reloads from its pack when the gun is empty.
   - Its shots are heard: other mobs and people come to look.
 - *Fighting without one.* With no gun or no rounds left, it closes in with its melee weapon.

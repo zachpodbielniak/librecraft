@@ -1143,6 +1143,50 @@ test_spare_rig(
 	g_assert_cmpuint(b->grid_gear[0].item, ==, ITEM("chest_rig"));
 }
 
+/* with a gun over the back the lesser pickaxe lies in the bag: the better one
+ * takes its very place, and one in the secure container is let be (0.133) */
+static void
+test_better_in_the_bag(
+	World         *w,
+	gconstpointer  data
+){
+	Bot *b = w->bot;
+	gint was;
+	gint now;
+	guint i;
+
+	(void)data;
+	command(w, "/give Hero lever_rifle 1");
+	BOT_WAIT(b, b->inv[0].item == ITEM("lever_rifle"));
+	command(w, "/give Hero shotgun 1");
+	BOT_WAIT(b, b->inv[1].item == ITEM("shotgun"));
+	on_cursor(w, "crowbar", 1);
+	put(b, AT_WEAPON, 3, 0, 0, FALSE);
+	BOT_WAIT(b, b->inv[3].item == ITEM("crowbar"));
+	on_cursor(w, "daypack", 1);
+	put(b, PUT_GEAR, 1, 0, 0, FALSE);
+	BOT_WAIT(b, b->grid_gear[1].item == ITEM("daypack"));
+	on_cursor(w, "wooden_pickaxe", 1);
+	put(b, AT_BACKPACK, 0, 0, 0, FALSE);
+	BOT_WAIT(b, bot_count(b, ITEM("wooden_pickaxe")) == 1);
+	/* the rest of the bag full of what does not stack */
+	for (i = 0; i < 24 && bot_count_kind(b, "item") == 0; i++)
+	{
+		command(w, "/give Hero car_battery 1");
+		bot_pump(b, 150);
+	}
+	BOT_WAIT(b, bot_count_kind(b, "item") >= 1);
+	g_assert_cmpuint(bot_count(b, ITEM("wooden_pickaxe")), ==, 1);
+	was = slot_with(b, ITEM("wooden_pickaxe"));
+	command(w, "/give Hero stone_pickaxe 1");
+	BOT_WAIT(b, bot_count(b, ITEM("stone_pickaxe")) == 1);
+	BOT_WAIT(b, bot_count(b, ITEM("wooden_pickaxe")) == 0);
+	now = slot_with(b, ITEM("stone_pickaxe"));
+	g_assert_cmpint(now, ==, was);
+	g_assert_cmpuint(b->inv[1].item, ==, ITEM("shotgun"));
+	BOT_WAIT(b, bot_count_kind(b, "item") >= 2);
+}
+
 /* a pickaxe goes over the back, beside whatever is there to fight with, and a
  * second one nowhere; a gun's slots take no crowbar (0.122) */
 static void
@@ -1197,6 +1241,7 @@ main(
 	g_test_add("/grid/better-weapon", World, NULL, world_setup, test_better_weapon, world_teardown);
 	g_test_add("/grid/left-named", World, NULL, world_setup, test_left_named, world_teardown);
 	g_test_add("/grid/pickaxe-without-bag", World, NULL, world_setup, test_pickaxe_without_bag, world_teardown);
+	g_test_add("/grid/better-in-the-bag", World, NULL, world_setup, test_better_in_the_bag, world_teardown);
 	g_test_add("/grid/over-the-back", World, NULL, world_setup, test_over_the_back, world_teardown);
 	g_test_add("/grid/spare-rig", World, NULL, world_setup, test_spare_rig, world_teardown);
 	g_test_add("/grid/thrown-stays", World, NULL, world_setup, test_thrown_stays, world_teardown);

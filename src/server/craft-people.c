@@ -1017,6 +1017,12 @@ struct _CraftHuman
 	guint           lost_ticks;    /* ticks since it last saw its target */
 	guint64         fire_ready;
 	guint64         busy_until;    /* reloading or looting */
+	guint64         seen_since;    /* when it got its target into its sights (0.133) */
+	guint64         seen_last;     /* and the last tick it had it there */
+	guint           seen_who;      /* whom */
+	gdouble         seen_at[3];    /* where that one was then */
+	gdouble         seen_speed;    /* and how fast they moved, blocks a second */
+	guint           volley;        /* shots left before it pauses */
 	guint           flee_ticks;
 	gdouble         home[3];
 	gboolean        has_home;
@@ -1466,6 +1472,74 @@ face(
 	craft_entity_set_yaw(CRAFT_ENTITY(self), atan2(-(to[0] - pos[0]), -(to[2] - pos[2])) * 180.0 / G_PI);
 }
 
+/**
+ * craft_people_reaction: (skip)
+ * @accuracy: how well somebody shoots, 0 to 1
+ *
+ * How long it takes them from seeing somebody to the first shot (0.133): about
+ * a second for a scav, half of one for a soldier.  They fired in the very
+ * moment one came round a corner, and nobody can answer that.
+ *
+ * Returns: seconds
+ */
+gdouble
+craft_people_reaction(
+	gdouble accuracy
+){
+	return 0.35 + 1.25 * (1.0 - CLAMP(accuracy, 0.0, 1.0));
+}
+
+/**
+ * craft_people_spread: (skip)
+ * @accuracy: how well somebody shoots, 0 to 1
+ * @seconds: how long they have had their target in sight
+ * @speed: how fast that moves, blocks a second
+ *
+ * How far off their shots go, on top of what the gun itself scatters (0.133):
+ * the first ones wide, closer after some seconds, and wider again at somebody
+ * who runs.  So cover and running help, as they do against a person.
+ *
+ * Returns: degrees
+ */
+gdouble
+craft_people_spread(
+	gdouble accuracy,
+	gdouble seconds,
+	gdouble speed
+){
+	const gdouble skill = CLAMP(accuracy, 0.0, 1.0);
+	const gdouble settled = CLAMP(seconds / 3.0, 0.0, 1.0);
+
+	return (1.0 - skill) * 8.0 * (1.8 - 0.8 * settled) + 1.5 * (1.0 - settled) + CLAMP(speed, 0.0, 7.0) * (1.1 - 0.6 * skill);
+}
+
+/* keeps count of how long it has had its target in its sights, and how fast that
+ * one moves; a target lost for two seconds, or another one, starts anew */
+static void
+takes_aim(
+	CraftHuman *self,
+	guint64     now,
+	guint       tps
+){
+	if (self->seen_last == 0 || self->seen_who != self->target || now > self->seen_last + 2u * tps)
+	{
+		self->seen_since = now;
+		self->seen_who = self->target;
+		self->seen_speed = 0.0;
+		self->volley = 0;
+		self->fire_ready = MAX(self->fire_ready, now + (guint64)(craft_people_reaction(self->accuracy) * tps));
+	}
+	else if (now > self->seen_last)
+	{
+		gdouble moved = hypot(self->target_pos[0] - self->seen_at[0], self->target_pos[2] - self->seen_at[2]);
+
+		/* (smoothed: positions come a few at a time) */
+		self->seen_speed += (MIN(moved * tps / (gdouble)(now - self->seen_last), 12.0) - self->seen_speed) * 0.2;
+	}
+	self->seen_last = now;
+	memcpy(self->seen_at, self->target_pos, sizeof(self->seen_at));
+}
+
 /* one shot (or a melee swing) at the target, if it may */
 static void
 attack(
@@ -1496,7 +1570,10 @@ attack(
 	{
 		gdouble want = MIN(self->sight * 0.6, (gun->magazine >= 8 && gun->spread > 1.5) ? 10.0 : 22.0);
 		gboolean seen = can_see(ctx, eye, aim);
+		const guint tps = MAX(server->tick_rate, 1u);
 
+		if (seen)
+			takes_aim(self, now, tps);
 		if (!seen || dist > want)
 			walk(self, pos, self->target_pos, 2.0, FALSE, vel);
 		else if (dist < want * 0.4)
@@ -1539,7 +1616,8 @@ attack(
 			muzzle[1] = eye[1] + dir[1] * 0.7;
 			muzzle[2] = eye[2] + dir[2] * 0.7;
 			craft_combat_fire(ctx, craft_entity_get_id(CRAFT_ENTITY(self)), FALSE, muzzle, dir, ammo,
-			                  gun->spread + (1.0 - self->accuracy) * 8.0, gun->damage_scale * scale);
+			                  gun->spread + craft_people_spread(self->accuracy, (gdouble)(now - self->seen_since) / tps, self->seen_speed),
+			                  gun->damage_scale * scale);
 			craft_combat_noise(ctx, muzzle, gun->noise);
 			/* (0.97) its own shot is no news to it: guards ran to where they stood */
 			(void)craft_mob_take_alert(CRAFT_MOB(self), muzzle);
@@ -1548,6 +1626,11 @@ attack(
 			self->loaded--;
 			/* a burst for automatics, then a breath */
 			self->fire_ready = now + MAX(gun->fire_ticks, 2u) + (gun->automatic ? 0u : (guint)(10.0 * (1.0 - self->accuracy)));
+			/* (0.133) a few shots, and a moment to look: that is when one answers */
+			if (self->volley == 0)
+				self->volley = (gun->automatic ? 5u : 3u) + (guint)g_random_int_range(0, 3);
+			if (--self->volley == 0)
+				self->fire_ready = MAX(self->fire_ready, now + (guint64)((0.6 + 1.2 * (1.0 - self->accuracy)) * tps));
 		}
 		return;
 	}

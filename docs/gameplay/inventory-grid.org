@@ -93,7 +93,7 @@ When anything puts something into your inventory (picking up, a trade, a machine
 
 *Dropped in a car or camper* (0.127). It lies on that floor, goes where the car goes, and is still there when the world is opened again. It used to fall through onto the track and stay behind.
 
-*A tool over the back* (0.122). A pickaxe is two by three cells and fits no rig. It used to go into the melee slot if only a knife was there, and with a bat or a crowbar in it you could not carry one at all without a backpack. Now what has no room is slung over the back, into the secondary slot, when that is empty: key 2 takes it into your hand. When a lesser tool of the same kind hangs there, the better one takes its place, and the old one goes where there is room or falls at your feet (0.130).
+*A tool over the back* (0.122). A pickaxe is two by three cells and fits no rig. It used to go into the melee slot if only a knife was there, and with a bat or a crowbar in it you could not carry one at all without a backpack. Now what has no room is slung over the back, into the secondary slot, when that is empty: key 2 takes it into your hand. When a lesser tool of the same kind hangs there, the better one takes its place, and the old one goes where there is room or falls at your feet (0.130), and so it does where the lesser one lies in your bag and the back is taken (0.133).
 
 The panel, its cells and the window beside it are as large as the screen allows for what you wear.
 

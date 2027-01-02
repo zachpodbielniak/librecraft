@@ -15,6 +15,7 @@
  */
 
 #include "librecraft.h"
+#include "../src/server/craft-server-private.h"
 #include "craft-test-bot.h"
 
 #include <math.h>
@@ -546,12 +547,39 @@ test_apart(
 	g_assert_cmpfloat(nearest, >, 0.35);
 }
 
+/* they take a moment before the first shot, aim better the longer they see
+ * somebody, and worse at somebody who runs (0.133) */
+static void
+test_aim(void)
+{
+	const gdouble kinds[] = { 0.0, 0.45, 0.7, 0.85, 1.0 };
+	guint i;
+
+	for (i = 0; i < G_N_ELEMENTS(kinds); i++)
+	{
+		const gdouble a = kinds[i];
+
+		g_assert_cmpfloat(craft_people_reaction(a), >=, 0.3);
+		g_assert_cmpfloat(craft_people_reaction(a), <=, 1.7);
+		g_assert_cmpfloat(craft_people_spread(a, 0.0, 0.0), >, craft_people_spread(a, 1.5, 0.0));
+		g_assert_cmpfloat(craft_people_spread(a, 1.5, 0.0), >, craft_people_spread(a, 3.0, 0.0));
+		g_assert_cmpfloat(craft_people_spread(a, 3.0, 5.6), >, craft_people_spread(a, 3.0, 0.0) + 2.0);
+		/* settled and at somebody who stands still it is what it always was */
+		g_assert_cmpfloat_with_epsilon(craft_people_spread(a, 30.0, 0.0), (1.0 - a) * 8.0, 1e-9);
+	}
+	g_assert_cmpfloat(craft_people_reaction(0.45), >, craft_people_reaction(0.8) + 0.3);
+	g_assert_cmpfloat(craft_people_spread(0.45, 1.0, 3.0), >, craft_people_spread(0.8, 1.0, 3.0));
+	/* (a number out of a file by mistake) */
+	g_assert_cmpfloat(craft_people_spread(7.0, 3.0, 0.0), ==, 0.0);
+}
+
 int
 main(
 	int    argc,
 	char **argv
 ){
 	g_test_init(&argc, &argv, NULL);
+	g_test_add_func("/people/aim", test_aim);
 	g_test_add("/people/kinds", World, NULL, flat_setup, test_kinds, teardown);
 	g_test_add("/people/scav-attacks", World, NULL, flat_setup, test_scav_attacks, teardown);
 	g_test_add("/people/guard", World, NULL, flat_setup, test_guard, teardown);
